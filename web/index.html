@@ -50,10 +50,19 @@
     .btn:hover { border-color: var(--acc); }
     .btn.primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #fff; border: 0; font-weight: 600; }
     .btn.danger { color: var(--bad); }
+    .btn.danger-fill { background: var(--bad); color: #fff; border: 0; font-weight: 600; }
     .btn.ghost { border-color: transparent; color: var(--bad); }
-    select, textarea, input[type="search"] { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
-    select { width: auto; padding: 7px 10px; }
-    input[type="search"] { padding: 7px 12px; flex: 1; min-width: 160px; }
+    textarea, input[type="search"] { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
+    input[type="search"] { padding: 8px 12px; flex: 1; min-width: 160px; }
+    .cselect { position: relative; display: inline-block; }
+    .cselect-btn { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+    .cselect-btn:hover { border-color: var(--acc); }
+    .cselect-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 25; min-width: 165px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: 0 14px 36px #0004; display: grid; gap: 2px; }
+    .cselect-opt { border: 0; background: transparent; color: var(--fg); text-align: left; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+    .cselect-opt:hover, .cselect-opt.active { background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--acc); font-weight: 600; }
+    .seg { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+    .seg button { border: 0; background: transparent; color: var(--mute); padding: 6px 11px; border-radius: 9px; font: inherit; font-size: 13px; cursor: pointer; transition: .12s; }
+    .seg button.active { background: var(--acc); color: #fff; font-weight: 600; }
     textarea { height: 84px; resize: vertical; margin: 10px 0 8px; }
     .drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 14px; padding: 26px 12px; text-align: center; color: var(--mute); cursor: pointer; transition: .15s; }
     .drop:hover { border-color: var(--acc); color: var(--acc); }
@@ -102,6 +111,12 @@
     .tok-s { color: #2fb344; }
     .tok-c { color: var(--mute); font-style: italic; }
     .tok-n { color: #e67700; }
+    dialog.modal { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--fg); padding: 0; width: min(420px, 92vw); box-shadow: 0 24px 60px #0006; }
+    dialog.modal::backdrop { background: #0008; backdrop-filter: blur(4px); }
+    .mbody { padding: 18px; }
+    .mbody p { margin: 8px 0 0; color: var(--mute); font-size: 14px; }
+    .mfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 16px; }
+    .mpre { margin: 12px 0 0; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; max-height: 45vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     @media (max-width: 560px) {
       .item { flex-wrap: wrap; }
       .acts { width: 100%; justify-content: flex-start; }
@@ -132,13 +147,16 @@
     <section id="add" class="card" hidden>
       <div class="row">
         <span class="mute" style="margin:0">Keep for</span>
-        <select id="ttl">
-          <option value="0">Until removed</option>
-          <option value="600">10 minutes</option>
-          <option value="3600">1 hour</option>
-          <option value="86400">24 hours</option>
-          <option value="604800">7 days</option>
-        </select>
+        <div class="cselect" id="ttlWrap">
+          <button id="ttlBtn" type="button" class="cselect-btn"><span id="ttlLabel">Until removed</span> ▾</button>
+          <div id="ttlMenu" class="cselect-menu" hidden>
+            <button type="button" class="cselect-opt active" data-v="0">Until removed</button>
+            <button type="button" class="cselect-opt" data-v="600">10 minutes</button>
+            <button type="button" class="cselect-opt" data-v="3600">1 hour</button>
+            <button type="button" class="cselect-opt" data-v="86400">24 hours</button>
+            <button type="button" class="cselect-opt" data-v="604800">7 days</button>
+          </div>
+        </div>
         <label class="sw" style="margin-left:auto;font-size:13px"><input type="checkbox" id="bundle"> Bundle multiple files</label>
         <label class="sw" style="font-size:13px"><input type="checkbox" id="burn"> 🔥 Burn after pull</label>
       </div>
@@ -168,12 +186,12 @@
     </section>
     <div id="filterbar" class="row" hidden>
       <input id="q" type="search" placeholder="Filter by name, text, or device…">
-      <select id="kindfilter">
-        <option value="">All types</option>
-        <option value="file">Files</option>
-        <option value="note">Notes</option>
-        <option value="bundle">Bundles</option>
-      </select>
+      <div id="kindfilter" class="seg" role="tablist">
+        <button type="button" class="active" data-k="">All</button>
+        <button type="button" data-k="file">Files</button>
+        <button type="button" data-k="note">Notes</button>
+        <button type="button" data-k="bundle">Bundles</button>
+      </div>
     </div>
     <div id="list"></div>
   </main>
@@ -331,7 +349,7 @@
       fd.append('file', file, file.name || 'file');
       const x = new XMLHttpRequest();
       const maxHits = $('#burn').checked ? '&maxHits=1' : '';
-      x.open('POST', '/api/upload?ttl=' + $('#ttl').value + maxHits);
+      x.open('POST', '/api/upload?ttl=' + ttlVal + maxHits);
       x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
@@ -351,7 +369,7 @@
             uploadId: localStorage.getItem(key) || '',
             name: file.name,
             size: file.size,
-            ttl: +$('#ttl').value,
+            ttl: +ttlVal,
             maxHits: $('#burn').checked ? 1 : 0
           })
         });
@@ -403,7 +421,7 @@
       }
       const x = new XMLHttpRequest();
       const maxHits = $('#burn').checked ? '&maxHits=1' : '';
-      x.open('POST', '/api/upload?bundle=1&ttl=' + $('#ttl').value + maxHits + (name ? '&name=' + encodeURIComponent(name) : ''));
+      x.open('POST', '/api/upload?bundle=1&ttl=' + ttlVal + maxHits + (name ? '&name=' + encodeURIComponent(name) : ''));
       x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + label, true); };
@@ -505,8 +523,10 @@
           const r = await api('POST', '/api/items/' + it.id + '/reveal');
           if (!r.ok) return;
           const d = await r.json();
+          $('#rmText').textContent = d.text;
+          $('#rmCopy').onclick = () => copy(d.text, $('#rmCopy'));
+          $('#revealModal').showModal();
           copy(d.text, b);
-          toast('Revealed & copied: ' + d.text.slice(0, 80) + (d.text.length > 80 ? '…' : ''));
           refresh();
         };
         acts.append(b);
@@ -543,7 +563,7 @@
         $('#pinline').textContent = me.pin ? 'PIN for other devices: ' + me.pin : 'No PIN set: anyone on your network can open this.';
       }
       const q = ($('#q').value || '').trim().toLowerCase();
-      const kf = $('#kindfilter').value;
+      const kf = kindVal;
       const shown = items.filter(it => {
         if (kf && it.kind !== kf) return false;
         if (!q) return true;
@@ -564,6 +584,33 @@
       document.querySelectorAll('[data-e]').forEach(s => s.textContent = 'expires in ' + left(s.dataset.e - now()));
     }
     setInterval(tick, 15000);
+    let ttlVal = '0', kindVal = '';
+    $('#ttlBtn').onclick = e => { e.stopPropagation(); $('#ttlMenu').hidden = !$('#ttlMenu').hidden; };
+    $('#ttlMenu').onclick = e => {
+      const opt = e.target.closest('.cselect-opt');
+      if (!opt) return;
+      ttlVal = opt.dataset.v;
+      $('#ttlLabel').textContent = opt.textContent;
+      $('#ttlMenu').querySelectorAll('.cselect-opt').forEach(b => b.classList.toggle('active', b === opt));
+      $('#ttlMenu').hidden = true;
+    };
+    addEventListener('click', e => { if (!$('#ttlWrap').contains(e.target)) $('#ttlMenu').hidden = true; });
+    function askConfirm(title, msg, okText) {
+      return new Promise(resolve => {
+        const dlg = $('#confirmModal');
+        $('#cmTitle').textContent = title;
+        $('#cmMsg').textContent = msg;
+        $('#cmOk').textContent = okText || 'Confirm';
+        const done = val => { dlg.close(); resolve(val); };
+        $('#cmCancel').onclick = () => done(false);
+        $('#cmOk').onclick = () => done(true);
+        dlg.oncancel = e => { e.preventDefault(); done(false); };
+        dlg.onclick = e => { if (e.target === dlg) done(false); };
+        dlg.showModal();
+      });
+    }
+    $('#rmClose').onclick = () => $('#revealModal').close();
+    $('#revealModal').addEventListener('click', e => { if (e.target === $('#revealModal')) $('#revealModal').close(); });
     $('#drop').onclick = () => $('#pick').click();
     if (!window.showDirectoryPicker && !('webkitdirectory' in $('#pickdir'))) $('#choosefolder').hidden = true;
     $('#choosefolder').onclick = async () => {
@@ -587,16 +634,22 @@
       const text = $('#txt').value;
       if (!text.trim()) return;
       const maxHits = $('#burn').checked ? 1 : 0;
-      const r = await api('POST', '/api/note', { text, ttl: +$('#ttl').value, maxHits });
+      const r = await api('POST', '/api/note', { text, ttl: +ttlVal, maxHits });
       if (r.ok) { $('#txt').value = ''; refresh(); }
     };
     $('#txt').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#addtxt').click(); };
     $('#copyurl').onclick = e => copy(S.me.url, e.target);
     $('#gu').onchange = e => api('POST', '/api/settings', { guestUpload: e.target.checked }).then(refresh);
     $('#gd').onchange = e => api('POST', '/api/settings', { guestDelete: e.target.checked }).then(refresh);
-    $('#clear').onclick = async () => { if (confirm('Remove everything from the shelf?')) { await api('DELETE', '/api/items'); refresh(); } };
+    $('#clear').onclick = async () => { if (await askConfirm('Clear shelf', 'Remove all items and files from the shelf?', 'Clear all')) { await api('DELETE', '/api/items'); refresh(); } };
     $('#q').oninput = () => { if (S) render(); };
-    $('#kindfilter').onchange = () => { if (S) render(); };
+    $('#kindfilter').onclick = e => {
+      const btn = e.target.closest('button[data-k]');
+      if (!btn) return;
+      kindVal = btn.dataset.k;
+      $('#kindfilter').querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+      if (S) render();
+    };
     $('#auditclose').onclick = () => $('#auditbox').hidden = true;
     $('#auditbtn').onclick = async () => {
       const box = $('#auditbox');
@@ -645,5 +698,26 @@
     refresh();
     connect();
   </script>
+  <dialog id="confirmModal" class="modal">
+    <div class="mbody">
+      <h3 id="cmTitle">Confirm</h3>
+      <p id="cmMsg"></p>
+    </div>
+    <div class="mfoot">
+      <button id="cmCancel" type="button" class="btn">Cancel</button>
+      <button id="cmOk" type="button" class="btn danger-fill">Confirm</button>
+    </div>
+  </dialog>
+  <dialog id="revealModal" class="modal">
+    <div class="mbody">
+      <h3>🔥 One-Time Note</h3>
+      <p>This note has been burned from the server.</p>
+      <pre id="rmText" class="mpre"></pre>
+    </div>
+    <div class="mfoot">
+      <button id="rmCopy" type="button" class="btn primary">Copy</button>
+      <button id="rmClose" type="button" class="btn">Close</button>
+    </div>
+  </dialog>
 </body>
 </html>
