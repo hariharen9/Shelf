@@ -115,6 +115,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/upload", s.cfg.Auth.AddGate(s.handleUpload))
 	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
+	mux.HandleFunc("POST /api/items/{id}/reveal", s.handleReveal)
 	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
 	mux.HandleFunc("DELETE /api/items", s.cfg.Auth.HostOnly(s.handleClear))
 	mux.HandleFunc("GET /dl/{id}", s.handleDownload)
@@ -140,11 +141,17 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	if isHost && s.cfg.Auth.PIN() != "" {
 		me["pin"] = s.cfg.Auth.PIN()
 	}
+	items := s.cfg.Store.List()
+	for i := range items {
+		if items[i].Kind == store.KindNote && items[i].MaxHits > 0 {
+			items[i].Text = ""
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"me":    me,
-		"items": s.cfg.Store.List(),
+		"items": items,
 		"now":   time.Now().UnixMilli(),
 	})
 }
@@ -183,6 +190,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	secs, _ := strconv.Atoi(r.URL.Query().Get("ttl"))
 	ttl := store.ParseTTL(secs)
+	maxHits, _ := strconv.Atoi(r.URL.Query().Get("maxHits"))
 	bundle := r.URL.Query().Get("bundle") == "1"
 	bundleName := strings.TrimSpace(r.URL.Query().Get("name"))
 	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
@@ -220,7 +228,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if !bundle {
-			it, err := s.cfg.Store.SaveFile(part.FileName(), part, from, ttl)
+			it, err := s.cfg.Store.SaveFile(part.FileName(), part, from, ttl, maxHits)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -263,7 +271,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				bundleName = fmt.Sprintf("Bundle (%d files)", len(bundleFiles))
 			}
 		}
-		it := s.cfg.Store.AddBundle(bundleName, bundleFiles, from, ttl)
+		it := s.cfg.Store.AddBundle(bundleName, bundleFiles, from, ttl, maxHits)
 		s.cfg.Hub.Emit(hub.Event{
 			Type:     hub.EventUpload,
 			Actor:    from,
@@ -276,21 +284,52 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Text string `json:"text"`
-		TTL  int    `json:"ttl"`
+		Text    string `json:"text"`
+		TTL     int    `json:"ttl"`
+		MaxHits int    `json:"maxHits"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
 		http.Error(w, "bad note", http.StatusBadRequest)
 		return
 	}
 	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
-	it := s.cfg.Store.AddNote(in.Text, from, store.ParseTTL(in.TTL))
+	it := s.cfg.Store.AddNote(in.Text, from, store.ParseTTL(in.TTL), in.MaxHits)
 	s.cfg.Hub.Emit(hub.Event{
 		Type:  hub.EventNote,
 		Actor: it.From,
 		Count: len([]rune(in.Text)),
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleReveal(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	it, ok := s.cfg.Store.Get(id)
+	if !ok || it.Kind != store.KindNote {
+		http.NotFound(w, r)
+		return
+	}
+	burned, _ := s.cfg.Store.Hit(id)
+	actor := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
+	if burned {
+		s.cfg.Hub.Emit(hub.Event{
+			Type:     hub.EventBurn,
+			Actor:    actor,
+			ItemName: it.Label(),
+		})
+	} else {
+		s.cfg.Hub.Emit(hub.Event{
+			Type:     hub.EventDownload,
+			Actor:    actor,
+			ItemName: it.Label(),
+		})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"text":   it.Text,
+		"burned": burned,
+	})
 }
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
@@ -309,7 +348,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer f.Close()
-			s.serveFileContent(w, r, f, filepath.Base(bf.Name), id, false)
+			s.serveFileContent(w, r, f, filepath.Base(bf.Name))
 			return
 		}
 		s.serveBundleZip(w, r, it)
@@ -321,11 +360,14 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	defer f.Close()
-	s.serveFileContent(w, r, f, it.Name, id, true)
+	isDownload := s.serveFileContent(w, r, f, it.Name)
+	_ = f.Close()
+	if isDownload {
+		s.recordPullHit(r, id, it.Name)
+	}
 }
 
-func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.ReadSeeker, name, hitID string, countHit bool) {
+func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.ReadSeeker, name string) (isDownload bool) {
 	var modTime time.Time
 	if osf, ok := f.(interface{ Stat() (interface{ ModTime() time.Time }, error) }); ok {
 		if info, err := osf.Stat(); err == nil {
@@ -338,18 +380,30 @@ func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.R
 	} else {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-		if countHit {
-			if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
-				s.cfg.Store.Hit(hitID)
-				s.cfg.Hub.Emit(hub.Event{
-					Type:     hub.EventDownload,
-					Actor:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
-					ItemName: name,
-				})
-			}
+		if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
+			isDownload = true
 		}
 	}
 	http.ServeContent(w, r, name, modTime, f)
+	return isDownload
+}
+
+func (s *Server) recordPullHit(r *http.Request, id, name string) {
+	burned, _ := s.cfg.Store.Hit(id)
+	actor := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
+	if burned {
+		s.cfg.Hub.Emit(hub.Event{
+			Type:     hub.EventBurn,
+			Actor:    actor,
+			ItemName: name,
+		})
+		return
+	}
+	s.cfg.Hub.Emit(hub.Event{
+		Type:     hub.EventDownload,
+		Actor:    actor,
+		ItemName: name,
+	})
 }
 
 func (s *Server) serveBundleZip(w http.ResponseWriter, r *http.Request, it store.Item) {
@@ -357,7 +411,6 @@ func (s *Server) serveBundleZip(w http.ResponseWriter, r *http.Request, it store
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": zipName}))
 	zw := zip.NewWriter(w)
-	defer zw.Close()
 
 	seen := make(map[string]int)
 	for _, bf := range it.Files {
@@ -376,12 +429,8 @@ func (s *Server) serveBundleZip(w http.ResponseWriter, r *http.Request, it store
 		}
 		_ = f.Close()
 	}
-	s.cfg.Store.Hit(it.ID)
-	s.cfg.Hub.Emit(hub.Event{
-		Type:     hub.EventDownload,
-		Actor:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
-		ItemName: zipName,
-	})
+	_ = zw.Close()
+	s.recordPullHit(r, it.ID, zipName)
 }
 
 func uniqueZipName(name string, seen map[string]int) string {

@@ -79,6 +79,8 @@ func (t tui) logEvent(ev hub.Event) {
 		t.logf(ev.Time, "↓", "36", "everything as zip %s %s", t.dim(fmt.Sprintf("(%d files)", ev.Count)), t.dim("to "+ev.Actor))
 	case hub.EventDelete:
 		t.logf(ev.Time, "✕", "31", "removed %s", ev.ItemName)
+	case hub.EventBurn:
+		t.logf(ev.Time, "🔥", "33", "burned after pull: %s", ev.ItemName)
 	case hub.EventClear:
 		t.logf(ev.Time, "✕", "33", "shelf cleared %s", t.dim(fmt.Sprintf("(%d items)", ev.Count)))
 	case hub.EventExpire:

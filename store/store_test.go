@@ -15,12 +15,12 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 
-	note := s.AddNote("hello world", "Mac", 0)
+	note := s.AddNote("hello world", "Mac", 0, 0)
 	if note.Kind != KindNote || note.Text != "hello world" {
 		t.Fatalf("unexpected note: %+v", note)
 	}
 
-	fileIt, err := s.SaveFile("photo.png", strings.NewReader("pngdata"), "iPhone", 0)
+	fileIt, err := s.SaveFile("photo.png", strings.NewReader("pngdata"), "iPhone", 0, 0)
 	if err != nil {
 		t.Fatalf("SaveFile: %v", err)
 	}
@@ -28,10 +28,9 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("unexpected file item: %+v", fileIt)
 	}
 
-	s.Hit(fileIt.ID)
-	got, ok := s.Get(fileIt.ID)
-	if !ok || got.Hits != 1 {
-		t.Fatalf("expected Hits=1, got %+v (ok=%v)", got, ok)
+	burned, got := s.Hit(fileIt.ID)
+	if burned || got.Hits != 1 {
+		t.Fatalf("expected Hits=1 burned=false, got %+v (burned=%v)", got, burned)
 	}
 
 	// Reload from disk to verify persistence.
@@ -61,8 +60,8 @@ func TestStoreSweep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	expired := s.AddNote("old", "PC", time.Millisecond)
-	keep := s.AddNote("new", "PC", time.Hour)
+	expired := s.AddNote("old", "PC", time.Millisecond, 0)
+	keep := s.AddNote("new", "PC", time.Hour, 0)
 
 	time.Sleep(15 * time.Millisecond)
 	gone := s.Sweep()

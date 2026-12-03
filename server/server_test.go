@@ -147,3 +147,83 @@ func TestServerBundleUploadAndDownload(t *testing.T) {
 		t.Fatalf("unexpected first zip entry content: %q", string(data))
 	}
 }
+
+func TestServerBurnAfterDownloadAndReveal(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	// Create a one-time note.
+	nReq := httptest.NewRequest(http.MethodPost, "/api/note", strings.NewReader(`{"text":"secret-pin-99","maxHits":1}`))
+	nReq.RemoteAddr = "127.0.0.1:1234"
+	nRec := httptest.NewRecorder()
+	h.ServeHTTP(nRec, nReq)
+	if nRec.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/note = %d", nRec.Code)
+	}
+
+	// Verify /api/state redacts the one-time note text.
+	stReq := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	stReq.RemoteAddr = "127.0.0.1:1234"
+	stRec := httptest.NewRecorder()
+	h.ServeHTTP(stRec, stReq)
+	var state struct {
+		Items []store.Item `json:"items"`
+	}
+	_ = json.Unmarshal(stRec.Body.Bytes(), &state)
+	if len(state.Items) != 1 || state.Items[0].Text != "" || state.Items[0].MaxHits != 1 {
+		t.Fatalf("expected redacted one-time note, got %+v", state.Items)
+	}
+	noteID := state.Items[0].ID
+
+	// Reveal the note once -> returns text and burns it.
+	revReq := httptest.NewRequest(http.MethodPost, "/api/items/"+noteID+"/reveal", nil)
+	revReq.RemoteAddr = "192.0.2.10:1234"
+	revRec := httptest.NewRecorder()
+	h.ServeHTTP(revRec, revReq)
+	if revRec.Code != http.StatusOK {
+		t.Fatalf("POST /reveal = %d", revRec.Code)
+	}
+	var rev struct {
+		Text   string `json:"text"`
+		Burned bool   `json:"burned"`
+	}
+	_ = json.Unmarshal(revRec.Body.Bytes(), &rev)
+	if rev.Text != "secret-pin-99" || !rev.Burned {
+		t.Fatalf("unexpected reveal response: %+v", rev)
+	}
+
+	// Second reveal should 404.
+	rev2 := httptest.NewRecorder()
+	h.ServeHTTP(rev2, httptest.NewRequest(http.MethodPost, "/api/items/"+noteID+"/reveal", nil))
+	if rev2.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 after burn, got %d", rev2.Code)
+	}
+
+	// Upload a one-time file.
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("file", "once.txt")
+	_, _ = fw.Write([]byte("one time payload"))
+	_ = mw.Close()
+	upReq := httptest.NewRequest(http.MethodPost, "/api/upload?maxHits=1", &body)
+	upReq.Header.Set("Content-Type", mw.FormDataContentType())
+	upReq.RemoteAddr = "127.0.0.1:1234"
+	upRec := httptest.NewRecorder()
+	h.ServeHTTP(upRec, upReq)
+	if upRec.Code != http.StatusNoContent {
+		t.Fatalf("upload = %d", upRec.Code)
+	}
+	fileID := srv.cfg.Store.List()[0].ID
+
+	// First download succeeds, second download 404s.
+	dl1 := httptest.NewRecorder()
+	h.ServeHTTP(dl1, httptest.NewRequest(http.MethodGet, "/dl/"+fileID, nil))
+	if dl1.Code != http.StatusOK || dl1.Body.String() != "one time payload" {
+		t.Fatalf("first download = %d %q", dl1.Code, dl1.Body.String())
+	}
+	dl2 := httptest.NewRecorder()
+	h.ServeHTTP(dl2, httptest.NewRequest(http.MethodGet, "/dl/"+fileID, nil))
+	if dl2.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on second download, got %d", dl2.Code)
+	}
+}

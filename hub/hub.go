@@ -15,6 +15,7 @@ const (
 	EventDownload EventType = "download"
 	EventZip      EventType = "zip"
 	EventDelete   EventType = "delete"
+	EventBurn     EventType = "burn"
 	EventClear    EventType = "clear"
 	EventExpire   EventType = "expire"
 	EventSettings EventType = "settings"

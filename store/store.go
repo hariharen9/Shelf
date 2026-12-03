@@ -39,6 +39,7 @@ type Item struct {
 	Expires int64        `json:"expires,omitempty"` // unix ms, 0 = never
 	From    string       `json:"from,omitempty"`
 	Hits    int          `json:"hits,omitempty"`
+	MaxHits int          `json:"maxHits,omitempty"`
 	Img     bool         `json:"img,omitempty"`
 	Files   []BundleFile `json:"files,omitempty"`
 }
@@ -215,7 +216,7 @@ func (s *Store) DeleteBlob(id string) {
 }
 
 // SaveFile streams r to disk and records a new file item in the store.
-func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Duration) (Item, error) {
+func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Duration, maxHits int) (Item, error) {
 	id, n, err := s.WriteBlob(r)
 	if err != nil {
 		return Item{}, err
@@ -223,14 +224,18 @@ func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Dura
 	name := netutil.SanitizeFilename(rawName)
 	_, isImg := netutil.ImageMIME(name)
 	now := time.Now()
+	if maxHits < 0 {
+		maxHits = 0
+	}
 	it := Item{
-		ID:   id,
-		Kind: KindFile,
-		Name: name,
-		Size: n,
-		Time: now.UnixMilli(),
-		From: from,
-		Img:  isImg,
+		ID:      id,
+		Kind:    KindFile,
+		Name:    name,
+		Size:    n,
+		Time:    now.UnixMilli(),
+		From:    from,
+		MaxHits: maxHits,
+		Img:     isImg,
 	}
 	if ttl > 0 {
 		it.Expires = now.Add(ttl).UnixMilli()
@@ -244,7 +249,7 @@ func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Dura
 }
 
 // AddBundle records a multi-file bundle item whose blobs have already been written via WriteBlob.
-func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl time.Duration) Item {
+func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl time.Duration, maxHits int) Item {
 	var total int64
 	for _, f := range files {
 		total += f.Size
@@ -253,15 +258,19 @@ func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl t
 	if name == "file" && len(files) > 0 {
 		name = "Bundle"
 	}
+	if maxHits < 0 {
+		maxHits = 0
+	}
 	now := time.Now()
 	it := Item{
-		ID:    netutil.RandomHex(6),
-		Kind:  KindBundle,
-		Name:  name,
-		Size:  total,
-		Time:  now.UnixMilli(),
-		From:  from,
-		Files: files,
+		ID:      netutil.RandomHex(6),
+		Kind:    KindBundle,
+		Name:    name,
+		Size:    total,
+		Time:    now.UnixMilli(),
+		From:    from,
+		MaxHits: maxHits,
+		Files:   files,
 	}
 	if ttl > 0 {
 		it.Expires = now.Add(ttl).UnixMilli()
@@ -274,14 +283,18 @@ func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl t
 }
 
 // AddNote records a new text note item in the store.
-func (s *Store) AddNote(text, from string, ttl time.Duration) Item {
+func (s *Store) AddNote(text, from string, ttl time.Duration, maxHits int) Item {
+	if maxHits < 0 {
+		maxHits = 0
+	}
 	now := time.Now()
 	it := Item{
-		ID:   netutil.RandomHex(6),
-		Kind: KindNote,
-		Text: text,
-		Time: now.UnixMilli(),
-		From: from,
+		ID:      netutil.RandomHex(6),
+		Kind:    KindNote,
+		Text:    text,
+		Time:    now.UnixMilli(),
+		From:    from,
+		MaxHits: maxHits,
 	}
 	if ttl > 0 {
 		it.Expires = now.Add(ttl).UnixMilli()
@@ -321,17 +334,25 @@ func (s *Store) Clear() int {
 	return n
 }
 
-// Hit increments the download counter for the item with the given ID.
-func (s *Store) Hit(id string) {
+// Hit increments the pull counter for the item with the given ID.
+// If MaxHits > 0 and Hits reaches MaxHits, the item and its blobs are removed and burned=true is returned.
+func (s *Store) Hit(id string) (burned bool, it Item) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.items {
 		if s.items[i].ID == id {
 			s.items[i].Hits++
+			it = s.items[i]
+			if it.MaxHits > 0 && it.Hits >= it.MaxHits {
+				s.items = append(s.items[:i], s.items[i+1:]...)
+				s.removeItemBlobs(it)
+				burned = true
+			}
 			s.save()
-			return
+			return burned, it
 		}
 	}
+	return false, Item{}
 }
 
 // Sweep removes all expired items and returns them.

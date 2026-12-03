@@ -125,6 +125,7 @@
           <option value="604800">7 days</option>
         </select>
         <label class="sw" style="margin-left:auto;font-size:13px"><input type="checkbox" id="bundle"> Bundle multiple files</label>
+        <label class="sw" style="font-size:13px"><input type="checkbox" id="burn"> 🔥 Burn after pull</label>
       </div>
       <div id="drop" class="drop"><b>Drop files here</b> or tap to choose<input id="pick" type="file" multiple hidden><input id="pickdir" type="file" webkitdirectory multiple hidden></div>
       <div class="row" style="margin-top:8px"><button id="choosefolder" type="button" class="btn">Choose folder</button></div>
@@ -236,7 +237,8 @@
       const fd = new FormData();
       fd.append('file', file, file.name || 'file');
       const x = new XMLHttpRequest();
-      x.open('POST', '/api/upload?ttl=' + $('#ttl').value);
+      const maxHits = $('#burn').checked ? '&maxHits=1' : '';
+      x.open('POST', '/api/upload?ttl=' + $('#ttl').value + maxHits);
       x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
@@ -255,7 +257,8 @@
         fd.append('file', f, f.name || 'file');
       }
       const x = new XMLHttpRequest();
-      x.open('POST', '/api/upload?bundle=1&ttl=' + $('#ttl').value + (name ? '&name=' + encodeURIComponent(name) : ''));
+      const maxHits = $('#burn').checked ? '&maxHits=1' : '';
+      x.open('POST', '/api/upload?bundle=1&ttl=' + $('#ttl').value + maxHits + (name ? '&name=' + encodeURIComponent(name) : ''));
       x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + label, true); };
@@ -280,6 +283,7 @@
       if (it.from) add('from ' + it.from);
       add(ago(now() - it.time), { t: it.time });
       if (it.hits) add(it.hits + (it.hits > 1 ? ' downloads' : ' download'));
+      if (it.maxHits) add('🔥 ' + Math.max(0, it.maxHits - (it.hits || 0)) + ' pull left');
       if (it.expires) add('expires in ' + left(it.expires - now()), { e: it.expires });
       let lead;
       if (it.kind === 'note') lead = h('div', 'ico', '📝');
@@ -292,7 +296,7 @@
       } else lead = h('div', 'ico', icon(it.name));
       let content;
       if (it.kind === 'note') {
-        content = h('pre', null, it.text);
+        content = it.maxHits ? h('div', 'mute', '🔥 One-time note — hidden until revealed') : h('pre', null, it.text);
       } else if (it.kind === 'bundle') {
         const list = h('div', 'bfiles', ...(it.files || []).map(bf => {
           const a = h('a', null, 'Download');
@@ -307,6 +311,18 @@
       const acts = h('div', 'acts');
       if (it.kind === 'file') { const a = h('a', 'btn primary', 'Download'); a.href = '/dl/' + it.id; acts.append(a); }
       else if (it.kind === 'bundle') { const a = h('a', 'btn primary', 'Download .zip'); a.href = '/dl/' + it.id; acts.append(a); }
+      else if (it.maxHits) {
+        const b = h('button', 'btn primary', 'Reveal & Copy');
+        b.onclick = async () => {
+          const r = await api('POST', '/api/items/' + it.id + '/reveal');
+          if (!r.ok) return;
+          const d = await r.json();
+          copy(d.text, b);
+          toast('Revealed & copied: ' + d.text.slice(0, 80) + (d.text.length > 80 ? '…' : ''));
+          refresh();
+        };
+        acts.append(b);
+      }
       else { const b = h('button', 'btn', 'Copy'); b.onclick = () => copy(it.text, b); acts.append(b); }
       if (me.host || me.guestDelete) {
         const d = h('button', 'btn ghost', 'Remove');
@@ -350,7 +366,8 @@
     $('#addtxt').onclick = async () => {
       const text = $('#txt').value;
       if (!text.trim()) return;
-      const r = await api('POST', '/api/note', { text, ttl: +$('#ttl').value });
+      const maxHits = $('#burn').checked ? 1 : 0;
+      const r = await api('POST', '/api/note', { text, ttl: +$('#ttl').value, maxHits });
       if (r.ok) { $('#txt').value = ''; refresh(); }
     };
     $('#txt').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#addtxt').click(); };
