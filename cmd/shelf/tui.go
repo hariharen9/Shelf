@@ -36,12 +36,15 @@ func (t tui) logf(at time.Time, icon, code, format string, a ...any) {
 	fmt.Printf("  %s  %s  %s\n", t.dim(at.Format("15:04:05")), t.c(code, icon), fmt.Sprintf(format, a...))
 }
 
-func (t tui) banner(port int, dir, shareURL, pin string, guestUpload, guestDelete, invertQR bool) {
+func (t tui) banner(port int, dir, shareURL, mdnsURL, pin string, guestUpload, guestDelete, invertQR bool) {
 	fmt.Println()
 	fmt.Println("  " + t.c("1;36", "Shelf") + t.dim("  ·  local-network portal"))
 	fmt.Println("  " + t.dim(strings.Repeat("─", 46)))
 	fmt.Println()
 	fmt.Printf("  %s  %s\n", t.c("1", "Phone / other devices"), t.c("4;36", shareURL))
+	if mdnsURL != "" {
+		fmt.Printf("  %s  %s\n", t.dim("mDNS / ZeroConf      "), t.c("36", mdnsURL))
+	}
 	fmt.Printf("  %s  %s\n", t.c("1", "This PC              "), t.c("36", fmt.Sprintf("http://localhost:%d", port)))
 	if ips := netutil.AllIPs(); len(ips) > 1 {
 		fmt.Printf("  %s  %s\n", t.dim("Other addresses      "), t.dim(strings.Join(ips, ", ")))
