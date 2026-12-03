@@ -206,6 +206,27 @@
     </div>
     <div id="pvbody" class="pvbody"></div>
   </dialog>
+  <dialog id="confirmModal" class="modal">
+    <div class="mbody">
+      <h3 id="cmTitle">Confirm</h3>
+      <p id="cmMsg"></p>
+    </div>
+    <div class="mfoot">
+      <button id="cmCancel" type="button" class="btn">Cancel</button>
+      <button id="cmOk" type="button" class="btn danger-fill">Confirm</button>
+    </div>
+  </dialog>
+  <dialog id="revealModal" class="modal">
+    <div class="mbody">
+      <h3>🔥 One-Time Note</h3>
+      <p>This note has been burned from the server.</p>
+      <pre id="rmText" class="mpre"></pre>
+    </div>
+    <div class="mfoot">
+      <button id="rmCopy" type="button" class="btn primary">Copy</button>
+      <button id="rmClose" type="button" class="btn">Close</button>
+    </div>
+  </dialog>
   <script>
     const $ = s => document.querySelector(s);
     const h = (t, c, ...k) => {
@@ -698,26 +719,5 @@
     refresh();
     connect();
   </script>
-  <dialog id="confirmModal" class="modal">
-    <div class="mbody">
-      <h3 id="cmTitle">Confirm</h3>
-      <p id="cmMsg"></p>
-    </div>
-    <div class="mfoot">
-      <button id="cmCancel" type="button" class="btn">Cancel</button>
-      <button id="cmOk" type="button" class="btn danger-fill">Confirm</button>
-    </div>
-  </dialog>
-  <dialog id="revealModal" class="modal">
-    <div class="mbody">
-      <h3>🔥 One-Time Note</h3>
-      <p>This note has been burned from the server.</p>
-      <pre id="rmText" class="mpre"></pre>
-    </div>
-    <div class="mfoot">
-      <button id="rmCopy" type="button" class="btn primary">Copy</button>
-      <button id="rmClose" type="button" class="btn">Close</button>
-    </div>
-  </dialog>
 </body>
 </html>
