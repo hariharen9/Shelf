@@ -134,6 +134,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/audit", s.cfg.Auth.HostOnly(s.handleAudit))
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("POST /api/upload", s.cfg.Auth.AddGate(s.handleUpload))
+	mux.HandleFunc("POST /api/upload/init", s.cfg.Auth.AddGate(s.handleUploadInit))
+	mux.HandleFunc("PUT /api/upload/chunk/{id}", s.cfg.Auth.AddGate(s.handleUploadChunk))
+	mux.HandleFunc("POST /api/upload/finish/{id}", s.cfg.Auth.AddGate(s.handleUploadFinish))
 	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
 	mux.HandleFunc("POST /api/clipboard", s.cfg.Auth.AddGate(s.handleClipboard))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
@@ -331,9 +334,79 @@ func writeUploadError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
 	case errors.Is(err, store.ErrQuotaExceeded):
 		http.Error(w, err.Error(), http.StatusInsufficientStorage)
+	case errors.Is(err, store.ErrUploadNotFound):
+		http.Error(w, err.Error(), http.StatusNotFound)
 	default:
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		UploadID string `json:"uploadId"`
+		Name     string `json:"name"`
+		Size     int64  `json:"size"`
+		TTL      int    `json:"ttl"`
+		MaxHits  int    `json:"maxHits"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || strings.TrimSpace(in.Name) == "" {
+		http.Error(w, "bad upload init", http.StatusBadRequest)
+		return
+	}
+	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
+	sess, off, err := s.cfg.Store.InitUpload(in.UploadID, in.Name, in.Size, from, in.TTL, in.MaxHits)
+	if err != nil {
+		writeUploadError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"uploadId":  sess.ID,
+		"offset":    off,
+		"chunkSize": store.DefaultChunkSize,
+	})
+}
+
+func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	off, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || off < 0 {
+		http.Error(w, "bad offset", http.StatusBadRequest)
+		return
+	}
+	newOff, err := s.cfg.Store.AppendChunk(id, off, r.Body)
+	if errors.Is(err, store.ErrOffsetMismatch) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{"offset": newOff})
+		return
+	}
+	if err != nil {
+		writeUploadError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"offset": newOff})
+}
+
+func (s *Server) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	it, err := s.cfg.Store.FinishUpload(id)
+	if err != nil {
+		if errors.Is(err, store.ErrOffsetMismatch) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeUploadError(w, err)
+		return
+	}
+	s.cfg.Hub.Emit(hub.Event{
+		Type:     hub.EventUpload,
+		Actor:    it.From,
+		ItemName: it.Name,
+		Size:     it.Size,
+	})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {

@@ -332,6 +332,7 @@
     }
     function upload(file) {
       if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
+      if (file.size > 8 * 1024 * 1024) { uploadChunked(file); return; }
       const bar = h('i');
       const row = h('div', 'up', h('span', 'n', file.name), h('div', 'bar', bar));
       $('#ups').append(row);
@@ -344,6 +345,58 @@
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
       x.send(fd);
+    }
+    async function uploadChunked(file) {
+      const bar = h('i');
+      const status = h('span', 'n', file.name + ' (resumable)');
+      const row = h('div', 'up', status, h('div', 'bar', bar));
+      $('#ups').append(row);
+      const key = 'shelf_up_' + file.name + '_' + file.size + '_' + file.lastModified;
+      try {
+        const initRes = await fetch('/api/upload/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadId: localStorage.getItem(key) || '',
+            name: file.name,
+            size: file.size,
+            ttl: +$('#ttl').value,
+            maxHits: $('#burn').checked ? 1 : 0
+          })
+        });
+        if (!initRes.ok) throw new Error((await initRes.text()).trim() || 'Upload init failed');
+        let { uploadId, offset, chunkSize } = await initRes.json();
+        localStorage.setItem(key, uploadId);
+        let retries = 0;
+        while (offset < file.size) {
+          const slice = file.slice(offset, offset + chunkSize);
+          try {
+            const cr = await fetch('/api/upload/chunk/' + uploadId + '?offset=' + offset, { method: 'PUT', body: slice });
+            if (cr.status === 409) {
+              const d = await cr.json();
+              offset = d.offset;
+              continue;
+            }
+            if (!cr.ok) throw new Error((await cr.text()).trim() || 'Chunk failed');
+            const d = await cr.json();
+            offset = d.offset;
+            retries = 0;
+            bar.style.width = (offset / file.size * 100) + '%';
+          } catch (err) {
+            if (++retries > 5) throw err;
+            status.textContent = file.name + ' (retrying ' + retries + '/5…)';
+            await new Promise(r => setTimeout(r, 1000 * retries));
+          }
+        }
+        const fin = await fetch('/api/upload/finish/' + uploadId, { method: 'POST' });
+        if (!fin.ok) throw new Error((await fin.text()).trim() || 'Finish failed');
+        localStorage.removeItem(key);
+        row.remove();
+        refresh();
+      } catch (err) {
+        row.remove();
+        toast(err.message || 'Upload failed: ' + file.name, true);
+      }
     }
     function uploadBundle(files, name) {
       if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }

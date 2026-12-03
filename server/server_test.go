@@ -301,3 +301,67 @@ func TestServerInlinePreview(t *testing.T) {
 		t.Fatalf("expected inline Content-Disposition, got %q", disp)
 	}
 }
+
+func TestServerChunkedResumableUpload(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	// 1. Init upload for 11-byte payload.
+	initReq := httptest.NewRequest(http.MethodPost, "/api/upload/init", strings.NewReader(`{"name":"big.bin","size":11}`))
+	initReq.RemoteAddr = "127.0.0.1:1234"
+	initRec := httptest.NewRecorder()
+	h.ServeHTTP(initRec, initReq)
+	if initRec.Code != http.StatusOK {
+		t.Fatalf("init = %d (%s)", initRec.Code, initRec.Body.String())
+	}
+	var initResp struct {
+		UploadID string `json:"uploadId"`
+		Offset   int64  `json:"offset"`
+	}
+	_ = json.Unmarshal(initRec.Body.Bytes(), &initResp)
+	if initResp.UploadID == "" || initResp.Offset != 0 {
+		t.Fatalf("unexpected init response: %+v", initResp)
+	}
+
+	// 2. Upload first 5 bytes.
+	c1 := httptest.NewRequest(http.MethodPut, "/api/upload/chunk/"+initResp.UploadID+"?offset=0", strings.NewReader("hello"))
+	c1.RemoteAddr = "127.0.0.1:1234"
+	c1Rec := httptest.NewRecorder()
+	h.ServeHTTP(c1Rec, c1)
+	if c1Rec.Code != http.StatusOK {
+		t.Fatalf("chunk 1 = %d", c1Rec.Code)
+	}
+
+	// 3. Simulate client reconnect calling init with existing uploadId -> resumes at offset 5.
+	resReq := httptest.NewRequest(http.MethodPost, "/api/upload/init", strings.NewReader(`{"uploadId":"`+initResp.UploadID+`","name":"big.bin","size":11}`))
+	resReq.RemoteAddr = "127.0.0.1:1234"
+	resRec := httptest.NewRecorder()
+	h.ServeHTTP(resRec, resReq)
+	_ = json.Unmarshal(resRec.Body.Bytes(), &initResp)
+	if initResp.Offset != 5 {
+		t.Fatalf("expected resume offset 5, got %d", initResp.Offset)
+	}
+
+	// 4. Upload remaining 6 bytes.
+	c2 := httptest.NewRequest(http.MethodPut, "/api/upload/chunk/"+initResp.UploadID+"?offset=5", strings.NewReader(" world"))
+	c2.RemoteAddr = "127.0.0.1:1234"
+	c2Rec := httptest.NewRecorder()
+	h.ServeHTTP(c2Rec, c2)
+	if c2Rec.Code != http.StatusOK {
+		t.Fatalf("chunk 2 = %d", c2Rec.Code)
+	}
+
+	// 5. Finish upload.
+	finReq := httptest.NewRequest(http.MethodPost, "/api/upload/finish/"+initResp.UploadID, nil)
+	finReq.RemoteAddr = "127.0.0.1:1234"
+	finRec := httptest.NewRecorder()
+	h.ServeHTTP(finRec, finReq)
+	if finRec.Code != http.StatusNoContent {
+		t.Fatalf("finish = %d (%s)", finRec.Code, finRec.Body.String())
+	}
+
+	items := srv.cfg.Store.List()
+	if len(items) != 1 || items[0].Name != "big.bin" || items[0].Size != 11 {
+		t.Fatalf("unexpected finalized item: %+v", items)
+	}
+}
