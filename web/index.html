@@ -142,7 +142,7 @@
         <label class="sw" style="margin-left:auto;font-size:13px"><input type="checkbox" id="bundle"> Bundle multiple files</label>
         <label class="sw" style="font-size:13px"><input type="checkbox" id="burn"> 🔥 Burn after pull</label>
       </div>
-      <div id="drop" class="drop"><b>Drop files here</b> or tap to choose<input id="pick" type="file" multiple hidden><input id="pickdir" type="file" webkitdirectory multiple hidden></div>
+      <div id="drop" class="drop"><b>Drop files or folders here</b> or tap to choose<input id="pick" type="file" multiple hidden><input id="pickdir" type="file" webkitdirectory directory multiple hidden></div>
       <div class="row" style="margin-top:8px"><button id="choosefolder" type="button" class="btn">Choose folder</button></div>
       <div id="ups"></div>
       <textarea id="txt" placeholder="Or type / paste some text (Ctrl+Enter to add)"></textarea>
@@ -151,17 +151,6 @@
     <section id="hostbar" class="card bar2" hidden>
       <label class="sw"><input type="checkbox" id="gu"> Other devices can add</label>
       <label class="sw"><input type="checkbox" id="gd"> Other devices can remove</label>
-      <label class="sw"><input type="checkbox" id="cs"> Clipboard sync</label>
-    </section>
-    <section id="clipbar" class="card" hidden>
-      <div class="row" style="justify-content:space-between">
-        <div><strong>📋 Live Clipboard</strong> <span id="clipfrom" class="mute"></span></div>
-        <div class="row">
-          <button id="sendclip" type="button" class="btn">Push my clipboard</button>
-          <button id="copyclip" type="button" class="btn primary" hidden>Copy</button>
-        </div>
-      </div>
-      <pre id="cliptext" class="mute" style="margin:8px 0 0;white-space:pre-wrap;word-break:break-word;max-height:5em;overflow:auto">Waiting for clipboard…</pre>
     </section>
     <div class="listhead">
       <h2 id="count">Shelf</h2>
@@ -407,7 +396,7 @@
       $('#ups').append(row);
       const fd = new FormData();
       for (const f of files) {
-        fd.append('path', f.webkitRelativePath || f.name || 'file');
+        fd.append('path', f._rel || f.webkitRelativePath || f.name || 'file');
         fd.append('file', f, f.name || 'file');
       }
       const x = new XMLHttpRequest();
@@ -421,13 +410,49 @@
     function handleFiles(fileList, forceBundle) {
       const files = [...(fileList || [])];
       if (!files.length) return;
-      const hasRel = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
+      const relOf = f => f._rel || f.webkitRelativePath || '';
+      const hasRel = files.some(f => relOf(f).includes('/'));
       if (forceBundle || hasRel || (files.length > 1 && $('#bundle').checked)) {
-        const name = hasRel ? files[0].webkitRelativePath.split('/')[0] : '';
+        const name = hasRel ? relOf(files[0]).split('/')[0] : '';
         uploadBundle(files, name);
       } else {
         files.forEach(upload);
       }
+    }
+    async function walkDirHandle(dirHandle, prefix, out) {
+      for await (const entry of dirHandle.values()) {
+        const rel = prefix ? prefix + '/' + entry.name : entry.name;
+        if (entry.kind === 'file') {
+          const f = await entry.getFile();
+          f._rel = rel;
+          out.push(f);
+        } else if (entry.kind === 'directory') {
+          await walkDirHandle(entry, rel, out);
+        }
+      }
+    }
+    function readDirEntry(entry, prefix, out) {
+      return new Promise(resolve => {
+        if (entry.isFile) {
+          entry.file(f => { f._rel = prefix ? prefix + '/' + f.name : f.name; out.push(f); resolve(); }, () => resolve());
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const next = prefix ? prefix + '/' + entry.name : entry.name;
+          const all = [];
+          const readBatch = () => reader.readEntries(async entries => {
+            if (!entries.length) {
+              for (const child of all) await readDirEntry(child, next, out);
+              resolve();
+              return;
+            }
+            all.push(...entries);
+            readBatch();
+          }, () => resolve());
+          readBatch();
+        } else {
+          resolve();
+        }
+      });
     }
     function row(it, me) {
       const m = h('div', 'meta');
@@ -505,7 +530,6 @@
       $('#share').hidden = !me.host;
       $('#add').hidden = !canAdd;
       $('#hostbar').hidden = !me.host;
-      $('#clipbar').hidden = !me.clipboardSync;
       $('#clear').hidden = !me.host || !items.length;
       $('#auditbtn').hidden = !me.host;
       $('#filterbar').hidden = !items.length;
@@ -514,7 +538,6 @@
         $('#url').textContent = me.url;
         $('#gu').checked = me.guestUpload;
         $('#gd').checked = me.guestDelete;
-        $('#cs').checked = !!me.clipboardSync;
         $('#pinline').textContent = me.pin ? 'PIN for other devices: ' + me.pin : 'No PIN set: anyone on your network can open this.';
       }
       const q = ($('#q').value || '').trim().toLowerCase();
@@ -540,7 +563,22 @@
     }
     setInterval(tick, 15000);
     $('#drop').onclick = () => $('#pick').click();
-    $('#choosefolder').onclick = () => $('#pickdir').click();
+    if (!window.showDirectoryPicker && !('webkitdirectory' in $('#pickdir'))) $('#choosefolder').hidden = true;
+    $('#choosefolder').onclick = async () => {
+      if (window.showDirectoryPicker) {
+        try {
+          const dir = await window.showDirectoryPicker();
+          const files = [];
+          await walkDirHandle(dir, dir.name, files);
+          if (files.length) uploadBundle(files, dir.name);
+          else toast('Folder is empty', true);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      $('#pickdir').click();
+    };
     $('#pick').onchange = e => { handleFiles(e.target.files, false); e.target.value = ''; };
     $('#pickdir').onchange = e => { handleFiles(e.target.files, true); e.target.value = ''; };
     $('#addtxt').onclick = async () => {
@@ -554,24 +592,6 @@
     $('#copyurl').onclick = e => copy(S.me.url, e.target);
     $('#gu').onchange = e => api('POST', '/api/settings', { guestUpload: e.target.checked }).then(refresh);
     $('#gd').onchange = e => api('POST', '/api/settings', { guestDelete: e.target.checked }).then(refresh);
-    $('#cs').onchange = e => api('POST', '/api/settings', { clipboardSync: e.target.checked }).then(refresh);
-    let lastSentClip = '', lastRecvClip = '';
-    async function pushClip(text) {
-      if (!text || !text.trim()) return;
-      lastSentClip = text;
-      await api('POST', '/api/clipboard', { text });
-    }
-    $('#sendclip').onclick = async () => {
-      try {
-        if (navigator.clipboard && window.isSecureContext) {
-          const t = await navigator.clipboard.readText();
-          if (t) { await pushClip(t); toast('Clipboard pushed'); return; }
-        }
-      } catch (e) {}
-      const t = prompt('Paste text to sync to all devices:');
-      if (t) { await pushClip(t); toast('Clipboard pushed'); }
-    };
-    $('#copyclip').onclick = e => copy(lastRecvClip, e.target);
     $('#clear').onclick = async () => { if (confirm('Remove everything from the shelf?')) { await api('DELETE', '/api/items'); refresh(); } };
     $('#q').oninput = () => { if (S) render(); };
     $('#kindfilter').onchange = () => { if (S) render(); };
@@ -597,35 +617,27 @@
     addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; veil.classList.add('on'); } });
     addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; veil.classList.remove('on'); } });
     addEventListener('dragover', e => e.preventDefault());
-    addEventListener('drop', e => { e.preventDefault(); dc = 0; veil.classList.remove('on'); handleFiles(e.dataTransfer.files, false); });
+    addEventListener('drop', async e => {
+      e.preventDefault(); dc = 0; veil.classList.remove('on');
+      const items = [...(e.dataTransfer?.items || [])];
+      const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+      if (entries.some(en => en.isDirectory)) {
+        const files = [];
+        for (const en of entries) await readDirEntry(en, '', files);
+        handleFiles(files, true);
+        return;
+      }
+      handleFiles(e.dataTransfer.files, false);
+    });
     addEventListener('paste', e => {
       const fs = [...(e.clipboardData?.files || [])];
-      if (fs.length) { e.preventDefault(); handleFiles(fs, false); return; }
-      if (S && S.me.clipboardSync && e.target !== $('#txt')) {
-        const t = e.clipboardData?.getData('text/plain');
-        if (t && t.trim()) { pushClip(t); toast('Clipboard synced'); }
-      }
+      if (fs.length) { e.preventDefault(); handleFiles(fs, false); }
     });
     function live(on) { $('#live').classList.toggle('off', !on); $('#live span').textContent = on ? 'live' : 'offline'; }
     function connect() {
       const es = new EventSource('/api/events');
       es.onopen = () => { live(true); refresh(); };
       es.onmessage = refresh;
-      es.addEventListener('clip', e => {
-        try {
-          const d = JSON.parse(e.data);
-          lastRecvClip = d.text || '';
-          $('#cliptext').textContent = lastRecvClip;
-          $('#clipfrom').textContent = d.from ? '· from ' + d.from : '';
-          $('#copyclip').hidden = !lastRecvClip;
-          if (lastRecvClip && lastRecvClip !== lastSentClip) {
-            if (navigator.clipboard && window.isSecureContext && document.hasFocus()) {
-              navigator.clipboard.writeText(lastRecvClip).catch(() => {});
-            }
-            toast('📋 Clipboard from ' + (d.from || 'device'));
-          }
-        } catch (err) {}
-      });
       es.onerror = () => live(false);
     }
     refresh();

@@ -228,56 +228,6 @@ func TestServerBurnAfterDownloadAndReveal(t *testing.T) {
 	}
 }
 
-func TestServerClipboardSync(t *testing.T) {
-	srv := newTestServer(t, true, false)
-	h := srv.Handler()
-
-	// Rejected when disabled.
-	cReq := httptest.NewRequest(http.MethodPost, "/api/clipboard", strings.NewReader(`{"text":"hello"}`))
-	cReq.RemoteAddr = "127.0.0.1:1234"
-	cRec := httptest.NewRecorder()
-	h.ServeHTTP(cRec, cReq)
-	if cRec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 when clipboardSync=false, got %d", cRec.Code)
-	}
-
-	// Host enables clipboard sync.
-	sReq := httptest.NewRequest(http.MethodPost, "/api/settings", strings.NewReader(`{"clipboardSync":true}`))
-	sReq.RemoteAddr = "127.0.0.1:1234"
-	sRec := httptest.NewRecorder()
-	h.ServeHTTP(sRec, sReq)
-	if sRec.Code != http.StatusNoContent {
-		t.Fatalf("POST /api/settings = %d", sRec.Code)
-	}
-
-	// Subscribe to SSE signals and push clipboard text.
-	sigCh := srv.cfg.Hub.Subscribe()
-	defer srv.cfg.Hub.Unsubscribe(sigCh)
-
-	cReq2 := httptest.NewRequest(http.MethodPost, "/api/clipboard", strings.NewReader(`{"text":"synced snippet"}`))
-	cReq2.RemoteAddr = "192.0.2.10:1234"
-	cRec2 := httptest.NewRecorder()
-	h.ServeHTTP(cRec2, cReq2)
-	if cRec2.Code != http.StatusNoContent {
-		t.Fatalf("POST /api/clipboard = %d", cRec2.Code)
-	}
-
-	// Drain settings ping if present and find clip signal.
-	gotClip := false
-	for i := 0; i < 2; i++ {
-		select {
-		case sig := <-sigCh:
-			if sig.Name == "clip" && strings.Contains(sig.Data, "synced snippet") {
-				gotClip = true
-			}
-		default:
-		}
-	}
-	if !gotClip {
-		t.Fatalf("expected clip SSE signal")
-	}
-}
-
 func TestServerInlinePreview(t *testing.T) {
 	srv := newTestServer(t, true, false)
 	h := srv.Handler()

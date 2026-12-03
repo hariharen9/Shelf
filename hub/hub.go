@@ -2,7 +2,6 @@
 package hub
 
 import (
-	"encoding/json"
 	"sync"
 	"time"
 )
@@ -11,23 +10,16 @@ import (
 type EventType string
 
 const (
-	EventUpload    EventType = "upload"
-	EventNote      EventType = "note"
-	EventDownload  EventType = "download"
-	EventZip       EventType = "zip"
-	EventDelete    EventType = "delete"
-	EventBurn      EventType = "burn"
-	EventClear     EventType = "clear"
-	EventExpire    EventType = "expire"
-	EventSettings  EventType = "settings"
-	EventClipboard EventType = "clipboard"
+	EventUpload   EventType = "upload"
+	EventNote     EventType = "note"
+	EventDownload EventType = "download"
+	EventZip      EventType = "zip"
+	EventDelete   EventType = "delete"
+	EventBurn     EventType = "burn"
+	EventClear    EventType = "clear"
+	EventExpire   EventType = "expire"
+	EventSettings EventType = "settings"
 )
-
-// SSESignal is a single message pushed over /api/events.
-type SSESignal struct {
-	Name string
-	Data string
-}
 
 // Event represents a single activity or state-change event in Shelf.
 type Event struct {
@@ -40,32 +32,32 @@ type Event struct {
 	Message  string    `json:"message,omitempty"`
 }
 
-// Hub fans out lightweight SSE signals and rich Events (for in-process consumers).
+// Hub fans out lightweight ping signals (for SSE clients) and rich Events (for in-process consumers).
 type Hub struct {
 	mu     sync.Mutex
-	pings  map[chan SSESignal]struct{}
+	pings  map[chan struct{}]struct{}
 	events map[chan Event]struct{}
 }
 
 // New creates a new Hub.
 func New() *Hub {
 	return &Hub{
-		pings:  make(map[chan SSESignal]struct{}),
+		pings:  make(map[chan struct{}]struct{}),
 		events: make(map[chan Event]struct{}),
 	}
 }
 
-// Subscribe registers a channel that receives SSE signals whenever state changes.
-func (h *Hub) Subscribe() chan SSESignal {
-	ch := make(chan SSESignal, 8)
+// Subscribe registers a channel that receives a signal whenever state changes.
+func (h *Hub) Subscribe() chan struct{} {
+	ch := make(chan struct{}, 1)
 	h.mu.Lock()
 	h.pings[ch] = struct{}{}
 	h.mu.Unlock()
 	return ch
 }
 
-// Unsubscribe removes an SSE signal channel.
-func (h *Hub) Unsubscribe(ch chan SSESignal) {
+// Unsubscribe removes a ping channel.
+func (h *Hub) Unsubscribe(ch chan struct{}) {
 	h.mu.Lock()
 	delete(h.pings, ch)
 	h.mu.Unlock()
@@ -87,37 +79,27 @@ func (h *Hub) UnsubscribeEvents(ch chan Event) {
 	h.mu.Unlock()
 }
 
-// Ping notifies all SSE subscribers of a state refresh.
+// Ping notifies all ping subscribers non-blockingly.
 func (h *Hub) Ping() {
-	sig := SSESignal{Data: "u"}
 	h.mu.Lock()
 	for ch := range h.pings {
 		select {
-		case ch <- sig:
+		case ch <- struct{}{}:
 		default:
 		}
 	}
 	h.mu.Unlock()
 }
 
-// Emit broadcasts a structured Event to event subscribers and triggers an SSE signal.
+// Emit broadcasts a structured Event to event subscribers and triggers a Ping for SSE clients.
 func (h *Hub) Emit(ev Event) {
 	if ev.Time.IsZero() {
 		ev.Time = time.Now()
 	}
-	sig := SSESignal{Data: "u"}
-	if ev.Type == EventClipboard {
-		b, _ := json.Marshal(map[string]any{
-			"text": ev.Message,
-			"from": ev.Actor,
-			"time": ev.Time.UnixMilli(),
-		})
-		sig = SSESignal{Name: "clip", Data: string(b)}
-	}
 	h.mu.Lock()
 	for ch := range h.pings {
 		select {
-		case ch <- sig:
+		case ch <- struct{}{}:
 		default:
 		}
 	}

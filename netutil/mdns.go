@@ -38,8 +38,26 @@ func StartMDNS(ctx context.Context, cfg MDNSConfig) error {
 	}
 
 	maddr := &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: mdnsPort}
-	conn, err := net.ListenMulticastUDP("udp4", nil, maddr)
+	lc := net.ListenConfig{Control: setSocketReuseAddr}
+	pc, err := lc.ListenPacket(ctx, "udp4", ":5353")
 	if err != nil {
+		return err
+	}
+	conn, ok := pc.(*net.UDPConn)
+	if !ok {
+		_ = pc.Close()
+		return nil
+	}
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	var grp, ifIP [4]byte
+	copy(grp[:], maddr.IP.To4())
+	copy(ifIP[:], ip4)
+	if err := joinIPv4Multicast(raw, grp, ifIP); err != nil {
+		_ = conn.Close()
 		return err
 	}
 

@@ -100,9 +100,7 @@ func (s *Server) runAuditRecorder(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case ev := <-ch:
-			if ev.Type != hub.EventClipboard {
-				s.audit.Append(ev)
-			}
+			s.audit.Append(ev)
 		}
 	}
 }
@@ -138,7 +136,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/upload/chunk/{id}", s.cfg.Auth.AddGate(s.handleUploadChunk))
 	mux.HandleFunc("POST /api/upload/finish/{id}", s.cfg.Auth.AddGate(s.handleUploadFinish))
 	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
-	mux.HandleFunc("POST /api/clipboard", s.cfg.Auth.AddGate(s.handleClipboard))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
 	mux.HandleFunc("POST /api/items/{id}/reveal", s.handleReveal)
 	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
@@ -158,11 +155,10 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	isHost := s.cfg.Auth.IsHost(r)
 	me := map[string]any{
-		"host":          isHost,
-		"guestUpload":   s.cfg.Auth.GuestUpload(),
-		"guestDelete":   s.cfg.Auth.GuestDelete(),
-		"clipboardSync": s.cfg.Auth.ClipboardSync(),
-		"url":           s.cfg.ShareURL,
+		"host":        isHost,
+		"guestUpload": s.cfg.Auth.GuestUpload(),
+		"guestDelete": s.cfg.Auth.GuestDelete(),
+		"url":         s.cfg.ShareURL,
 	}
 	if isHost && s.cfg.Auth.PIN() != "" {
 		me["pin"] = s.cfg.Auth.PIN()
@@ -214,11 +210,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	defer tick.Stop()
 	for {
 		select {
-		case sig := <-ch:
-			if sig.Name != "" {
-				_, _ = fmt.Fprintf(w, "event: %s\n", sig.Name)
-			}
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", sig.Data)
+		case <-ch:
+			_, _ = fmt.Fprint(w, "data: u\n\n")
 			fl.Flush()
 		case <-tick.C:
 			_, _ = fmt.Fprint(w, ": ping\n\n")
@@ -642,31 +635,10 @@ func (s *Server) handleClear(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) handleClipboard(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.Auth.ClipboardSync() {
-		http.Error(w, "clipboard sync is turned off", http.StatusForbidden)
-		return
-	}
-	var in struct {
-		Text string `json:"text"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
-		http.Error(w, "bad clipboard payload", http.StatusBadRequest)
-		return
-	}
-	s.cfg.Hub.Emit(hub.Event{
-		Type:    hub.EventClipboard,
-		Actor:   netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
-		Message: in.Text,
-	})
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		GuestUpload   *bool `json:"guestUpload"`
-		GuestDelete   *bool `json:"guestDelete"`
-		ClipboardSync *bool `json:"clipboardSync"`
+		GuestUpload *bool `json:"guestUpload"`
+		GuestDelete *bool `json:"guestDelete"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -692,17 +664,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		s.cfg.Hub.Emit(hub.Event{
 			Type:    hub.EventSettings,
 			Message: "guests can remove: " + state,
-		})
-	}
-	if in.ClipboardSync != nil {
-		s.cfg.Auth.SetClipboardSync(*in.ClipboardSync)
-		state := "off"
-		if *in.ClipboardSync {
-			state = "on"
-		}
-		s.cfg.Hub.Emit(hub.Event{
-			Type:    hub.EventSettings,
-			Message: "clipboard sync: " + state,
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)

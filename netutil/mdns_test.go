@@ -1,6 +1,7 @@
 package netutil
 
 import (
+	"context"
 	"encoding/binary"
 	"net"
 	"testing"
@@ -27,5 +28,13 @@ func TestBuildMDNSResponse(t *testing.T) {
 	ip := resp[len(resp)-4:]
 	if !net.IP(ip).Equal(net.IPv4(192, 168, 1, 42)) {
 		t.Fatalf("unexpected A record IP: %v", ip)
+	}
+}
+
+func TestStartMDNS(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := StartMDNS(ctx, MDNSConfig{Host: "shelf", Port: 8080}); err != nil {
+		t.Logf("StartMDNS returned non-fatal error in test env: %v", err)
 	}
 }

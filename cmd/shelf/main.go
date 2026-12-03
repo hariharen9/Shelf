@@ -65,22 +65,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	mdnsURL := ""
-	if *mdnsOn {
-		mdnsURL = fmt.Sprintf("http://%s.local:%d", *mdnsHost, *port)
-	}
-	ui.banner(*port, *dir, shareURL, mdnsURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
+	mdnsURL := ""
 	if *mdnsOn {
-		_ = netutil.StartMDNS(ctx, netutil.MDNSConfig{
+		if err := netutil.StartMDNS(ctx, netutil.MDNSConfig{
 			Host: *mdnsHost,
 			IP:   net.ParseIP(netutil.PrimaryIP()),
 			Port: *port,
-		})
+		}); err == nil {
+			mdnsURL = fmt.Sprintf("http://%s.local:%d", *mdnsHost, *port)
+		}
 	}
+	ui.banner(*port, *dir, shareURL, mdnsURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
 
 	events := evHub.SubscribeEvents()
 	go func() {
