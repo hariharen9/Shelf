@@ -675,7 +675,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
-	png, err := qrcode.Encode(s.cfg.ShareURL, qrcode.Medium, 360)
+	q, err := qrcode.New(s.cfg.ShareURL, qrcode.Medium)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	q.DisableBorder = true
+	png, err := q.PNG(360)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
