@@ -1,50 +1,48 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Shelf — Enter PIN</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/@phosphor-icons/web"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    body { background: #0a0a0a; color: #ededed; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-    .glow { position: fixed; filter: blur(110px); z-index: -1; opacity: 0.28; pointer-events: none; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shelf — Enter PIN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f4f0;--p:#fff;--p2:#faf9f6;--ln:#e6e3db;--ln2:#d3cfc4;--tx:#1a1814;--mu:#77736a;--ac:#e5531f;--acs:rgba(229,83,31,.1);--bad:#e5484d;--dot:rgba(26,24,20,.09);--sh:0 1px 2px rgba(26,24,20,.04),0 16px 40px -16px rgba(26,24,20,.15);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0a;--p:#121211;--p2:#171715;--ln:#242421;--ln2:#33332e;--tx:#eceae4;--mu:#8d8b82;--ac:#ff6a2c;--acs:rgba(255,106,44,.12);--dot:rgba(255,255,255,.07);--sh:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -20px #000;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b0b0a;--p:#121211;--p2:#171715;--ln:#242421;--ln2:#33332e;--tx:#eceae4;--mu:#8d8b82;--ac:#ff6a2c;--acs:rgba(255,106,44,.12);--dot:rgba(255,255,255,.07);--sh:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -20px #000;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.5 "Geist",ui-sans-serif,system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(var(--dot) 1px,transparent 1px) 0 0/22px 22px;-webkit-mask-image:linear-gradient(#000,transparent 65%);mask-image:linear-gradient(#000,transparent 65%)}
+form{background:var(--p);border:1px solid var(--ln);border-radius:18px;padding:28px;width:min(330px,90vw);text-align:center;box-shadow:var(--sh)}
+.mark{width:40px;height:40px;border-radius:11px;background:var(--tx);color:var(--bg);display:grid;place-items:center;margin:0 auto 14px}
+.mark svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:18px;font-weight:650;letter-spacing:-.02em}
+p{color:var(--mu);font-size:13px;margin:4px 0 18px}
+input{width:100%;padding:13px;border-radius:11px;border:1px solid var(--ln2);background:var(--p2);color:var(--tx);font:500 22px "Geist Mono",monospace;text-align:center;letter-spacing:8px;outline:0;transition:.2s}
+input:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
+button{margin-top:12px;width:100%;height:40px;border:0;border-radius:10px;background:var(--tx);color:var(--bg);font:600 13.5px "Geist",system-ui,sans-serif;cursor:pointer;transition:.15s}
+button:hover{opacity:.88}
+#e{color:var(--bad);font-size:12.5px;min-height:18px;margin-top:10px}
+</style>
 </head>
-<body class="min-h-screen flex items-center justify-center p-4 relative">
-  <div class="glow w-[440px] h-[440px] rounded-full bg-blue-600/20 top-[-10%] left-[-10%]"></div>
-  <div class="glow w-[480px] h-[480px] rounded-full bg-purple-600/15 bottom-[-10%] right-[-10%]"></div>
-
-  <form id="f" class="w-full max-w-xs bg-[#121214] border border-white/[0.08] rounded-2xl p-7 text-center shadow-2xl">
-    <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3b82f6] to-indigo-500 flex items-center justify-center mx-auto mb-4 shadow-[0_0_24px_rgba(59,130,246,0.35)]">
-      <i class="ph-bold ph-lock-key text-white text-2xl"></i>
-    </div>
-    <h1 class="text-xl font-bold text-white">Shelf</h1>
-    <p class="text-xs text-neutral-400 mt-1 mb-5">Enter the PIN shown on the host PC</p>
-    <input id="p" inputmode="numeric" autocomplete="off" autofocus class="w-full px-4 py-3.5 rounded-xl bg-[#0a0a0a] border border-white/[0.08] focus:border-[#3b82f6] outline-none text-center text-2xl font-mono tracking-[0.4em] text-white transition-colors">
-    <button class="mt-3 w-full py-3 rounded-xl bg-[#3b82f6] hover:bg-[#2563eb] text-white text-sm font-semibold transition-colors cursor-pointer">Unlock</button>
-    <div id="e" class="text-xs text-red-400 min-h-[18px] mt-3"></div>
-  </form>
-
-  <script>
-    const e_ = document.getElementById('e');
-    const p = document.getElementById('p');
-    document.getElementById('f').onsubmit = async e => {
-      e.preventDefault();
-      const r = await fetch('/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: p.value })
-      });
-      if (r.ok) {
-        location.reload();
-      } else {
-        e_.textContent = 'Wrong PIN';
-        p.value = '';
-        p.focus();
-      }
-    };
-  </script>
+<body>
+<form id="f">
+  <div class="mark"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+  <h1>Shelf</h1>
+  <p>Enter the PIN shown on the host PC</p>
+  <input id="p" inputmode="numeric" autocomplete="off" autofocus>
+  <button>Unlock</button>
+  <div id="e"></div>
+</form>
+<script>
+const saved=localStorage.getItem("shelf_theme");
+if(saved)document.documentElement.dataset.theme=saved;
+const e_=document.getElementById("e"),p=document.getElementById("p");
+document.getElementById("f").onsubmit=async e=>{
+  e.preventDefault();
+  const r=await fetch("/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:p.value})});
+  if(r.ok)location.reload();else{e_.textContent="Wrong PIN";p.value="";p.focus()}
+};
+</script>
 </body>
 </html>

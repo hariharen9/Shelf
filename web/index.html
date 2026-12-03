@@ -1,1072 +1,723 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Shelf — Local Portal</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/@phosphor-icons/web"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'] },
-          colors: {
-            brand: '#3b82f6',
-            brandHover: '#2563eb',
-            bgBase: '#0a0a0a',
-            bgCard: '#121214',
-            bgElevated: '#1c1c1f',
-            borderSubtle: 'rgba(255, 255, 255, 0.08)',
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    [hidden] { display: none !important; }
-    body { background-color: #0a0a0a; color: #ededed; -webkit-font-smoothing: antialiased; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-    .glow { position: fixed; filter: blur(110px); z-index: -1; opacity: 0.28; pointer-events: none; }
-    .accordion-content { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
-    .accordion-content.open { grid-template-rows: 1fr; }
-    .accordion-inner { overflow: hidden; }
-    .caret-icon { transition: transform 0.28s ease; }
-    .caret-icon.open { transform: rotate(180deg); }
-    .toggle-checkbox:checked + div { background-color: #3b82f6; border-color: #3b82f6; }
-    .toggle-checkbox:checked + div > div { transform: translateX(16px); background-color: #fff; }
-    dialog { background: transparent; border: 0; padding: 0; color: inherit; max-width: none; max-height: none; }
-    dialog::backdrop { background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(6px); }
-    .tok-k { color: #60a5fa; font-weight: 600; }
-    .tok-s { color: #34d399; }
-    .tok-c { color: #737373; font-style: italic; }
-    .tok-n { color: #fbbf24; }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 10px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shelf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f4f0;--p:#fff;--p2:#faf9f6;--ln:#e6e3db;--ln2:#d3cfc4;--tx:#1a1814;--mu:#77736a;--fa:#a8a498;--ac:#e5531f;--acs:rgba(229,83,31,.1);--ok:#2f9e63;--wr:#b7791f;--wrs:rgba(183,121,31,.1);--bad:#e5484d;--dot:rgba(26,24,20,.09);--sh:0 1px 2px rgba(26,24,20,.04),0 8px 24px -12px rgba(26,24,20,.12);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0a;--p:#121211;--p2:#171715;--ln:#242421;--ln2:#33332e;--tx:#eceae4;--mu:#8d8b82;--fa:#5a5952;--ac:#ff6a2c;--acs:rgba(255,106,44,.12);--ok:#46c07f;--wr:#e0a23c;--wrs:rgba(224,162,60,.09);--bad:#e5484d;--dot:rgba(255,255,255,.07);--sh:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -20px #000;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b0b0a;--p:#121211;--p2:#171715;--ln:#242421;--ln2:#33332e;--tx:#eceae4;--mu:#8d8b82;--fa:#5a5952;--ac:#ff6a2c;--acs:rgba(255,106,44,.12);--ok:#46c07f;--wr:#e0a23c;--wrs:rgba(224,162,60,.09);--bad:#e5484d;--dot:rgba(255,255,255,.07);--sh:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -20px #000;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--tx);font:14px/1.5 "Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;letter-spacing:-.005em}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(var(--dot) 1px,transparent 1px) 0 0/22px 22px;-webkit-mask-image:linear-gradient(#000,transparent 55%);mask-image:linear-gradient(#000,transparent 55%)}
+button,a{font:inherit;color:inherit;text-decoration:none}
+button{background:none;border:0;cursor:pointer}
+.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:"Geist Mono",ui-monospace,Consolas,monospace}
+kbd{font:500 11px "Geist Mono",ui-monospace,monospace;padding:1px 6px;border-radius:5px;border:1px solid var(--ln2);color:var(--mu);background:var(--p2)}
+/* header */
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--ln)}
+.bar{max-width:1180px;margin:0 auto;padding:0 24px;height:60px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:11px;font-weight:650;font-size:17px;letter-spacing:-.03em}
+.mark{width:30px;height:30px;border-radius:9px;background:var(--tx);color:var(--bg);display:grid;place-items:center}
+.chips{display:flex;gap:8px;align-items:center}
+.chip{height:32px;padding:0 12px;border:1px solid var(--ln);border-radius:9px;background:var(--p);display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.chip .i{width:14px;height:14px;color:var(--mu)}
+.meter{width:36px;height:4px;border-radius:9px;background:var(--ln);overflow:hidden}.meter i{display:block;width:0;height:100%;background:var(--ac);transition:width .3s}
+.live{color:var(--ok)}.live.off{color:var(--bad)}
+.live b{display:block;width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pu 2.2s infinite}
+.live.off b{background:var(--bad);animation:none}
+@keyframes pu{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}80%,100%{box-shadow:0 0 0 7px transparent}}
+.ib{width:32px;height:32px;border:1px solid var(--ln);border-radius:9px;background:var(--p);display:grid;place-items:center;color:var(--mu);transition:.2s}
+.ib:hover{color:var(--tx);border-color:var(--ln2)}
+/* layout */
+.grid{max-width:1180px;margin:0 auto;padding:28px 24px 80px;display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
+.grid.guest{grid-template-columns:1fr;max-width:860px}
+.side{display:grid;gap:20px;position:sticky;top:84px}
+.card{background:var(--p);border:1px solid var(--ln);border-radius:16px;box-shadow:var(--sh)}
+.ch{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 0;font:500 11.5px "Geist Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.ch span{display:flex;align-items:center;gap:9px}.ch .i{width:15px;height:15px;color:var(--tx)}
+.cb{padding:18px 20px 20px}
+/* qr */
+.qr{position:relative;width:208px;height:208px;margin:12px auto 20px;padding:14px;border-radius:14px;background:#fff;border:1px solid var(--ln)}
+.qr img{width:100%;height:100%;display:block;border-radius:6px}
+.qr u{position:absolute;width:18px;height:18px;border:2px solid var(--ac);text-decoration:none}
+.qr u:nth-of-type(1){left:-7px;top:-7px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+.qr u:nth-of-type(2){right:-7px;top:-7px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.qr u:nth-of-type(3){left:-7px;bottom:-7px;border-right:0;border-top:0;border-radius:0 0 0 8px}
+.qr u:nth-of-type(4){right:-7px;bottom:-7px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.lbl{font-size:12px;color:var(--mu);margin-bottom:7px;display:flex;justify-content:space-between}
+.addr{display:flex;align-items:center;gap:6px;border:1px solid var(--ln);border-radius:11px;background:var(--p2);padding:4px 4px 4px 14px}
+.addr code{flex:1;font:500 12.5px "Geist Mono",monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--ln2);background:var(--p);font-weight:500;font-size:12.5px;display:inline-flex;align-items:center;gap:7px;transition:.18s;white-space:nowrap}
+.btn:hover{border-color:var(--mu);background:var(--p2)}
+.btn.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}.btn.pri:hover{opacity:.88}
+.btn.lg{height:38px;padding:0 18px;font-size:13.5px}
+.btn.dg{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,var(--ln))}.btn.dg:hover{background:rgba(229,72,77,.08)}
+.btn.fire{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 40%,var(--ln));background:var(--acs)}.btn.fire:hover{opacity:.9}
+.btn .i{width:14px;height:14px}
+.sq{width:32px;padding:0;justify-content:center}
+.alert{margin-top:14px;display:flex;gap:11px;padding:12px 14px;border-radius:11px;background:var(--wrs);border:1px solid color-mix(in srgb,var(--wr) 30%,transparent);color:var(--wr);font-size:12.5px;line-height:1.45}
+.alert.ok{background:var(--acs);border-color:color-mix(in srgb,var(--ac) 30%,transparent);color:var(--ac)}
+.alert .i{margin-top:1px}.alert code{font:500 11.5px "Geist Mono",monospace;background:rgba(127,127,127,.15);padding:0 5px;border-radius:4px}
+/* host controls */
+.row{display:flex;align-items:center;gap:13px;padding:13px 20px;border-top:1px solid var(--ln)}
+.row:first-of-type{border-top:0}
+.row .i{color:var(--mu)}
+.row div{flex:1}.row strong{display:block;font-weight:500}.row small{color:var(--mu);font-size:12px}
+.sw{position:relative;width:36px;height:21px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;cursor:pointer;z-index:1}
+.sw s{position:absolute;inset:0;border-radius:99px;background:var(--ln2);transition:.25s}
+.sw s::after{content:"";position:absolute;left:2.5px;top:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:.25s cubic-bezier(.3,1.5,.5,1)}
+.sw input:checked+s{background:var(--ac)}.sw input:checked+s::after{transform:translateX(15px)}
+.sw input:focus-visible+s{outline:2px solid var(--ac);outline-offset:2px}
+.stats{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ln)}
+.stats div{padding:14px 20px}.stats div+div{border-left:1px solid var(--ln)}
+.stats b{display:block;font:500 20px "Geist Mono",monospace;letter-spacing:-.03em}.stats span{font-size:12px;color:var(--mu)}
+/* tabs */
+.tabs{display:flex;border-bottom:1px solid var(--ln);padding:0 8px;position:relative}
+.tabs button{flex:1;height:52px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:500;color:var(--mu);transition:.2s}
+.tabs button.on{color:var(--tx)}
+.tabs em{position:absolute;bottom:-1px;left:8px;height:2px;width:calc(50% - 8px);background:var(--ac);transition:.35s cubic-bezier(.6,0,.2,1)}
+.opts{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--ln);border-radius:12px;background:var(--p2);margin-bottom:14px}
+.sel{position:relative}
+.sel>button{height:32px;padding:0 10px;border-radius:8px;display:flex;align-items:center;gap:9px;font-weight:500}
+.sel>button:hover{background:var(--ln)}
+.sel>button .i{color:var(--mu);width:15px;height:15px}
+.menu{position:absolute;top:38px;left:0;min-width:190px;background:var(--p);border:1px solid var(--ln2);border-radius:12px;padding:5px;box-shadow:0 20px 50px -12px rgba(0,0,0,.45);z-index:20;display:none}
+.menu.on{display:block;animation:pop .18s}
+@keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.menu button{display:flex;width:100%;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:7px;text-align:left}
+.menu button:hover{background:var(--p2)}.menu .i{color:var(--ac);opacity:0}.menu .on .i{opacity:1}
+.ck{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-weight:500;user-select:none}
+.ck input{display:none}.ck s{width:17px;height:17px;border:1.5px solid var(--ln2);border-radius:5px;display:grid;place-items:center;transition:.15s}
+.ck s .i{width:12px;height:12px;stroke-width:2.6;color:var(--bg);opacity:0}
+.ck input:checked+s{background:var(--ac);border-color:var(--ac)}.ck input:checked+s .i{opacity:1}
+.ck.fire{color:var(--ac)}.ck.fire .i.f{width:14px;height:14px;color:var(--ac)}
+.vr{width:1px;height:18px;background:var(--ln2)}
+.zone{position:relative;border:1.5px dashed var(--ln2);border-radius:14px;min-height:200px;display:grid;place-items:center;text-align:center;padding:28px;cursor:pointer;background:radial-gradient(var(--dot) 1px,transparent 1px) 0 0/16px 16px;transition:.25s}
+.zone:hover{border-color:var(--mu)}
+.zone.over{border-color:var(--ac);background-color:var(--acs);transform:scale(1.005)}
+.zone .up{width:48px;height:48px;border-radius:13px;background:var(--p);border:1px solid var(--ln2);display:grid;place-items:center;margin:0 auto 14px;box-shadow:var(--sh);transition:.3s}
+.zone:hover .up,.zone.over .up{transform:translateY(-4px);color:var(--ac);border-color:var(--ac)}
+.up .i{width:21px;height:21px}
+.zone b{display:block;font-size:16px;font-weight:600;letter-spacing:-.02em}.zone small{color:var(--mu)}
+.ups{display:grid;gap:8px;margin-top:12px}
+.uprow{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;background:var(--p2)}
+.uprow .utop{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;margin-bottom:6px}
+.uprow .utop span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.uprow .ubar{height:3px;background:var(--ln);border-radius:9px;overflow:hidden}.uprow .ubar i{display:block;height:100%;width:0;background:var(--ac);transition:width .15s}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap;font-size:12px;color:var(--mu)}
+textarea{width:100%;height:190px;resize:vertical;padding:16px;border-radius:14px;border:1px solid var(--ln);background:var(--p2);color:var(--tx);font:13.5px/1.6 "Geist Mono",monospace;outline:0;transition:.2s}
+textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
+.pane{display:none;padding:18px}.pane.on{display:block;animation:fd .25s}
+@keyframes fd{from{opacity:0;transform:translateY(4px)}}
+/* list */
+.lh{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;flex-wrap:wrap}
+.lh h2{font-size:15px;font-weight:600;letter-spacing:-.02em;display:flex;align-items:center;gap:10px;margin-right:auto}
+.cnt{font:500 12px "Geist Mono",monospace;padding:1px 8px;border-radius:6px;background:var(--p2);border:1px solid var(--ln2)}
+.tb{display:flex;gap:10px;padding:0 18px 16px;flex-wrap:wrap}
+.search{flex:1;min-width:200px;height:38px;display:flex;align-items:center;gap:10px;padding:0 12px;border:1px solid var(--ln);border-radius:10px;background:var(--p2);color:var(--mu);transition:.2s}
+.search:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
+.search input{flex:1;background:none;border:0;outline:0;color:var(--tx);font:inherit}
+.seg{display:flex;padding:3px;border:1px solid var(--ln);border-radius:10px;background:var(--p2)}
+.seg button{padding:0 12px;height:30px;border-radius:7px;font-weight:500;color:var(--mu);display:flex;align-items:center;gap:6px;transition:.15s}
+.seg button sup{font:500 10px "Geist Mono",monospace;color:var(--fa)}
+.seg button.on{background:var(--p);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px var(--ln2)}
+.list{border-top:1px solid var(--ln)}
+.it{position:relative;border-bottom:1px solid var(--ln)}
+.it:last-child{border-bottom:0}
+.main-r{display:flex;align-items:center;gap:14px;padding:14px 18px;transition:background .15s}
+.it:hover>.main-r{background:var(--p2)}
+.th{flex:none;width:44px;height:44px;border-radius:11px;border:1px solid var(--ln);display:grid;place-items:center;font:600 10px "Geist Mono",monospace;letter-spacing:.04em;overflow:hidden;color:var(--mu);background:var(--p2)}
+.th.pdf{color:#e5584a;background:rgba(229,88,74,.1)}.th.zip{color:var(--wr);background:var(--wrs)}.th.vid{color:#3fae8c;background:rgba(63,174,140,.1)}.th.aud{color:#a855f7;background:rgba(168,85,247,.1)}.th.code{color:#3b82f6;background:rgba(59,130,246,.1)}.th.fire{color:var(--ac);background:var(--acs)}
+.th img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.inf{flex:1;min-width:0}
+.nm{font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+.mt{display:flex;gap:8px;align-items:center;color:var(--mu);font-size:12.5px;flex-wrap:wrap;margin-top:2px}
+.mt i{width:3px;height:3px;border-radius:50%;background:var(--fa)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;padding:0 7px;border-radius:6px;height:19px;border:1px solid var(--ln2);color:var(--mu)}
+.tag .i{width:11px;height:11px}.tag.f{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 40%,transparent);background:var(--acs)}
+.acts{display:flex;gap:7px;align-items:center}
+.sub{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s}.sub.on{grid-template-rows:1fr}
+.sub>div{overflow:hidden}.sub ul{list-style:none;margin:0 18px 14px 76px;border:1px solid var(--ln);border-radius:10px;overflow:hidden}
+.sub li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 13px;font-size:13px;border-top:1px solid var(--ln)}.sub li:first-child{border-top:0}
+.sub li .sname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.sub li .sacts{display:flex;align-items:center;gap:10px;flex:none}
+.sub li .ssize{color:var(--mu);font-family:"Geist Mono",monospace;font-size:12px}
+.sub li a,.sub li button{font-size:12px;font-weight:500;color:var(--ac)}
+.nt{margin:2px 18px 14px 76px;padding:11px 13px;border-radius:10px;border:1px solid var(--ln);background:var(--p2);font:12.5px/1.6 "Geist Mono",monospace;color:var(--mu);white-space:pre-wrap;word-break:break-word;max-height:7.5em;overflow:auto}
+.empty{padding:56px 20px;text-align:center;color:var(--mu)}
+/* overlays */
+.veil{position:fixed;inset:0;z-index:55;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(8px);border:3px dashed var(--ac);font-size:18px;font-weight:600;color:var(--ac)}
+.veil.on{display:grid}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;opacity:0;pointer-events:none;transition:.25s;backdrop-filter:blur(3px)}.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:min(420px,100vw);background:var(--p);border-left:1px solid var(--ln2);z-index:50;transform:translateX(102%);transition:.38s cubic-bezier(.2,.8,.2,1);padding:22px;overflow:auto}.drawer.on{transform:none}
+.dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.dh h3{font-size:17px;letter-spacing:-.02em}
+.ev{display:flex;gap:14px;padding:12px 0;border-top:1px solid var(--ln);font-size:13px}
+.ev i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ac);margin-top:6px}.ev small{display:block;color:var(--mu);font:11.5px "Geist Mono",monospace;margin-top:2px}
+.modal{position:fixed;left:50%;top:50%;width:min(760px,94vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;z-index:60;transition:.25s;padding:0;overflow:hidden}
+.modal.sm{width:min(440px,92vw)}
+.modal.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%)}
+.pvw{min-height:220px;max-height:72vh;overflow:auto;display:grid;place-items:center;padding:18px;background:radial-gradient(var(--dot) 1px,transparent 1px) 0 0/14px 14px,var(--p2);border-bottom:1px solid var(--ln)}
+.pvw img,.pvw video{max-width:100%;max-height:66vh;border-radius:10px}
+.pvw audio{width:100%}
+.pvw iframe{width:100%;height:66vh;border:0;border-radius:10px;background:#fff}
+.pvw pre{width:100%;margin:0;padding:14px;background:var(--p);border:1px solid var(--ln);border-radius:10px;font:12.5px/1.6 "Geist Mono",monospace;white-space:pre-wrap;word-break:break-word;max-height:64vh;overflow:auto;text-align:left}
+.tok-k{color:var(--ac);font-weight:600}.tok-s{color:var(--ok)}.tok-c{color:var(--mu);font-style:italic}.tok-n{color:var(--wr)}
+.mf{padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.mb{padding:22px}
+.mb h3{font-size:16px;font-weight:600;letter-spacing:-.02em}
+.mb p{color:var(--mu);font-size:13.5px;margin-top:6px;line-height:1.5}
+.mpre{margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--ln);background:var(--p2);font:13px/1.55 "Geist Mono",monospace;white-space:pre-wrap;word-break:break-word;max-height:42vh;overflow:auto}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;padding:0 22px 18px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,90px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:11px;font-weight:500;z-index:70;transition:.35s cubic-bezier(.2,1.3,.4,1);display:flex;gap:8px;align-items:center}.toast.on{transform:translate(-50%,0)}
+.toast.bad{background:var(--bad);color:#fff}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.side{position:static}.hd{display:none}.sub ul,.nt{margin-left:18px}.acts .btn:not(.sq):not(.pri):not(.tg){display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
-<body class="min-h-screen flex flex-col relative selection:bg-brand/30">
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 16V5m0 0L8 9m4-4l4 4M5 20h14"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="se" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+<symbol id="ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="cl" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="fl" viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3 0-6 1-9z"/></symbol>
+<symbol id="tr" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0l1 13h8l1-13"/></symbol>
+<symbol id="hi" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-4v4h4M12 8v4l3 2"/></symbol>
+<symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></symbol>
+<symbol id="fo" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="cp" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
+<symbol id="ch" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="tx" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+<symbol id="fi" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+<symbol id="sl" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="qr" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8" y="8" width="3" height="3"/><rect x="13" y="13" width="3" height="3"/></symbol>
+<symbol id="al" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></symbol>
+<symbol id="lk" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="co" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+<symbol id="wf" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.01"/></symbol>
+</defs></svg>
 
-  <!-- Ambient Glows -->
-  <div class="glow w-[520px] h-[520px] rounded-full bg-blue-600/20 top-[-12%] left-[-10%]"></div>
-  <div class="glow w-[580px] h-[580px] rounded-full bg-purple-600/15 bottom-[-12%] right-[-10%]"></div>
+<div class="veil" id="veil">Drop files or folders to add to Shelf</div>
 
-  <!-- Global Drag Veil -->
-  <div id="veil" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand/20 backdrop-blur-md border-4 border-dashed border-brand/60">
-    <div class="bg-bgCard border border-borderSubtle rounded-2xl px-8 py-6 text-center shadow-2xl">
-      <i class="ph-duotone ph-cloud-arrow-up text-4xl text-brand mb-2 block"></i>
-      <p class="text-lg font-bold text-white">Drop files or folders to add to Shelf</p>
-    </div>
+<header><div class="bar">
+  <div class="brand"><div class="mark"><svg class="i" style="width:17px;height:17px;stroke-width:2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div>Shelf</div>
+  <div class="chips">
+    <div class="chip hd" id="usage" hidden><svg class="i"><use href="#db"/></svg><span class="mono" id="sz">0 B</span><div class="meter" id="meter" hidden><i id="meterFill"></i></div></div>
+    <div class="chip hd" id="role">Host · this PC</div>
+    <div class="chip live" id="live"><b></b><span>Live</span></div>
+    <button class="ib" id="theme" aria-label="Toggle theme"><svg class="i"><use href="#co"/></svg></button>
   </div>
+</div></header>
 
-  <!-- Navigation -->
-  <nav class="w-full border-b border-borderSubtle bg-bgBase/80 backdrop-blur-xl sticky top-0 z-40">
-    <div class="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand to-indigo-500 flex items-center justify-center shadow-[0_0_20px_rgba(59,130,246,0.35)]">
-          <i class="ph-bold ph-hard-drives text-white text-xl"></i>
-        </div>
-        <span class="text-xl font-bold tracking-tight text-white">Shelf</span>
-      </div>
-
-      <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm font-medium">
-        <div id="usage" hidden class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-borderSubtle text-neutral-300">
-          <i class="ph-duotone ph-database text-neutral-400 text-base"></i>
-          <span id="usageText"></span>
-        </div>
-        <div id="role" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-borderSubtle text-neutral-300"></div>
-        <div id="live" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
-          <span>Live</span>
-        </div>
-      </div>
+<div class="grid" id="grid">
+<aside class="side" id="side" hidden>
+  <section class="card" id="share">
+    <div class="ch"><span><svg class="i"><use href="#qr"/></svg>Connect device</span><svg class="i" style="color:var(--ok)"><use href="#wf"/></svg></div>
+    <div class="cb">
+      <div class="qr"><u></u><u></u><u></u><u></u><img src="/qr.png" alt="QR Code"></div>
+      <div class="lbl"><span>Network address</span><span class="mono" id="portLbl"></span></div>
+      <div class="addr"><code id="url"></code><button class="btn" id="copyurl"><svg class="i"><use href="#cp"/></svg><span>Copy</span></button></div>
+      <div class="alert" id="pinBox"><svg class="i" id="pinIco"><use href="#al"/></svg><div id="pinline"></div></div>
     </div>
-  </nav>
+  </section>
+  <section class="card" id="hostbar">
+    <div class="ch"><span><svg class="i"><use href="#sl"/></svg>Host controls</span></div>
+    <div style="height:10px"></div>
+    <div class="row"><svg class="i"><use href="#up"/></svg><div><strong>Guests can upload</strong><small>Phones may add files and notes</small></div><label class="sw"><input type="checkbox" id="gu"><s></s></label></div>
+    <div class="row"><svg class="i"><use href="#tr"/></svg><div><strong>Guests can delete</strong><small>Phones may remove items</small></div><label class="sw"><input type="checkbox" id="gd"><s></s></label></div>
+    <div class="stats"><div><b id="stFiles">0</b><span>Files &amp; bundles</span></div><div><b id="st">0</b><span>Total items</span></div></div>
+  </section>
+</aside>
 
-  <!-- Main Workspace -->
-  <main id="workspace" class="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-    <!-- Left Column (Host Only) -->
-    <aside id="leftCol" class="lg:col-span-4 space-y-6" hidden>
-      <!-- Connect Device Card -->
-      <section id="share" class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <h2 class="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-5 flex items-center gap-2">
-          <i class="ph-duotone ph-scan text-lg text-brand"></i> Connect Device
-        </h2>
-
-        <div class="flex flex-col items-center">
-          <div class="p-2.5 bg-white rounded-2xl shadow-2xl mb-5 ring-1 ring-white/10">
-            <img src="/qr.png" alt="QR Code" class="w-44 h-44 rounded-lg block">
-          </div>
-
-          <div class="w-full">
-            <label class="text-xs text-neutral-500 mb-1.5 block font-semibold">Network Address</label>
-            <div class="flex items-center gap-2 bg-bgBase border border-borderSubtle rounded-xl p-1">
-              <div id="url" class="flex-1 px-3 py-1.5 text-sm text-blue-400 font-mono truncate select-all"></div>
-              <button id="copyurl" type="button" class="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors text-xs font-semibold flex items-center gap-1.5">
-                <i class="ph-bold ph-copy"></i> <span>Copy</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="pinBanner" class="mt-4 w-full flex items-start gap-3 p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-300 text-xs leading-relaxed">
-            <i id="pinIcon" class="ph-duotone ph-warning-circle text-orange-400 text-lg shrink-0 mt-0.5"></i>
-            <p id="pinline"></p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Host Controls Card -->
-      <section id="hostbar" class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-xl">
-        <h2 class="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <i class="ph-duotone ph-sliders text-lg text-purple-400"></i> Host Controls
-        </h2>
-
-        <div class="space-y-1">
-          <label class="flex items-center justify-between cursor-pointer p-3 -mx-3 rounded-xl hover:bg-white/5 transition-colors">
-            <div class="flex items-center gap-3">
-              <i class="ph-duotone ph-upload-simple text-neutral-400 text-lg"></i>
-              <span class="text-sm font-medium text-neutral-200">Guests can upload</span>
-            </div>
-            <div class="relative flex items-center">
-              <input id="gu" type="checkbox" class="toggle-checkbox sr-only">
-              <div class="w-10 h-6 bg-white/10 border border-borderSubtle rounded-full transition-colors flex items-center px-1">
-                <div class="w-4 h-4 bg-neutral-400 rounded-full transition-transform"></div>
-              </div>
-            </div>
-          </label>
-
-          <label class="flex items-center justify-between cursor-pointer p-3 -mx-3 rounded-xl hover:bg-white/5 transition-colors">
-            <div class="flex items-center gap-3">
-              <i class="ph-duotone ph-trash text-neutral-400 text-lg"></i>
-              <span class="text-sm font-medium text-neutral-200">Guests can delete</span>
-            </div>
-            <div class="relative flex items-center">
-              <input id="gd" type="checkbox" class="toggle-checkbox sr-only">
-              <div class="w-10 h-6 bg-white/10 border border-borderSubtle rounded-full transition-colors flex items-center px-1">
-                <div class="w-4 h-4 bg-neutral-400 rounded-full transition-transform"></div>
-              </div>
-            </div>
-          </label>
-        </div>
-      </section>
-    </aside>
-
-    <!-- Right Column (Workspace) -->
-    <div id="rightCol" class="lg:col-span-8 space-y-6 flex flex-col">
-
-      <!-- Add / Upload Card -->
-      <section id="add" class="bg-bgCard border border-borderSubtle rounded-2xl p-2 shadow-xl shrink-0" hidden>
-        <!-- Action Tabs -->
-        <div class="flex gap-2 p-1.5 mb-2 bg-bgBase rounded-xl border border-borderSubtle">
-          <button id="tabFiles" type="button" class="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-bgElevated border border-borderSubtle text-white text-sm font-semibold shadow-sm transition-all">
-            <i class="ph-duotone ph-files text-brand text-lg"></i> Drop Files
-          </button>
-          <button id="tabText" type="button" class="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 text-sm font-medium transition-all">
-            <i class="ph-duotone ph-text-t text-lg"></i> Paste Text
-          </button>
-        </div>
-
-        <div class="p-3 sm:p-4">
-          <!-- Toolbar -->
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-4 bg-bgBase p-3 rounded-xl border border-borderSubtle">
-            <!-- Custom TTL Dropdown -->
-            <div class="relative" id="ttlWrap">
-              <button id="ttlBtn" type="button" class="flex items-center gap-2 text-sm text-neutral-200 hover:text-white font-medium cursor-pointer">
-                <i class="ph-duotone ph-hourglass-high text-neutral-400 text-lg"></i>
-                <span id="ttlLabel">Keep until removed</span>
-                <i class="ph-bold ph-caret-down text-xs text-neutral-500"></i>
-              </button>
-              <div id="ttlMenu" hidden class="absolute left-0 top-full mt-2 z-30 w-48 bg-bgElevated border border-borderSubtle rounded-xl p-1.5 shadow-2xl grid gap-0.5">
-                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-semibold bg-brand/15 text-brand" data-v="0">Keep until removed</button>
-                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="600">Auto-expire in 10 min</button>
-                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="3600">Auto-expire in 1 hour</button>
-                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="86400">Auto-expire in 24 hours</button>
-                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="604800">Auto-expire in 7 days</button>
-              </div>
-            </div>
-
-            <!-- Options -->
-            <div class="flex items-center gap-4 sm:gap-5">
-              <label class="flex items-center gap-2 cursor-pointer group">
-                <div class="relative flex items-center justify-center w-5 h-5 rounded border border-white/20 bg-black/30 group-hover:border-brand transition-colors">
-                  <input id="bundle" type="checkbox" class="peer sr-only">
-                  <div class="absolute inset-0 bg-brand rounded scale-0 opacity-0 peer-checked:scale-100 peer-checked:opacity-100 transition-all flex items-center justify-center">
-                    <i class="ph-bold ph-check text-white text-xs"></i>
-                  </div>
-                </div>
-                <span class="text-xs sm:text-sm font-medium text-neutral-300 group-hover:text-white transition-colors">Bundle multiple</span>
-              </label>
-
-              <div class="w-px h-4 bg-white/10"></div>
-
-              <label class="flex items-center gap-2 cursor-pointer group">
-                <div class="relative flex items-center justify-center w-5 h-5 rounded border border-white/20 bg-black/30 group-hover:border-red-500 transition-colors">
-                  <input id="burn" type="checkbox" class="peer sr-only">
-                  <div class="absolute inset-0 bg-red-500 rounded scale-0 opacity-0 peer-checked:scale-100 peer-checked:opacity-100 transition-all flex items-center justify-center shadow-[0_0_10px_rgba(239,68,68,0.45)]">
-                    <i class="ph-bold ph-check text-white text-xs"></i>
-                  </div>
-                </div>
-                <span class="text-xs sm:text-sm font-bold text-red-400 group-hover:text-red-300 transition-colors flex items-center gap-1">
-                  <i class="ph-duotone ph-fire"></i> Burn on pull
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Files Panel -->
-          <div id="panelFiles">
-            <div id="drop" class="w-full py-10 px-4 rounded-xl border-2 border-dashed border-white/10 hover:border-brand/50 bg-bgBase hover:bg-brand/5 flex flex-col items-center justify-center gap-3 transition-all cursor-pointer group">
-              <div class="w-12 h-12 rounded-2xl bg-white/5 border border-borderSubtle flex items-center justify-center group-hover:scale-110 group-hover:bg-brand/20 group-hover:border-brand/30 transition-all duration-300">
-                <i class="ph-duotone ph-cloud-arrow-up text-2xl text-neutral-400 group-hover:text-brand transition-colors"></i>
-              </div>
-              <div class="text-center">
-                <p class="text-sm sm:text-base font-semibold text-neutral-200 group-hover:text-white transition-colors">Drag &amp; drop files or folders here</p>
-                <p class="text-xs sm:text-sm text-neutral-500 mt-0.5 font-medium">or click to browse files</p>
-              </div>
-            </div>
-            <input id="pick" type="file" multiple hidden>
-            <input id="pickdir" type="file" webkitdirectory directory multiple hidden>
-            <div class="mt-3 flex items-center justify-between gap-2">
-              <button id="choosefolder" type="button" class="px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-300 hover:text-white text-xs font-semibold transition-colors flex items-center gap-2">
-                <i class="ph-duotone ph-folder-open text-amber-400 text-base"></i> Choose folder
-              </button>
-              <span class="text-xs text-neutral-500">Files &gt; 8 MB upload in resumable chunks</span>
-            </div>
-          </div>
-
-          <!-- Text Note Panel -->
-          <div id="panelText" hidden>
-            <textarea id="txt" placeholder="Type or paste text, links, or code snippets (Ctrl+Enter to add)..." class="w-full h-32 bg-bgBase border border-borderSubtle focus:border-brand/60 rounded-xl p-3.5 text-sm text-neutral-200 placeholder-neutral-500 outline-none resize-y font-mono"></textarea>
-            <div class="mt-3 flex justify-end">
-              <button id="addtxt" type="button" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-colors flex items-center gap-2 shadow-[0_0_20px_rgba(59,130,246,0.25)]">
-                <i class="ph-bold ph-paper-plane-tilt"></i> Add to Shelf
-              </button>
-            </div>
-          </div>
-
-          <!-- Upload Progress Container -->
-          <div id="ups" class="mt-3 space-y-2"></div>
-        </div>
-      </section>
-
-      <!-- Active Items Feed Card -->
-      <section class="bg-bgCard border border-borderSubtle rounded-2xl flex flex-col flex-1 shadow-xl overflow-hidden min-h-[380px]">
-        <!-- Feed Header -->
-        <div class="p-4 border-b border-borderSubtle bg-bgBase flex flex-col gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-              <span id="countBadge" class="px-2.5 py-0.5 rounded-md bg-white/10 text-white text-xs font-bold border border-borderSubtle">0</span>
-              <h2 id="countLabel" class="text-sm font-bold text-neutral-200">Active Items</h2>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <a id="zip" href="/zip" hidden class="px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-200 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                <i class="ph-bold ph-file-zip text-amber-400"></i> Download all
-              </a>
-              <button id="auditbtn" type="button" hidden class="px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-300 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                <i class="ph-bold ph-clock-counter-clockwise"></i> Activity
-              </button>
-              <button id="clear" type="button" hidden class="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors" title="Clear all">
-                <i class="ph-bold ph-trash text-base"></i>
-              </button>
-            </div>
-          </div>
-
-          <!-- Search & Segmented Type Filter -->
-          <div id="filterbar" hidden class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div class="relative flex-1 group">
-              <i class="ph-bold ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500 group-focus-within:text-brand transition-colors"></i>
-              <input id="q" type="search" placeholder="Filter by name, text, or device..." class="w-full bg-bgElevated border border-borderSubtle focus:border-brand/50 pl-9 pr-4 py-2 rounded-xl text-sm text-neutral-200 placeholder-neutral-500 transition-all outline-none">
-            </div>
-            <div id="kindfilter" class="inline-flex bg-bgElevated border border-borderSubtle rounded-xl p-1 gap-1 self-start sm:self-auto">
-              <button type="button" data-k="" class="kf-btn px-3 py-1 rounded-lg text-xs font-semibold bg-brand text-white transition-all">All</button>
-              <button type="button" data-k="file" class="kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all">Files</button>
-              <button type="button" data-k="note" class="kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all">Notes</button>
-              <button type="button" data-k="bundle" class="kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all">Bundles</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Collapsible Activity Log -->
-        <div id="auditbox" hidden class="p-4 bg-bgElevated/60 border-b border-borderSubtle">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Recent Activity</span>
-            <button id="auditclose" type="button" class="text-xs text-neutral-400 hover:text-white">Hide</button>
-          </div>
-          <div id="auditlist" class="text-xs text-neutral-400 space-y-1 max-h-48 overflow-y-auto font-mono"></div>
-        </div>
-
-        <!-- Items List -->
-        <div id="list" class="p-4 space-y-3 overflow-y-auto flex-1"></div>
-      </section>
+<main style="display:grid;gap:20px;min-width:0">
+  <section class="card" id="add" hidden>
+    <div class="tabs" id="tabs">
+      <button class="on" data-p="pf"><svg class="i"><use href="#fi"/></svg>Drop files</button>
+      <button data-p="pt"><svg class="i"><use href="#tx"/></svg>Paste text</button><em id="ind"></em>
     </div>
-  </main>
-
-  <!-- Toast Container -->
-  <div id="toasts" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none"></div>
-
-  <!-- Custom Preview Modal -->
-  <dialog id="preview" class="w-[min(920px,94vw)] m-auto">
-    <div class="bg-bgCard border border-borderSubtle rounded-2xl overflow-hidden shadow-2xl">
-      <div class="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-borderSubtle bg-bgBase">
-        <strong id="pvtitle" class="text-sm font-bold text-white truncate">Preview</strong>
-        <div class="flex items-center gap-2 shrink-0">
-          <a id="pvdl" href="#" class="px-3.5 py-1.5 rounded-lg bg-brand hover:bg-brandHover text-white text-xs font-semibold transition-colors flex items-center gap-1.5">
-            <i class="ph-bold ph-download-simple"></i> Download
-          </a>
-          <button id="pvclose" type="button" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-300 text-xs font-semibold transition-colors">Close</button>
+    <div class="pane on" id="pf">
+      <div class="opts">
+        <div class="sel" id="ttlWrap"><button id="ttlb" type="button"><svg class="i"><use href="#cl"/></svg><span>Keep until removed</span><svg class="i"><use href="#ch"/></svg></button>
+          <div class="menu" id="menu"></div></div>
+        <div style="display:flex;gap:16px;align-items:center">
+          <label class="ck"><input type="checkbox" id="bundle"><s><svg class="i"><use href="#ck"/></svg></s>Bundle multiple</label><span class="vr"></span>
+          <label class="ck fire"><input type="checkbox" id="burn"><s><svg class="i"><use href="#ck"/></svg></s><svg class="i f"><use href="#fl"/></svg>Burn on pull</label>
         </div>
       </div>
-      <div id="pvbody" class="p-4 max-h-[78vh] overflow-auto flex items-center justify-center bg-bgBase/60"></div>
+      <div class="zone" id="zone"><div><div class="up"><svg class="i"><use href="#up"/></svg></div><b id="zt">Drag &amp; drop files or folders here</b><small>or click to browse files</small></div></div>
+      <input type="file" id="pick" multiple hidden>
+      <input type="file" id="pickdir" webkitdirectory directory multiple hidden>
+      <div class="ups" id="ups"></div>
+      <div class="foot"><button class="btn" id="choosefolder" type="button"><svg class="i"><use href="#fo"/></svg>Choose folder</button><span>Files over 8 MB upload in resumable 4 MiB chunks</span></div>
     </div>
-  </dialog>
-
-  <!-- Custom Confirm Modal -->
-  <dialog id="confirmModal" class="w-[min(420px,92vw)] m-auto">
-    <div class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-2xl">
-      <h3 id="cmTitle" class="text-base font-bold text-white">Confirm</h3>
-      <p id="cmMsg" class="text-sm text-neutral-400 mt-2 leading-relaxed"></p>
-      <div class="mt-5 flex justify-end gap-2">
-        <button id="cmCancel" type="button" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 text-sm font-semibold transition-colors">Cancel</button>
-        <button id="cmOk" type="button" class="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-semibold transition-colors">Confirm</button>
-      </div>
+    <div class="pane" id="pt">
+      <textarea id="txt" placeholder="Paste a link, snippet, or note…"></textarea>
+      <div class="foot"><span><kbd>Ctrl</kbd> <kbd>Enter</kbd> to add</span><button class="btn pri lg" id="addt" type="button">Add text</button></div>
     </div>
-  </dialog>
+  </section>
 
-  <!-- Custom One-Time Note Reveal Modal -->
-  <dialog id="revealModal" class="w-[min(480px,92vw)] m-auto">
-    <div class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-2xl">
-      <div class="flex items-center gap-2 text-amber-400 font-bold text-base">
-        <i class="ph-duotone ph-fire text-xl"></i> One-Time Note
-      </div>
-      <p class="text-xs text-neutral-400 mt-1">This note has been burned from the server.</p>
-      <pre id="rmText" class="mt-4 p-3.5 rounded-xl bg-bgBase border border-borderSubtle text-sm font-mono text-neutral-200 max-h-64 overflow-auto whitespace-pre-wrap break-words"></pre>
-      <div class="mt-5 flex justify-end gap-2">
-        <button id="rmCopy" type="button" class="px-4 py-2 rounded-xl bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-colors flex items-center gap-1.5">
-          <i class="ph-bold ph-copy"></i> <span>Copy</span>
-        </button>
-        <button id="rmClose" type="button" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 text-sm font-semibold transition-colors">Close</button>
-      </div>
+  <section class="card" style="overflow:hidden">
+    <div class="lh"><h2>Active items <span class="cnt" id="cnt">0</span></h2>
+      <a class="btn" id="zip" href="/zip" hidden><svg class="i"><use href="#dl"/></svg>Download all</a>
+      <button class="btn" id="actb" type="button" hidden><svg class="i"><use href="#hi"/></svg>Activity</button>
+      <button class="btn dg sq" id="clr" type="button" hidden aria-label="Clear all"><svg class="i"><use href="#tr"/></svg></button></div>
+    <div class="tb" id="tb" hidden>
+      <label class="search"><svg class="i"><use href="#se"/></svg><input id="q" placeholder="Filter by name, text, or device…"><kbd>/</kbd></label>
+      <div class="seg" id="seg"></div>
     </div>
-  </dialog>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+</div>
 
-  <script>
-    const $ = s => document.querySelector(s);
-    const h = (t, c, ...k) => {
-      const e = document.createElement(t);
-      if (c) e.className = c;
-      for (const x of k.flat()) if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(x));
-      return e;
-    };
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer"><div class="dh"><h3>Activity</h3><button class="ib" id="dx" type="button"><svg class="i"><use href="#x"/></svg></button></div><div id="evs"></div></aside>
 
-    let S = null, skew = 0, sig = '', ttlVal = '0', kindVal = '';
-    const openBundles = new Set();
-    const now = () => Date.now() + skew;
+<!-- Preview Modal -->
+<div class="card modal" id="modal">
+  <div class="pvw" id="pv"></div>
+  <div class="mf"><div style="min-width:0"><div class="nm" id="pn"></div><div class="mt" id="pm"></div></div><div class="acts"><a class="btn pri" id="pdl" href="#"><svg class="i"><use href="#dl"/></svg>Download</a><button class="btn sq" id="mx" type="button"><svg class="i"><use href="#x"/></svg></button></div></div>
+</div>
 
-    const human = n => {
-      if (n < 1024) return n + ' B';
-      const u = ['KB', 'MB', 'GB', 'TB'];
-      let i = -1;
-      while (n >= 1024 && i < 3) { n /= 1024; i++; }
-      return n.toFixed(1) + ' ' + u[i];
-    };
-    const ago = ms => {
-      const s = Math.max(0, Math.round(ms / 1000));
-      if (s < 10) return 'just now';
-      if (s < 60) return s + 's ago';
-      const m = Math.round(s / 60);
-      if (m < 60) return m + 'm ago';
-      const hr = Math.round(m / 60);
-      return hr < 24 ? hr + 'h ago' : Math.round(hr / 24) + 'd ago';
-    };
-    const left = ms => {
-      const s = Math.max(0, Math.round(ms / 1000));
-      if (s < 60) return s + 's';
-      const m = Math.round(s / 60);
-      if (m < 60) return m + 'm';
-      const hr = Math.round(m / 60);
-      return hr < 24 ? hr + 'h' : Math.round(hr / 24) + 'd';
-    };
+<!-- Confirm Modal -->
+<div class="card modal sm" id="cmodal">
+  <div class="mb"><h3 id="cmTitle">Confirm</h3><p id="cmMsg"></p></div>
+  <div class="mfoot"><button class="btn" id="cmCancel" type="button">Cancel</button><button class="btn dg" id="cmOk" type="button">Confirm</button></div>
+</div>
 
-    const fileIconInfo = n => {
-      const e = (n.split('.').pop() || '').toLowerCase();
-      if (/^(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/.test(e)) return ['ph-file-image', 'text-blue-400', 'bg-blue-500/10 border-blue-500/20'];
-      if (/^(mp4|mkv|mov|webm|avi)$/.test(e)) return ['ph-file-video', 'text-purple-400', 'bg-purple-500/10 border-purple-500/20'];
-      if (/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e)) return ['ph-file-audio', 'text-pink-400', 'bg-pink-500/10 border-pink-500/20'];
-      if (/^(zip|rar|7z|tar|gz)$/.test(e)) return ['ph-file-zip', 'text-amber-400', 'bg-amber-500/10 border-amber-500/20'];
-      if (e === 'pdf') return ['ph-file-pdf', 'text-red-400', 'bg-red-500/10 border-red-500/20'];
-      if (/^(go|js|ts|jsx|tsx|py|rs|c|cpp|h|java|json|ya?ml|html|css|sh|ps1|md)$/.test(e)) return ['ph-file-code', 'text-cyan-400', 'bg-cyan-500/10 border-cyan-500/20'];
-      if (/^(apk|exe|msi|dmg)$/.test(e)) return ['ph-package', 'text-orange-400', 'bg-orange-500/10 border-orange-500/20'];
-      return ['ph-file-text', 'text-neutral-300', 'bg-white/5 border-borderSubtle'];
-    };
+<!-- Reveal One-Time Note Modal -->
+<div class="card modal sm" id="rmodal">
+  <div class="mb"><h3>🔥 One-Time Note</h3><p>This note has been burned from the server.</p><pre class="mpre" id="rmText"></pre></div>
+  <div class="mfoot"><button class="btn pri" id="rmCopy" type="button"><svg class="i"><use href="#cp"/></svg><span>Copy</span></button><button class="btn" id="rmClose" type="button">Close</button></div>
+</div>
 
-    const previewKind = n => {
-      const e = (n.split('.').pop() || '').toLowerCase();
-      if (/^(png|jpe?g|gif|webp|avif|bmp)$/.test(e)) return 'image';
-      if (/^(mp4|m4v|webm|mov|mkv)$/.test(e)) return 'video';
-      if (/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e)) return 'audio';
-      if (e === 'pdf') return 'pdf';
-      if (/^(txt|md|json|ya?ml|toml|xml|csv|log|go|jsx?|tsx?|py|rs|c|cpp|h|java|sh|ps1|css|html|sql|env|ini|conf|gitignore)$/.test(e)) return 'text';
-      return '';
-    };
+<div class="toast" id="toast"><svg class="i"><use href="#ck"/></svg><span></span></div>
 
-    function highlightCode(text) {
-      const frag = document.createDocumentFragment();
-      const re = /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:func|return|if|else|for|range|switch|case|default|type|struct|interface|package|import|const|var|let|function|async|await|class|export|from|def|try|catch|true|false|null|nil)\b|\b\d+(?:\.\d+)?\b)/gm;
-      let last = 0, m;
-      while ((m = re.exec(text)) !== null) {
-        if (m.index > last) frag.append(document.createTextNode(text.slice(last, m.index)));
-        const tok = m[0];
-        let cls = 'tok-k';
-        if (tok.startsWith('//') || tok.startsWith('#')) cls = 'tok-c';
-        else if (tok.startsWith('"') || tok.startsWith("'")) cls = 'tok-s';
-        else if (/^\d/.test(tok)) cls = 'tok-n';
-        frag.append(h('span', cls, tok));
-        last = re.lastIndex;
-      }
-      if (last < text.length) frag.append(document.createTextNode(text.slice(last)));
-      return frag;
+<script>
+const $=s=>document.querySelector(s),ic=n=>`<svg class="i"><use href="#${n}"/></svg>`;
+const h=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;for(const x of k.flat())if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x));return e};
+
+let S=null,skew=0,sig="",ttlVal="0",flt="all";
+const openBundles=new Set();
+const now=()=>Date.now()+skew;
+
+const savedTheme=localStorage.getItem("shelf_theme");
+if(savedTheme)document.documentElement.dataset.theme=savedTheme;
+
+const human=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
+const ago=ms=>{const s=Math.max(0,Math.round(ms/1000));if(s<10)return"just now";if(s<60)return s+"s ago";const m=Math.round(s/60);if(m<60)return m+"m ago";const hr=Math.round(m/60);return hr<24?hr+"h ago":Math.round(hr/24)+"d ago"};
+const left=ms=>{const s=Math.max(0,Math.round(ms/1000));if(s<60)return s+"s";const m=Math.round(s/60);if(m<60)return m+"m";const hr=Math.round(m/60);return hr<24?hr+"h":Math.round(hr/24)+"d"};
+
+const previewKind=n=>{const e=(n.split(".").pop()||"").toLowerCase();
+  if(/^(png|jpe?g|gif|webp|avif|bmp)$/.test(e))return"image";
+  if(/^(mp4|m4v|webm|mov|mkv)$/.test(e))return"video";
+  if(/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e))return"audio";
+  if(e==="pdf")return"pdf";
+  if(/^(txt|md|json|ya?ml|toml|xml|csv|log|go|jsx?|tsx?|py|rs|c|cpp|h|java|sh|ps1|css|html|sql|env|ini|conf|gitignore)$/.test(e))return"text";
+  return""};
+
+const thumbInfo=it=>{
+  if(it.kind==="note")return{cls:it.maxHits?"fire":"note",lbl:it.maxHits?"🔥":"TXT"};
+  if(it.kind==="bundle")return{cls:"zip",lbl:"ZIP"};
+  const e=(it.name.split(".").pop()||"").toLowerCase();
+  if(e==="pdf")return{cls:"pdf",lbl:"PDF"};
+  if(/^(zip|rar|7z|tar|gz)$/.test(e))return{cls:"zip",lbl:e.toUpperCase()};
+  if(/^(mp4|mkv|mov|webm|avi|m4v)$/.test(e))return{cls:"vid",lbl:e.toUpperCase()};
+  if(/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e))return{cls:"aud",lbl:e.toUpperCase()};
+  if(/^(go|js|ts|jsx|tsx|py|rs|c|cpp|h|java|json|ya?ml|html|css|sh|ps1|md)$/.test(e))return{cls:"code",lbl:e.toUpperCase()};
+  return{cls:"",lbl:(e||"FILE").slice(0,4).toUpperCase()};
+};
+
+function highlightCode(text){
+  const frag=document.createDocumentFragment();
+  const re=/(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:func|return|if|else|for|range|switch|case|default|type|struct|interface|package|import|const|var|let|function|async|await|class|export|from|def|try|catch|true|false|null|nil)\b|\b\d+(?:\.\d+)?\b)/gm;
+  let last=0,m;
+  while((m=re.exec(text))!==null){
+    if(m.index>last)frag.append(document.createTextNode(text.slice(last,m.index)));
+    const tok=m[0];let cls="tok-k";
+    if(tok.startsWith("//")||tok.startsWith("#"))cls="tok-c";
+    else if(tok.startsWith('"')||tok.startsWith("'"))cls="tok-s";
+    else if(/^\d/.test(tok))cls="tok-n";
+    frag.append(h("span",cls,tok));last=re.lastIndex;
+  }
+  if(last<text.length)frag.append(document.createTextNode(text.slice(last)));
+  return frag;
+}
+
+function toast(m,bad){
+  const e=$("#toast");e.querySelector("span").textContent=m;
+  e.classList.toggle("bad",!!bad);e.classList.add("on");
+  clearTimeout(e.h);e.h=setTimeout(()=>e.classList.remove("on"),2400);
+}
+
+async function api(method,url,body){
+  const r=await fetch(url,{method,headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){location.reload();return r}
+  if(!r.ok)toast((await r.text()).trim()||"Request failed",true);
+  return r;
+}
+
+function copy(t,btn){
+  const done=()=>{
+    if(btn){const sp=btn.querySelector("span")||btn;const o=sp.textContent;sp.textContent="Copied";setTimeout(()=>sp.textContent=o,1200)}
+    toast("Copied to clipboard");
+  };
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done);return}
+  const ta=document.createElement("textarea");ta.value=t;document.body.append(ta);ta.select();
+  try{document.execCommand("copy");done()}catch(e){toast("Copy failed",true)}ta.remove();
+}
+
+const closeAll=()=>{["#drawer","#modal","#cmodal","#rmodal","#scrim"].forEach(s=>$(s).classList.remove("on"));$("#pv").replaceChildren()};
+["#dx","#mx","#rmClose","#scrim"].forEach(s=>$(s).onclick=closeAll);
+
+function askConfirm(title,msg,okText){
+  return new Promise(resolve=>{
+    $("#cmTitle").textContent=title;$("#cmMsg").textContent=msg;$("#cmOk").textContent=okText||"Confirm";
+    const done=v=>{closeAll();resolve(v)};
+    $("#cmCancel").onclick=()=>done(false);$("#cmOk").onclick=()=>done(true);
+    $("#cmodal").classList.add("on");$("#scrim").classList.add("on");
+  });
+}
+
+async function openPreview(name,inlineURL,dlURL,metaText){
+  const kind=previewKind(name);if(!kind)return;
+  $("#pn").textContent=name;$("#pm").textContent=metaText||"";$("#pdl").href=dlURL;
+  const pv=$("#pv");pv.replaceChildren();
+  if(kind==="image"){const i=h("img");i.src=inlineURL;i.alt=name;pv.append(i)}
+  else if(kind==="video"){const v=h("video");v.controls=true;v.autoplay=true;v.playsInline=true;v.src=inlineURL;pv.append(v)}
+  else if(kind==="audio"){const a=h("audio");a.controls=true;a.autoplay=true;a.src=inlineURL;pv.append(a)}
+  else if(kind==="pdf"){const f=h("iframe");f.src=inlineURL;pv.append(f)}
+  else if(kind==="text"){
+    const pre=h("pre",null,"Loading…");pv.append(pre);
+    try{const r=await fetch(inlineURL);const txt=await r.text();pre.replaceChildren(highlightCode(txt.length>250000?txt.slice(0,250000)+"\n\n… (truncated)":txt))}
+    catch(e){pre.textContent="Failed to load preview"}
+  }
+  $("#modal").classList.add("on");$("#scrim").classList.add("on");
+}
+
+async function refresh(){
+  try{
+    const r=await fetch("/api/state",{cache:"no-store"});
+    if(r.status===401){location.reload();return}
+    const s=await r.json();skew=s.now-Date.now();
+    const k=JSON.stringify([s.me,s.items,s.storage]);
+    if(k===sig)return;sig=k;S=s;render();
+  }catch(e){}
+}
+
+function makeUpRow(label){
+  const bar=h("i"),pct=h("span","mono","0%"),nm=h("span",null,label);
+  const row=h("div","uprow",h("div","utop",nm,pct),h("div","ubar",bar));
+  $("#ups").append(row);return{row,bar,pct,nm};
+}
+
+function upload(file){
+  if(!(S&&(S.me.host||S.me.guestUpload))){toast("Adding is turned off by the host",true);return}
+  if(file.size>8*1024*1024){uploadChunked(file);return}
+  const{row,bar,pct}=makeUpRow(file.name);
+  const fd=new FormData();fd.append("file",file,file.name||"file");
+  const x=new XMLHttpRequest();
+  x.open("POST","/api/upload?ttl="+ttlVal+($("#burn").checked?"&maxHits=1":""));
+  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);bar.style.width=p+"%";pct.textContent=p+"%"}};
+  x.onload=()=>{row.remove();if(x.status>=300)toast(x.responseText.trim()||"Upload failed",true);else{toast("Upload complete");refresh()}};
+  x.onerror=()=>{row.remove();toast("Upload failed: "+file.name,true)};
+  x.send(fd);
+}
+
+async function uploadChunked(file){
+  const{row,bar,pct,nm}=makeUpRow(file.name+" (resumable)");
+  const key="shelf_up_"+file.name+"_"+file.size+"_"+file.lastModified;
+  try{
+    const initRes=await fetch("/api/upload/init",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      uploadId:localStorage.getItem(key)||"",name:file.name,size:file.size,ttl:+ttlVal,maxHits:$("#burn").checked?1:0
+    })});
+    if(!initRes.ok)throw new Error((await initRes.text()).trim()||"Upload init failed");
+    let{uploadId,offset,chunkSize}=await initRes.json();localStorage.setItem(key,uploadId);
+    let retries=0;
+    while(offset<file.size){
+      const slice=file.slice(offset,offset+chunkSize);
+      try{
+        const cr=await fetch("/api/upload/chunk/"+uploadId+"?offset="+offset,{method:"PUT",body:slice});
+        if(cr.status===409){offset=(await cr.json()).offset;continue}
+        if(!cr.ok)throw new Error((await cr.text()).trim()||"Chunk failed");
+        offset=(await cr.json()).offset;retries=0;
+        const p=Math.round(offset/file.size*100);bar.style.width=p+"%";pct.textContent=p+"%";
+      }catch(err){if(++retries>5)throw err;nm.textContent=file.name+" (retrying "+retries+"/5…)";await new Promise(r=>setTimeout(r,1000*retries))}
     }
+    const fin=await fetch("/api/upload/finish/"+uploadId,{method:"POST"});
+    if(!fin.ok)throw new Error((await fin.text()).trim()||"Finish failed");
+    localStorage.removeItem(key);row.remove();toast("Upload complete");refresh();
+  }catch(err){row.remove();toast(err.message||"Upload failed",true)}
+}
 
-    function toast(msg, bad) {
-      const t = h('div', 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-2xl border ' +
-        (bad ? 'bg-red-950/90 border-red-500/40 text-red-200' : 'bg-bgElevated border-borderSubtle text-white'), msg);
-      $('#toasts').append(t);
-      setTimeout(() => t.remove(), 3200);
-    }
+function uploadBundle(files,name){
+  if(!(S&&(S.me.host||S.me.guestUpload))){toast("Adding is turned off by the host",true);return}
+  if(!files.length)return;
+  const label=name||("Bundle ("+files.length+" files)");
+  const{row,bar,pct}=makeUpRow(label);
+  const fd=new FormData();
+  for(const f of files){fd.append("path",f._rel||f.webkitRelativePath||f.name||"file");fd.append("file",f,f.name||"file")}
+  const x=new XMLHttpRequest();
+  x.open("POST","/api/upload?bundle=1&ttl="+ttlVal+($("#burn").checked?"&maxHits=1":"")+(name?"&name="+encodeURIComponent(name):""));
+  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);bar.style.width=p+"%";pct.textContent=p+"%"}};
+  x.onload=()=>{row.remove();if(x.status>=300)toast(x.responseText.trim()||"Upload failed",true);else{toast("Bundle uploaded");refresh()}};
+  x.onerror=()=>{row.remove();toast("Upload failed: "+label,true)};
+  x.send(fd);
+}
 
-    async function api(method, url, body) {
-      const r = await fetch(url, {
-        method,
-        headers: body ? { 'Content-Type': 'application/json' } : {},
-        body: body ? JSON.stringify(body) : undefined
-      });
-      if (r.status === 401) { location.reload(); return r; }
-      if (!r.ok) toast((await r.text()).trim() || 'Request failed', true);
-      return r;
-    }
+function handleFiles(fileList,forceBundle){
+  const files=[...(fileList||[])];if(!files.length)return;
+  const relOf=f=>f._rel||f.webkitRelativePath||"";
+  const hasRel=files.some(f=>relOf(f).includes("/"));
+  if(forceBundle||hasRel||(files.length>1&&$("#bundle").checked)){
+    uploadBundle(files,hasRel?relOf(files[0]).split("/")[0]:"");
+  }else files.forEach(upload);
+}
 
-    function copy(t, btn) {
-      const done = () => {
-        if (!btn) { toast('Copied to clipboard'); return; }
-        const span = btn.querySelector('span') || btn;
-        const orig = span.textContent;
-        span.textContent = 'Copied';
-        setTimeout(() => span.textContent = orig, 1200);
+async function walkDirHandle(dir,prefix,out){
+  for await(const entry of dir.values()){
+    const rel=prefix?prefix+"/"+entry.name:entry.name;
+    if(entry.kind==="file"){const f=await entry.getFile();f._rel=rel;out.push(f)}
+    else if(entry.kind==="directory")await walkDirHandle(entry,rel,out);
+  }
+}
+
+function readDirEntry(entry,prefix,out){
+  return new Promise(resolve=>{
+    if(entry.isFile)entry.file(f=>{f._rel=prefix?prefix+"/"+f.name:f.name;out.push(f);resolve()},()=>resolve());
+    else if(entry.isDirectory){
+      const r=entry.createReader(),next=prefix?prefix+"/"+entry.name:entry.name,all=[];
+      const batch=()=>r.readEntries(async es=>{if(!es.length){for(const c of all)await readDirEntry(c,next,out);resolve();return}all.push(...es);batch()},()=>resolve());
+      batch();
+    }else resolve();
+  });
+}
+
+function buildRow(it,me){
+  const th=h("div","th");
+  if(it.img&&!it.maxHits){
+    const img=h("img");img.loading="lazy";img.alt=it.name;img.src="/dl/"+it.id+"?inline=1";
+    img.onclick=()=>openPreview(it.name,img.src,"/dl/"+it.id,human(it.size)+(it.from?" · "+it.from:""));
+    th.append(img);
+  }else{const info=thumbInfo(it);if(info.cls)th.classList.add(info.cls);th.textContent=info.lbl}
+
+  const mt=h("div","mt");
+  const addM=(el,isFirst)=>{if(!isFirst)mt.append(h("i"));mt.append(el)};
+  let first=true;
+  if(it.kind==="bundle"){addM(h("span",null,(it.files?it.files.length:0)+" files"),first);first=false}
+  if(it.kind!=="note"){addM(h("span","mono",human(it.size)),first);first=false}
+  if(it.from){addM(h("span",null,it.from),first);first=false}
+  const tEl=h("span",null,ago(now()-it.time));tEl.dataset.t=it.time;addM(tEl,first);first=false;
+  if(it.hits){addM(h("span",null,it.hits+(it.hits>1?" pulls":" pull")),first)}
+  if(it.expires){const eEl=h("span","tag");eEl.innerHTML=ic("cl");const sp=h("span",null,"Expires in "+left(it.expires-now()));sp.dataset.e=it.expires;eEl.append(sp);addM(eEl,false)}
+  if(it.maxHits){const fEl=h("span","tag f");fEl.innerHTML=ic("fl")+"One-time";addM(fEl,false)}
+
+  const acts=h("div","acts");
+  if(it.kind==="note"){
+    if(it.maxHits){
+      const b=h("button","btn fire");b.innerHTML=ic("eye")+"<span>Reveal &amp; Copy</span>";
+      b.onclick=async()=>{
+        const r=await api("POST","/api/items/"+it.id+"/reveal");if(!r.ok)return;
+        const d=await r.json();$("#rmText").textContent=d.text;
+        $("#rmCopy").onclick=()=>copy(d.text,$("#rmCopy"));
+        $("#rmodal").classList.add("on");$("#scrim").classList.add("on");
+        copy(d.text,b);refresh();
       };
-      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(done); return; }
-      const ta = document.createElement('textarea');
-      ta.value = t;
-      document.body.append(ta);
-      ta.select();
-      try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed', true); }
-      ta.remove();
+      acts.append(b);
+    }else{
+      const b=h("button","btn");b.innerHTML=ic("cp")+"<span>Copy</span>";
+      b.onclick=()=>copy(it.text,b);acts.append(b);
     }
+  }else if(it.kind==="bundle"){
+    const tg=h("button","btn tg");tg.innerHTML=ic("ch")+"Files";
+    const dl=h("a","btn pri");dl.href="/dl/"+it.id;dl.innerHTML=ic("dl")+"Download .zip";
+    acts.append(tg,dl);
+  }else{
+    if(!it.maxHits&&previewKind(it.name)){
+      const pv=h("button","btn");pv.innerHTML=ic("eye")+"Preview";
+      pv.onclick=()=>openPreview(it.name,"/dl/"+it.id+"?inline=1","/dl/"+it.id,human(it.size)+(it.from?" · "+it.from:""));
+      acts.append(pv);
+    }
+    const dl=h("a","btn pri");dl.href="/dl/"+it.id;dl.innerHTML=ic("dl")+"Download";
+    acts.append(dl);
+  }
+  if(me.host||me.guestDelete){
+    const rm=h("button","btn sq rm");rm.innerHTML=ic("x");rm.title="Remove";
+    rm.onclick=async()=>{await api("DELETE","/api/items/"+it.id);refresh();toast("Item removed")};
+    acts.append(rm);
+  }
 
-    async function openPreview(name, inlineURL, dlURL) {
-      const kind = previewKind(name);
-      if (!kind) return;
-      $('#pvtitle').textContent = name;
-      $('#pvdl').href = dlURL;
-      const body = $('#pvbody');
-      body.replaceChildren();
-      if (kind === 'image') { const i = h('img', 'max-w-full max-h-[72vh] rounded-xl'); i.src = inlineURL; i.alt = name; body.append(i); }
-      else if (kind === 'video') { const v = h('video', 'max-w-full max-h-[72vh] rounded-xl'); v.controls = true; v.autoplay = true; v.playsInline = true; v.src = inlineURL; body.append(v); }
-      else if (kind === 'audio') { const a = h('audio', 'w-full'); a.controls = true; a.autoplay = true; a.src = inlineURL; body.append(a); }
-      else if (kind === 'pdf') { const f = h('iframe', 'w-full h-[72vh] rounded-xl bg-white'); f.src = inlineURL; body.append(f); }
-      else if (kind === 'text') {
-        const pre = h('pre', 'w-full p-4 rounded-xl bg-bgBase border border-borderSubtle text-xs sm:text-sm font-mono whitespace-pre-wrap break-words overflow-auto max-h-[70vh]', 'Loading...');
-        body.append(pre);
-        try {
-          const r = await fetch(inlineURL);
-          const txt = await r.text();
-          pre.replaceChildren(highlightCode(txt.length > 250000 ? txt.slice(0, 250000) + '\n\n... (truncated for preview)' : txt));
-        } catch (e) { pre.textContent = 'Failed to load preview'; }
+  const title=it.kind==="note"?(it.maxHits?"One-time secret note":it.text.split("\n")[0].slice(0,64)):it.name;
+  const card=h("div","it",h("div","main-r",th,h("div","inf",h("div","nm",title),mt),acts));
+
+  if(it.kind==="note"&&!it.maxHits)card.append(h("div","nt",it.text));
+  if(it.kind==="bundle"){
+    const isOpen=openBundles.has(it.id);
+    const ul=h("ul",null,...(it.files||[]).map(bf=>{
+      const sacts=h("div","sacts",h("span","ssize",human(bf.size)));
+      if(!it.maxHits&&previewKind(bf.name)){
+        const p=h("button",null,"Preview");
+        p.onclick=()=>openPreview(bf.name,"/dl/"+it.id+"?file="+encodeURIComponent(bf.id)+"&inline=1","/dl/"+it.id+"?file="+encodeURIComponent(bf.id),human(bf.size));
+        sacts.append(p);
       }
-      $('#preview').showModal();
+      const d=h("a",null,"Download");d.href="/dl/"+it.id+"?file="+encodeURIComponent(bf.id);sacts.append(d);
+      return h("li",null,h("span","sname",bf.name),sacts);
+    }));
+    const sub=h("div","sub"+(isOpen?" on":""),h("div",null,ul));
+    const tg=acts.querySelector(".tg");
+    if(tg)tg.onclick=()=>{const on=sub.classList.toggle("on");if(on)openBundles.add(it.id);else openBundles.delete(it.id)};
+    card.append(sub);
+  }
+  return card;
+}
+
+function render(){
+  const{me,items,storage}=S;
+  const canAdd=me.host||me.guestUpload;
+  $("#grid").classList.toggle("guest",!me.host);
+  $("#side").hidden=!me.host;
+  $("#add").hidden=!canAdd;
+  $("#clr").hidden=!me.host||!items.length;
+  $("#actb").hidden=!me.host;
+  $("#tb").hidden=!items.length;
+  $("#zip").hidden=items.filter(i=>i.kind==="file"||i.kind==="bundle").length<2;
+
+  if(storage&&(storage.used>0||storage.maxStorage>0)){
+    $("#usage").hidden=false;
+    $("#sz").textContent=storage.maxStorage>0?human(storage.used)+" / "+human(storage.maxStorage):human(storage.used);
+    if(storage.maxStorage>0){$("#meter").hidden=false;$("#meterFill").style.width=Math.min(100,Math.round(storage.used/storage.maxStorage*100))+"%"}
+    else{$("#meter").hidden=true}
+  }else $("#usage").hidden=true;
+
+  $("#role").textContent=me.host?"Host · this PC":"Guest";
+  $("#st").textContent=items.length;
+  $("#stFiles").textContent=items.filter(i=>i.kind!=="note").length;
+
+  if(me.host){
+    $("#url").textContent=me.url;
+    try{$("#portLbl").textContent=":"+new URL(me.url).port}catch(e){}
+    $("#gu").checked=me.guestUpload;$("#gd").checked=me.guestDelete;
+    const pb=$("#pinBox"),pi=$("#pinIco"),pl=$("#pinline");
+    if(me.pin){
+      pb.className="alert ok";pi.innerHTML='<use href="#lk"/>';
+      pl.innerHTML="PIN required for other devices: <code>"+me.pin+"</code>";
+    }else{
+      pb.className="alert";pi.innerHTML='<use href="#al"/>';
+      pl.innerHTML="No PIN set. Any device on your local Wi-Fi can access this portal. Start with <code>-pin auto</code> to lock it.";
     }
-    $('#pvclose').onclick = () => { $('#pvbody').replaceChildren(); $('#preview').close(); };
-    $('#preview').addEventListener('close', () => $('#pvbody').replaceChildren());
-    $('#preview').addEventListener('click', e => { if (e.target === $('#preview')) $('#preview').close(); });
+  }
 
-    function askConfirm(title, msg, okText) {
-      return new Promise(resolve => {
-        const dlg = $('#confirmModal');
-        $('#cmTitle').textContent = title;
-        $('#cmMsg').textContent = msg;
-        $('#cmOk').textContent = okText || 'Confirm';
-        const done = val => { dlg.close(); resolve(val); };
-        $('#cmCancel').onclick = () => done(false);
-        $('#cmOk').onclick = () => done(true);
-        dlg.oncancel = e => { e.preventDefault(); done(false); };
-        dlg.onclick = e => { if (e.target === dlg) done(false); };
-        dlg.showModal();
-      });
-    }
-    $('#rmClose').onclick = () => $('#revealModal').close();
-    $('#revealModal').addEventListener('click', e => { if (e.target === $('#revealModal')) $('#revealModal').close(); });
+  const q=$("#q").value.trim().toLowerCase();
+  const counts={all:items.length,file:0,note:0,bundle:0};
+  items.forEach(i=>counts[i.kind]=(counts[i.kind]||0)+1);
+  $("#seg").innerHTML=[["all","All"],["file","Files"],["note","Notes"],["bundle","Bundles"]]
+    .map(([k,l])=>`<button data-k="${k}" class="${flt===k?"on":""}">${l}<sup>${counts[k]}</sup></button>`).join("");
 
-    async function refresh() {
-      try {
-        const r = await fetch('/api/state', { cache: 'no-store' });
-        if (r.status === 401) { location.reload(); return; }
-        const s = await r.json();
-        skew = s.now - Date.now();
-        const k = JSON.stringify([s.me, s.items, s.storage]);
-        if (k === sig) return;
-        sig = k;
-        S = s;
-        render();
-      } catch (e) {}
-    }
+  const shown=items.filter(i=>(flt==="all"||i.kind===flt)&&(i.name+(i.text||"")+i.from).toLowerCase().includes(q));
+  $("#cnt").textContent=shown.length;
+  const L=$("#list");L.replaceChildren();
+  if(!items.length)L.append(h("div","empty",me.host?"Nothing here yet. Drop something on the shelf.":"Nothing is shared right now."));
+  else if(!shown.length)L.append(h("div","empty","No matching items."));
+  else for(const it of shown)L.append(buildRow(it,me));
+}
 
-    function makeProgressRow(label) {
-      const bar = h('div', 'h-full w-0 bg-gradient-to-r from-brand to-indigo-400 transition-all duration-150 rounded-full');
-      const nameEl = h('span', 'text-xs font-medium text-neutral-300 truncate', label);
-      const pctEl = h('span', 'text-xs font-mono text-neutral-500', '0%');
-      const row = h('div', 'p-3 rounded-xl bg-bgBase border border-borderSubtle space-y-2',
-        h('div', 'flex items-center justify-between gap-2', nameEl, pctEl),
-        h('div', 'h-1.5 bg-white/10 rounded-full overflow-hidden', bar)
-      );
-      $('#ups').append(row);
-      return { row, bar, nameEl, pctEl };
-    }
+function tick(){
+  document.querySelectorAll("[data-t]").forEach(s=>s.textContent=ago(now()-s.dataset.t));
+  document.querySelectorAll("[data-e]").forEach(s=>s.textContent="Expires in "+left(s.dataset.e-now()));
+}
+setInterval(tick,15000);
 
-    function upload(file) {
-      if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
-      if (file.size > 8 * 1024 * 1024) { uploadChunked(file); return; }
-      const { row, bar, pctEl } = makeProgressRow(file.name);
-      const fd = new FormData();
-      fd.append('file', file, file.name || 'file');
-      const x = new XMLHttpRequest();
-      const maxHits = $('#burn').checked ? '&maxHits=1' : '';
-      x.open('POST', '/api/upload?ttl=' + ttlVal + maxHits);
-      x.upload.onprogress = e => {
-        if (e.lengthComputable) {
-          const p = Math.round(e.loaded / e.total * 100);
-          bar.style.width = p + '%';
-          pctEl.textContent = p + '%';
-        }
-      };
-      x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
-      x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
-      x.send(fd);
-    }
+$("#tabs").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  [...$("#tabs").querySelectorAll("button")].forEach((x,n)=>{x.classList.toggle("on",x===b);if(x===b)$("#ind").style.transform=`translateX(${n*100}%)`});
+  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===b.dataset.p));
+  if(b.dataset.p==="pt")$("#txt").focus();
+};
 
-    async function uploadChunked(file) {
-      const { row, bar, nameEl, pctEl } = makeProgressRow(file.name + ' (resumable)');
-      const key = 'shelf_up_' + file.name + '_' + file.size + '_' + file.lastModified;
-      try {
-        const initRes = await fetch('/api/upload/init', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uploadId: localStorage.getItem(key) || '',
-            name: file.name,
-            size: file.size,
-            ttl: +ttlVal,
-            maxHits: $('#burn').checked ? 1 : 0
-          })
-        });
-        if (!initRes.ok) throw new Error((await initRes.text()).trim() || 'Upload init failed');
-        let { uploadId, offset, chunkSize } = await initRes.json();
-        localStorage.setItem(key, uploadId);
-        let retries = 0;
-        while (offset < file.size) {
-          const slice = file.slice(offset, offset + chunkSize);
-          try {
-            const cr = await fetch('/api/upload/chunk/' + uploadId + '?offset=' + offset, { method: 'PUT', body: slice });
-            if (cr.status === 409) { const d = await cr.json(); offset = d.offset; continue; }
-            if (!cr.ok) throw new Error((await cr.text()).trim() || 'Chunk failed');
-            const d = await cr.json();
-            offset = d.offset;
-            retries = 0;
-            const p = Math.round(offset / file.size * 100);
-            bar.style.width = p + '%';
-            pctEl.textContent = p + '%';
-          } catch (err) {
-            if (++retries > 5) throw err;
-            nameEl.textContent = file.name + ' (retrying ' + retries + '/5...)';
-            await new Promise(r => setTimeout(r, 1000 * retries));
-          }
-        }
-        const fin = await fetch('/api/upload/finish/' + uploadId, { method: 'POST' });
-        if (!fin.ok) throw new Error((await fin.text()).trim() || 'Finish failed');
-        localStorage.removeItem(key);
-        row.remove();
-        refresh();
-      } catch (err) {
-        row.remove();
-        toast(err.message || 'Upload failed: ' + file.name, true);
-      }
-    }
+const ttlOpts=[["0","Until removed"],["600","10 minutes"],["3600","1 hour"],["86400","24 hours"],["604800","7 days"]];
+$("#menu").innerHTML=ttlOpts.map(([v,l],n)=>`<button type="button" class="${n?"":"on"}" data-v="${v}" data-l="${l}">${l}${ic("ck")}</button>`).join("");
+$("#ttlb").onclick=e=>{e.stopPropagation();$("#menu").classList.toggle("on")};
+$("#menu").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  ttlVal=b.dataset.v;[...$("#menu").children].forEach(x=>x.classList.toggle("on",x===b));
+  $("#ttlb span").textContent=ttlVal==="0"?"Keep until removed":"Keep for "+b.dataset.l;
+  $("#menu").classList.remove("on");
+};
+addEventListener("click",e=>{if(!$("#ttlWrap").contains(e.target))$("#menu").classList.remove("on")});
 
-    function uploadBundle(files, name) {
-      if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
-      if (!files.length) return;
-      const label = name || ('Bundle (' + files.length + ' files)');
-      const { row, bar, pctEl } = makeProgressRow('📁 ' + label);
-      const fd = new FormData();
-      for (const f of files) {
-        fd.append('path', f._rel || f.webkitRelativePath || f.name || 'file');
-        fd.append('file', f, f.name || 'file');
-      }
-      const x = new XMLHttpRequest();
-      const maxHits = $('#burn').checked ? '&maxHits=1' : '';
-      x.open('POST', '/api/upload?bundle=1&ttl=' + ttlVal + maxHits + (name ? '&name=' + encodeURIComponent(name) : ''));
-      x.upload.onprogress = e => {
-        if (e.lengthComputable) {
-          const p = Math.round(e.loaded / e.total * 100);
-          bar.style.width = p + '%';
-          pctEl.textContent = p + '%';
-        }
-      };
-      x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
-      x.onerror = () => { row.remove(); toast('Upload failed: ' + label, true); };
-      x.send(fd);
-    }
+$("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;flt=b.dataset.k;if(S)render()};
+$("#q").oninput=()=>{if(S)render()};
+$("#copyurl").onclick=()=>copy(S.me.url,$("#copyurl"));
+$("#gu").onchange=e=>api("POST","/api/settings",{guestUpload:e.target.checked}).then(refresh);
+$("#gd").onchange=e=>api("POST","/api/settings",{guestDelete:e.target.checked}).then(refresh);
+$("#clr").onclick=async()=>{if(await askConfirm("Clear shelf","Remove all items and files from the shelf? This cannot be undone.","Clear all")){await api("DELETE","/api/items");refresh();toast("Shelf cleared")}};
 
-    function handleFiles(fileList, forceBundle) {
-      const files = [...(fileList || [])];
-      if (!files.length) return;
-      const relOf = f => f._rel || f.webkitRelativePath || '';
-      const hasRel = files.some(f => relOf(f).includes('/'));
-      if (forceBundle || hasRel || (files.length > 1 && $('#bundle').checked)) {
-        const name = hasRel ? relOf(files[0]).split('/')[0] : '';
-        uploadBundle(files, name);
-      } else {
-        files.forEach(upload);
-      }
-    }
+$("#addt").onclick=async()=>{
+  const text=$("#txt").value;if(!text.trim())return;
+  const r=await api("POST","/api/note",{text,ttl:+ttlVal,maxHits:$("#burn").checked?1:0});
+  if(r.ok){$("#txt").value="";refresh();toast("Text added")}
+};
+$("#txt").onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter")$("#addt").click()};
 
-    async function walkDirHandle(dirHandle, prefix, out) {
-      for await (const entry of dirHandle.values()) {
-        const rel = prefix ? prefix + '/' + entry.name : entry.name;
-        if (entry.kind === 'file') {
-          const f = await entry.getFile();
-          f._rel = rel;
-          out.push(f);
-        } else if (entry.kind === 'directory') {
-          await walkDirHandle(entry, rel, out);
-        }
-      }
-    }
+const z=$("#zone");
+z.onclick=()=>$("#pick").click();
+if(!window.showDirectoryPicker&&!("webkitdirectory"in $("#pickdir")))$("#choosefolder").hidden=true;
+$("#choosefolder").onclick=async()=>{
+  if(window.showDirectoryPicker){
+    try{const d=await window.showDirectoryPicker(),fs=[];await walkDirHandle(d,d.name,fs);if(fs.length)uploadBundle(fs,d.name);else toast("Folder is empty",true);return}
+    catch(err){if(err&&err.name==="AbortError")return}
+  }
+  $("#pickdir").click();
+};
+$("#pick").onchange=e=>{handleFiles(e.target.files,false);e.target.value=""};
+$("#pickdir").onchange=e=>{handleFiles(e.target.files,true);e.target.value=""};
 
-    function readDirEntry(entry, prefix, out) {
-      return new Promise(resolve => {
-        if (entry.isFile) {
-          entry.file(f => { f._rel = prefix ? prefix + '/' + f.name : f.name; out.push(f); resolve(); }, () => resolve());
-        } else if (entry.isDirectory) {
-          const reader = entry.createReader();
-          const next = prefix ? prefix + '/' + entry.name : entry.name;
-          const all = [];
-          const readBatch = () => reader.readEntries(async entries => {
-            if (!entries.length) {
-              for (const child of all) await readDirEntry(child, next, out);
-              resolve();
-              return;
-            }
-            all.push(...entries);
-            readBatch();
-          }, () => resolve());
-          readBatch();
-        } else {
-          resolve();
-        }
-      });
-    }
+let dc=0;const veil=$("#veil");
+addEventListener("dragenter",e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes("Files")){dc++;veil.classList.add("on");z.classList.add("over")}});
+addEventListener("dragleave",()=>{if(--dc<=0){dc=0;veil.classList.remove("on");z.classList.remove("over")}});
+addEventListener("dragover",e=>e.preventDefault());
+addEventListener("drop",async e=>{
+  e.preventDefault();dc=0;veil.classList.remove("on");z.classList.remove("over");
+  const items=[...(e.dataTransfer?.items||[])],entries=items.map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+  if(entries.some(en=>en.isDirectory)){const fs=[];for(const en of entries)await readDirEntry(en,"",fs);handleFiles(fs,true);return}
+  handleFiles(e.dataTransfer.files,false);
+});
+addEventListener("paste",e=>{const fs=[...(e.clipboardData?.files||[])];if(fs.length){e.preventDefault();handleFiles(fs,false)}});
 
-    function metaSpan(txt, data) {
-      const s = h('span', null, txt);
-      if (data) Object.assign(s.dataset, data);
-      return s;
-    }
+$("#actb").onclick=async()=>{
+  const r=await api("GET","/api/audit");if(!r.ok)return;
+  const list=await r.json();
+  $("#evs").innerHTML=list.length?list.slice(0,50).map(ev=>{
+    const desc=[ev.type,ev.itemName||ev.message||"",ev.actor?"by "+ev.actor:""].filter(Boolean).join(" · ");
+    return`<div class="ev"><i></i><div>${desc.replace(/</g,"&lt;")}<small>${new Date(ev.time).toLocaleTimeString()}</small></div></div>`;
+  }).join(""):'<div class="empty" style="padding:24px 0">No activity recorded yet.</div>';
+  $("#drawer").classList.add("on");$("#scrim").classList.add("on");
+};
 
-    function buildMeta(it) {
-      const parts = [];
-      if (it.kind === 'file') parts.push(metaSpan(human(it.size)));
-      if (it.kind === 'bundle') parts.push(metaSpan(human(it.size)));
-      if (it.kind === 'note') parts.push(h('span', 'text-emerald-400', 'Text Note'));
-      if (it.from) parts.push(metaSpan(it.from));
-      parts.push(metaSpan(ago(now() - it.time), { t: it.time }));
-      if (it.hits) parts.push(metaSpan(it.hits + (it.hits > 1 ? ' pulls' : ' pull')));
-      if (it.maxHits) parts.push(h('span', 'text-red-400 font-semibold', '🔥 ' + Math.max(0, it.maxHits - (it.hits || 0)) + ' left'));
-      if (it.expires) parts.push(metaSpan('expires ' + left(it.expires - now()), { e: it.expires }));
-      const row = h('div', 'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400 font-medium');
-      parts.forEach((p, idx) => {
-        if (idx > 0) row.append(h('span', 'w-1 h-1 rounded-full bg-neutral-700'));
-        row.append(p);
-      });
-      return row;
-    }
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape")closeAll();
+  if(e.key==="/"&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$("#q").focus()}
+});
+$("#theme").onclick=()=>{
+  const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
+  const next=d?"light":"dark";r.dataset.theme=next;localStorage.setItem("shelf_theme",next);
+};
 
-    function delBtn(it, me) {
-      if (!(me.host || me.guestDelete)) return null;
-      const b = h('button', 'p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-neutral-400 hover:text-red-400 transition-colors',
-        h('i', 'ph-bold ph-x text-base'));
-      b.title = 'Remove';
-      b.onclick = async e => { e.stopPropagation(); await api('DELETE', '/api/items/' + it.id); refresh(); };
-      return b;
-    }
-
-    function renderBundle(it, me) {
-      const isOpen = openBundles.has(it.id);
-      const caret = h('i', 'ph-bold ph-caret-down caret-icon' + (isOpen ? ' open' : ''));
-      const lead = h('div', 'w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0',
-        h('i', 'ph-duotone ph-folder-zip text-2xl text-amber-400'));
-
-      const meta = buildMeta(it);
-      const toggleHint = h('span', 'flex items-center gap-1 text-blue-400 font-semibold', caret, (it.files ? it.files.length : 0) + ' files');
-      meta.prepend(toggleHint, h('span', 'w-1 h-1 rounded-full bg-neutral-700'));
-
-      const title = h('h3', 'text-sm font-bold text-white mb-1 flex items-center gap-2 flex-wrap',
-        it.name,
-        h('span', 'text-[11px] font-medium text-neutral-400 bg-white/5 px-2 py-0.5 rounded border border-white/5', 'Bundle')
-      );
-
-      const zipBtn = h('a', 'px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors flex items-center gap-1.5 border border-borderSubtle',
-        h('i', 'ph-bold ph-download-simple'), '.zip');
-      zipBtn.href = '/dl/' + it.id;
-      zipBtn.onclick = e => e.stopPropagation();
-
-      const header = h('div', 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/5 transition-colors cursor-pointer select-none',
-        h('div', 'flex items-center gap-3.5 min-w-0', lead, h('div', 'min-w-0', title, meta)),
-        h('div', 'flex items-center gap-2 self-end sm:self-center shrink-0', zipBtn, delBtn(it, me))
-      );
-
-      const subList = h('div', 'p-3 bg-bgElevated border-t border-borderSubtle space-y-1',
-        ...(it.files || []).map(bf => {
-          const [ic, col] = fileIconInfo(bf.name);
-          const acts = h('div', 'flex items-center gap-3 shrink-0');
-          if (!it.maxHits && previewKind(bf.name)) {
-            const p = h('button', 'text-xs font-semibold text-neutral-400 hover:text-white transition-colors', 'Preview');
-            p.onclick = () => openPreview(bf.name, '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id) + '&inline=1', '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id));
-            acts.append(p);
-          }
-          const dl = h('a', 'text-xs font-bold text-brand hover:text-blue-300 transition-colors', 'Download');
-          dl.href = '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id);
-          acts.append(dl);
-
-          return h('div', 'flex items-center justify-between gap-3 p-2 rounded-lg hover:bg-white/5 transition-colors',
-            h('div', 'flex items-center gap-2.5 min-w-0',
-              h('i', 'ph-duotone ' + ic + ' ' + col + ' text-lg shrink-0'),
-              h('span', 'text-xs sm:text-sm text-neutral-200 font-medium truncate', bf.name),
-              h('span', 'text-xs text-neutral-500 shrink-0', human(bf.size))
-            ),
-            acts
-          );
-        })
-      );
-
-      const acc = h('div', 'accordion-content' + (isOpen ? ' open' : ''), h('div', 'accordion-inner', subList));
-      header.onclick = () => {
-        const nowOpen = acc.classList.toggle('open');
-        caret.classList.toggle('open', nowOpen);
-        if (nowOpen) openBundles.add(it.id); else openBundles.delete(it.id);
-      };
-
-      return h('article', 'bg-bgBase border border-borderSubtle rounded-xl overflow-hidden', header, acc);
-    }
-
-    function renderFile(it, me) {
-      let lead;
-      if (it.img && !it.maxHits) {
-        const img = h('img', 'w-11 h-11 rounded-xl object-cover border border-borderSubtle shrink-0 cursor-pointer');
-        img.loading = 'lazy';
-        img.alt = it.name;
-        img.src = '/dl/' + it.id + '?inline=1';
-        img.onclick = () => openPreview(it.name, img.src, '/dl/' + it.id);
-        lead = img;
-      } else {
-        const [ic, col, bg] = fileIconInfo(it.name);
-        lead = h('div', 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ' + bg,
-          h('i', 'ph-duotone ' + ic + ' ' + col + ' text-2xl'));
-      }
-
-      const acts = h('div', 'flex items-center gap-2 shrink-0 self-end sm:self-center');
-      if (!it.maxHits && previewKind(it.name)) {
-        const p = h('button', 'px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-200 text-xs font-semibold transition-colors flex items-center gap-1.5',
-          h('i', 'ph-bold ph-eye'), 'Preview');
-        p.onclick = () => openPreview(it.name, '/dl/' + it.id + '?inline=1', '/dl/' + it.id);
-        acts.append(p);
-      }
-      const dl = h('a', 'px-3.5 py-2 rounded-lg bg-brand hover:bg-brandHover text-white text-xs font-bold transition-colors flex items-center gap-1.5',
-        h('i', 'ph-bold ph-download-simple'), 'Download');
-      dl.href = '/dl/' + it.id;
-      acts.append(dl, delBtn(it, me));
-
-      return h('article', 'bg-bgBase border border-borderSubtle hover:border-white/15 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors',
-        h('div', 'flex items-center gap-3.5 min-w-0',
-          lead,
-          h('div', 'min-w-0',
-            h('h3', 'text-sm font-bold text-white mb-1 truncate', it.name),
-            buildMeta(it)
-          )
-        ),
-        acts
-      );
-    }
-
-    function renderNote(it, me) {
-      const isBurn = !!it.maxHits;
-      const lead = h('div', 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ' +
-        (isBurn ? 'bg-red-500/10 border-red-500/20' : 'bg-emerald-500/10 border-emerald-500/20'),
-        h('i', 'ph-duotone ' + (isBurn ? 'ph-fire text-red-400' : 'ph-article text-emerald-400') + ' text-2xl'));
-
-      const body = isBurn
-        ? h('div', 'text-xs sm:text-sm text-neutral-400 italic mb-1.5', 'Hidden one-time secret — burns after reveal')
-        : h('pre', 'bg-bgElevated border border-borderSubtle px-3 py-2 rounded-lg text-xs sm:text-sm font-mono text-neutral-200 whitespace-pre-wrap break-words max-h-36 overflow-y-auto mb-1.5', it.text);
-
-      const acts = h('div', 'flex items-center gap-2 shrink-0 self-end sm:self-center');
-      if (isBurn) {
-        const b = h('button', 'px-3.5 py-2 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/25 text-xs font-bold transition-colors flex items-center gap-1.5',
-          h('i', 'ph-bold ph-eye'), h('span', null, 'Reveal & Copy'));
-        b.onclick = async () => {
-          const r = await api('POST', '/api/items/' + it.id + '/reveal');
-          if (!r.ok) return;
-          const d = await r.json();
-          $('#rmText').textContent = d.text;
-          $('#rmCopy').onclick = () => copy(d.text, $('#rmCopy'));
-          $('#revealModal').showModal();
-          copy(d.text, b);
-          refresh();
-        };
-        acts.append(b);
-      } else {
-        const b = h('button', 'px-3.5 py-2 rounded-lg bg-brand/10 hover:bg-brand/20 text-brand border border-brand/20 text-xs font-bold transition-colors flex items-center gap-1.5',
-          h('i', 'ph-bold ph-copy'), h('span', null, 'Copy'));
-        b.onclick = () => copy(it.text, b);
-        acts.append(b);
-      }
-      acts.append(delBtn(it, me));
-
-      return h('article', 'bg-bgBase border border-borderSubtle hover:border-white/15 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors',
-        h('div', 'flex items-start gap-3.5 min-w-0 flex-1', lead, h('div', 'min-w-0 flex-1', body, buildMeta(it))),
-        acts
-      );
-    }
-
-    function render() {
-      const { me, items, storage } = S;
-      const canAdd = me.host || me.guestUpload;
-
-      if (storage && (storage.used > 0 || storage.maxStorage > 0)) {
-        $('#usage').hidden = false;
-        $('#usageText').textContent = storage.maxStorage > 0 ? human(storage.used) + ' / ' + human(storage.maxStorage) : human(storage.used);
-      } else {
-        $('#usage').hidden = true;
-      }
-
-      $('#role').textContent = me.host ? 'Host · this PC' : 'Guest';
-      $('#leftCol').hidden = !me.host;
-      $('#rightCol').className = me.host ? 'lg:col-span-8 space-y-6 flex flex-col' : 'lg:col-span-12 max-w-4xl mx-auto w-full space-y-6 flex flex-col';
-      $('#add').hidden = !canAdd;
-      $('#clear').hidden = !me.host || !items.length;
-      $('#auditbtn').hidden = !me.host;
-      $('#filterbar').hidden = !items.length;
-      $('#zip').hidden = items.filter(i => i.kind === 'file' || i.kind === 'bundle').length < 2;
-
-      if (me.host) {
-        $('#url').textContent = me.url;
-        $('#gu').checked = me.guestUpload;
-        $('#gd').checked = me.guestDelete;
-        if (me.pin) {
-          $('#pinBanner').className = 'mt-4 w-full flex items-start gap-3 p-3.5 rounded-xl bg-brand/10 border border-brand/25 text-blue-200 text-xs leading-relaxed';
-          $('#pinIcon').className = 'ph-duotone ph-lock-key text-brand text-lg shrink-0 mt-0.5';
-          $('#pinline').textContent = 'PIN required for other devices: ' + me.pin;
-        } else {
-          $('#pinBanner').className = 'mt-4 w-full flex items-start gap-3 p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-300 text-xs leading-relaxed';
-          $('#pinIcon').className = 'ph-duotone ph-warning-circle text-orange-400 text-lg shrink-0 mt-0.5';
-          $('#pinline').textContent = 'No PIN set. Any device on your local Wi-Fi can access this portal.';
-        }
-      }
-
-      const q = ($('#q').value || '').trim().toLowerCase();
-      const shown = items.filter(it => {
-        if (kindVal && it.kind !== kindVal) return false;
-        if (!q) return true;
-        return ((it.name || '') + ' ' + (it.text || '') + ' ' + (it.from || '')).toLowerCase().includes(q);
-      });
-
-      $('#countBadge').textContent = shown.length;
-      $('#countLabel').textContent = items.length ? (shown.length === items.length ? 'Active Items' : 'Showing ' + shown.length + ' of ' + items.length) : 'Active Items';
-
-      const L = $('#list');
-      L.replaceChildren();
-      if (!items.length) {
-        L.append(h('div', 'py-14 text-center text-neutral-500',
-          h('i', 'ph-duotone ph-tray text-4xl mb-2 block text-neutral-600'),
-          h('p', 'text-sm font-semibold text-neutral-400', me.host ? 'Nothing on the shelf yet.' : 'Nothing is shared right now.'),
-          canAdd ? h('p', 'text-xs mt-1', 'Drop files or paste text above to share across devices.') : null
-        ));
-      } else if (!shown.length) {
-        L.append(h('div', 'py-10 text-center text-neutral-500 text-sm', 'No matching items.'));
-      }
-      for (const it of shown) {
-        if (it.kind === 'bundle') L.append(renderBundle(it, me));
-        else if (it.kind === 'note') L.append(renderNote(it, me));
-        else L.append(renderFile(it, me));
-      }
-    }
-
-    function tick() {
-      document.querySelectorAll('[data-t]').forEach(s => s.textContent = ago(now() - s.dataset.t));
-      document.querySelectorAll('[data-e]').forEach(s => s.textContent = 'expires ' + left(s.dataset.e - now()));
-    }
-    setInterval(tick, 15000);
-
-    // Tabs: Drop Files vs Paste Text
-    function switchTab(mode) {
-      const files = mode === 'files';
-      $('#panelFiles').hidden = !files;
-      $('#panelText').hidden = files;
-      $('#tabFiles').className = files
-        ? 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-bgElevated border border-borderSubtle text-white text-sm font-semibold shadow-sm transition-all'
-        : 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 text-sm font-medium transition-all';
-      $('#tabText').className = !files
-        ? 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-bgElevated border border-borderSubtle text-white text-sm font-semibold shadow-sm transition-all'
-        : 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 text-sm font-medium transition-all';
-      if (!files) $('#txt').focus();
-    }
-    $('#tabFiles').onclick = () => switchTab('files');
-    $('#tabText').onclick = () => switchTab('text');
-
-    // Custom TTL Dropdown
-    $('#ttlBtn').onclick = e => { e.stopPropagation(); $('#ttlMenu').hidden = !$('#ttlMenu').hidden; };
-    $('#ttlMenu').onclick = e => {
-      const opt = e.target.closest('.ttl-opt');
-      if (!opt) return;
-      ttlVal = opt.dataset.v;
-      $('#ttlLabel').textContent = opt.textContent;
-      $('#ttlMenu').querySelectorAll('.ttl-opt').forEach(b => {
-        b.className = b === opt
-          ? 'ttl-opt text-left px-3 py-2 rounded-lg text-xs font-semibold bg-brand/15 text-brand'
-          : 'ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5';
-      });
-      $('#ttlMenu').hidden = true;
-    };
-    addEventListener('click', e => { if (!$('#ttlWrap').contains(e.target)) $('#ttlMenu').hidden = true; });
-
-    // Pickers & Upload
-    $('#drop').onclick = () => $('#pick').click();
-    if (!window.showDirectoryPicker && !('webkitdirectory' in $('#pickdir'))) $('#choosefolder').hidden = true;
-    $('#choosefolder').onclick = async () => {
-      if (window.showDirectoryPicker) {
-        try {
-          const dir = await window.showDirectoryPicker();
-          const files = [];
-          await walkDirHandle(dir, dir.name, files);
-          if (files.length) uploadBundle(files, dir.name);
-          else toast('Folder is empty', true);
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
-      $('#pickdir').click();
-    };
-    $('#pick').onchange = e => { handleFiles(e.target.files, false); e.target.value = ''; };
-    $('#pickdir').onchange = e => { handleFiles(e.target.files, true); e.target.value = ''; };
-
-    // Notes
-    $('#addtxt').onclick = async () => {
-      const text = $('#txt').value;
-      if (!text.trim()) return;
-      const maxHits = $('#burn').checked ? 1 : 0;
-      const r = await api('POST', '/api/note', { text, ttl: +ttlVal, maxHits });
-      if (r.ok) { $('#txt').value = ''; refresh(); }
-    };
-    $('#txt').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#addtxt').click(); };
-
-    // Controls
-    $('#copyurl').onclick = () => copy(S.me.url, $('#copyurl'));
-    $('#gu').onchange = e => api('POST', '/api/settings', { guestUpload: e.target.checked }).then(refresh);
-    $('#gd').onchange = e => api('POST', '/api/settings', { guestDelete: e.target.checked }).then(refresh);
-    $('#clear').onclick = async () => {
-      if (await askConfirm('Clear Shelf', 'Remove all items and files from the shelf? This cannot be undone.', 'Clear all')) {
-        await api('DELETE', '/api/items');
-        refresh();
-      }
-    };
-
-    // Filter & Search
-    $('#q').oninput = () => { if (S) render(); };
-    $('#kindfilter').onclick = e => {
-      const btn = e.target.closest('button[data-k]');
-      if (!btn) return;
-      kindVal = btn.dataset.k;
-      $('#kindfilter').querySelectorAll('button').forEach(b => {
-        b.className = b === btn
-          ? 'kf-btn px-3 py-1 rounded-lg text-xs font-semibold bg-brand text-white transition-all'
-          : 'kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all';
-      });
-      if (S) render();
-    };
-
-    // Audit Log
-    $('#auditclose').onclick = () => $('#auditbox').hidden = true;
-    $('#auditbtn').onclick = async () => {
-      const box = $('#auditbox');
-      if (!box.hidden) { box.hidden = true; return; }
-      const r = await api('GET', '/api/audit');
-      if (!r.ok) return;
-      const list = await r.json();
-      const el = $('#auditlist');
-      el.replaceChildren();
-      if (!list.length) el.append(h('div', null, 'No activity recorded yet.'));
-      for (const ev of list.slice(0, 50)) {
-        const ts = new Date(ev.time).toLocaleTimeString();
-        const desc = [ev.type, ev.itemName || ev.message || '', ev.actor ? 'by ' + ev.actor : ''].filter(Boolean).join(' · ');
-        el.append(h('div', null, ts + ' — ' + desc));
-      }
-      box.hidden = false;
-    };
-
-    // Global Drag & Drop + Paste
-    let dc = 0;
-    const veil = $('#veil');
-    const showVeil = on => { veil.classList.toggle('hidden', !on); veil.classList.toggle('flex', on); };
-    addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; showVeil(true); } });
-    addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; showVeil(false); } });
-    addEventListener('dragover', e => e.preventDefault());
-    addEventListener('drop', async e => {
-      e.preventDefault(); dc = 0; showVeil(false);
-      const items = [...(e.dataTransfer?.items || [])];
-      const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
-      if (entries.some(en => en.isDirectory)) {
-        const files = [];
-        for (const en of entries) await readDirEntry(en, '', files);
-        handleFiles(files, true);
-        return;
-      }
-      handleFiles(e.dataTransfer.files, false);
-    });
-    addEventListener('paste', e => {
-      const fs = [...(e.clipboardData?.files || [])];
-      if (fs.length) { e.preventDefault(); handleFiles(fs, false); }
-    });
-
-    // Live SSE
-    function live(on) {
-      const el = $('#live');
-      el.className = on
-        ? 'flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
-        : 'flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400';
-      el.innerHTML = (on
-        ? '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span><span>Live</span>'
-        : '<span class="w-2 h-2 rounded-full bg-red-400"></span><span>Offline</span>');
-    }
-    function connect() {
-      const es = new EventSource('/api/events');
-      es.onopen = () => { live(true); refresh(); };
-      es.onmessage = refresh;
-      es.onerror = () => live(false);
-    }
-
-    refresh();
-    connect();
-  </script>
+function live(on){$("#live").classList.toggle("off",!on);$("#live span").textContent=on?"Live":"Offline"}
+function connect(){const es=new EventSource("/api/events");es.onopen=()=>{live(true);refresh()};es.onmessage=refresh;es.onerror=()=>live(false)}
+refresh();connect();
+</script>
 </body>
 </html>
