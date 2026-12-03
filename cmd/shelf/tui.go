@@ -87,5 +87,7 @@ func (t tui) logEvent(ev hub.Event) {
 		t.logf(ev.Time, "⏳", "33", "expired %s", ev.ItemName)
 	case hub.EventSettings:
 		t.logf(ev.Time, "⚙", "33", "%s", ev.Message)
+	case hub.EventClipboard:
+		t.logf(ev.Time, "📋", "36", "clipboard %s %s", t.dim(fmt.Sprintf("(%d chars)", len([]rune(ev.Message)))), t.dim("from "+ev.Actor))
 	}
 }

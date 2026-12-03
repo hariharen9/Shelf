@@ -20,10 +20,11 @@ const sessionCookieName = "shelf"
 
 // Manager encapsulates Shelf's host/guest access control and PIN sessions.
 type Manager struct {
-	pin         string
-	localIPs    map[string]bool
-	guestUpload atomic.Bool
-	guestDelete atomic.Bool
+	pin           string
+	localIPs      map[string]bool
+	guestUpload   atomic.Bool
+	guestDelete   atomic.Bool
+	clipboardSync atomic.Bool
 
 	sessMu   sync.Mutex
 	sessions map[string]bool
@@ -61,6 +62,12 @@ func (m *Manager) GuestDelete() bool { return m.guestDelete.Load() }
 
 // SetGuestDelete updates whether non-host devices may remove individual items.
 func (m *Manager) SetGuestDelete(v bool) { m.guestDelete.Store(v) }
+
+// ClipboardSync reports whether live clipboard sync mode is enabled.
+func (m *Manager) ClipboardSync() bool { return m.clipboardSync.Load() }
+
+// SetClipboardSync updates whether live clipboard sync mode is enabled.
+func (m *Manager) SetClipboardSync(v bool) { m.clipboardSync.Store(v) }
 
 // IsHost reports whether r originates from the host machine (loopback or local LAN IP).
 func (m *Manager) IsHost(r *http.Request) bool {

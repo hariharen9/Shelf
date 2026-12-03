@@ -136,6 +136,17 @@
     <section id="hostbar" class="card bar2" hidden>
       <label class="sw"><input type="checkbox" id="gu"> Other devices can add</label>
       <label class="sw"><input type="checkbox" id="gd"> Other devices can remove</label>
+      <label class="sw"><input type="checkbox" id="cs"> Clipboard sync</label>
+    </section>
+    <section id="clipbar" class="card" hidden>
+      <div class="row" style="justify-content:space-between">
+        <div><strong>📋 Live Clipboard</strong> <span id="clipfrom" class="mute"></span></div>
+        <div class="row">
+          <button id="sendclip" type="button" class="btn">Push my clipboard</button>
+          <button id="copyclip" type="button" class="btn primary" hidden>Copy</button>
+        </div>
+      </div>
+      <pre id="cliptext" class="mute" style="margin:8px 0 0;white-space:pre-wrap;word-break:break-word;max-height:5em;overflow:auto">Waiting for clipboard…</pre>
     </section>
     <div class="listhead">
       <h2 id="count">Shelf</h2>
@@ -338,12 +349,14 @@
       $('#share').hidden = !me.host;
       $('#add').hidden = !canAdd;
       $('#hostbar').hidden = !me.host;
+      $('#clipbar').hidden = !me.clipboardSync;
       $('#clear').hidden = !me.host || !items.length;
       $('#zip').hidden = items.filter(i => i.kind === 'file' || i.kind === 'bundle').length < 2;
       if (me.host) {
         $('#url').textContent = me.url;
         $('#gu').checked = me.guestUpload;
         $('#gd').checked = me.guestDelete;
+        $('#cs').checked = !!me.clipboardSync;
         $('#pinline').textContent = me.pin ? 'PIN for other devices: ' + me.pin : 'No PIN set: anyone on your network can open this.';
       }
       $('#count').textContent = items.length ? items.length + (items.length > 1 ? ' items' : ' item') : 'Shelf';
@@ -374,6 +387,24 @@
     $('#copyurl').onclick = e => copy(S.me.url, e.target);
     $('#gu').onchange = e => api('POST', '/api/settings', { guestUpload: e.target.checked }).then(refresh);
     $('#gd').onchange = e => api('POST', '/api/settings', { guestDelete: e.target.checked }).then(refresh);
+    $('#cs').onchange = e => api('POST', '/api/settings', { clipboardSync: e.target.checked }).then(refresh);
+    let lastSentClip = '', lastRecvClip = '';
+    async function pushClip(text) {
+      if (!text || !text.trim()) return;
+      lastSentClip = text;
+      await api('POST', '/api/clipboard', { text });
+    }
+    $('#sendclip').onclick = async () => {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          const t = await navigator.clipboard.readText();
+          if (t) { await pushClip(t); toast('Clipboard pushed'); return; }
+        }
+      } catch (e) {}
+      const t = prompt('Paste text to sync to all devices:');
+      if (t) { await pushClip(t); toast('Clipboard pushed'); }
+    };
+    $('#copyclip').onclick = e => copy(lastRecvClip, e.target);
     $('#clear').onclick = async () => { if (confirm('Remove everything from the shelf?')) { await api('DELETE', '/api/items'); refresh(); } };
     let dc = 0;
     const veil = $('#veil');
@@ -381,12 +412,34 @@
     addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; veil.classList.remove('on'); } });
     addEventListener('dragover', e => e.preventDefault());
     addEventListener('drop', e => { e.preventDefault(); dc = 0; veil.classList.remove('on'); handleFiles(e.dataTransfer.files, false); });
-    addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); handleFiles(fs, false); } });
+    addEventListener('paste', e => {
+      const fs = [...(e.clipboardData?.files || [])];
+      if (fs.length) { e.preventDefault(); handleFiles(fs, false); return; }
+      if (S && S.me.clipboardSync && e.target !== $('#txt')) {
+        const t = e.clipboardData?.getData('text/plain');
+        if (t && t.trim()) { pushClip(t); toast('Clipboard synced'); }
+      }
+    });
     function live(on) { $('#live').classList.toggle('off', !on); $('#live span').textContent = on ? 'live' : 'offline'; }
     function connect() {
       const es = new EventSource('/api/events');
       es.onopen = () => { live(true); refresh(); };
       es.onmessage = refresh;
+      es.addEventListener('clip', e => {
+        try {
+          const d = JSON.parse(e.data);
+          lastRecvClip = d.text || '';
+          $('#cliptext').textContent = lastRecvClip;
+          $('#clipfrom').textContent = d.from ? '· from ' + d.from : '';
+          $('#copyclip').hidden = !lastRecvClip;
+          if (lastRecvClip && lastRecvClip !== lastSentClip) {
+            if (navigator.clipboard && window.isSecureContext && document.hasFocus()) {
+              navigator.clipboard.writeText(lastRecvClip).catch(() => {});
+            }
+            toast('📋 Clipboard from ' + (d.from || 'device'));
+          }
+        } catch (err) {}
+      });
       es.onerror = () => live(false);
     }
     refresh();
