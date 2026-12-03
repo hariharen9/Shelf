@@ -183,6 +183,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	secs, _ := strconv.Atoi(r.URL.Query().Get("ttl"))
 	ttl := store.ParseTTL(secs)
+	bundle := r.URL.Query().Get("bundle") == "1"
+	bundleName := strings.TrimSpace(r.URL.Query().Get("name"))
 	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
 
 	mr, err := r.MultipartReader()
@@ -190,27 +192,82 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+
+	var bundleFiles []store.BundleFile
+	var lastPath string
+	cleanupBundle := func() {
+		for _, bf := range bundleFiles {
+			s.cfg.Store.DeleteBlob(bf.ID)
+		}
+	}
+
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			cleanupBundle()
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		if part.FileName() == "" {
+			if part.FormName() == "path" {
+				b, _ := io.ReadAll(io.LimitReader(part, 1024))
+				lastPath = string(b)
+			}
 			continue
 		}
-		it, err := s.cfg.Store.SaveFile(part.FileName(), part, from, ttl)
+
+		if !bundle {
+			it, err := s.cfg.Store.SaveFile(part.FileName(), part, from, ttl)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			s.cfg.Hub.Emit(hub.Event{
+				Type:     hub.EventUpload,
+				Actor:    from,
+				ItemName: it.Name,
+				Size:     it.Size,
+			})
+			continue
+		}
+
+		rel := lastPath
+		lastPath = ""
+		if rel == "" {
+			rel = part.FileName()
+		}
+		rel = netutil.SanitizeRelPath(rel)
+		id, n, err := s.cfg.Store.WriteBlob(part)
 		if err != nil {
+			cleanupBundle()
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		_, isImg := netutil.ImageMIME(rel)
+		bundleFiles = append(bundleFiles, store.BundleFile{
+			ID:   id,
+			Name: rel,
+			Size: n,
+			Img:  isImg,
+		})
+	}
+
+	if bundle && len(bundleFiles) > 0 {
+		if bundleName == "" {
+			if first, _, ok := strings.Cut(bundleFiles[0].Name, "/"); ok && first != "" {
+				bundleName = first
+			} else {
+				bundleName = fmt.Sprintf("Bundle (%d files)", len(bundleFiles))
+			}
+		}
+		it := s.cfg.Store.AddBundle(bundleName, bundleFiles, from, ttl)
 		s.cfg.Hub.Emit(hub.Event{
 			Type:     hub.EventUpload,
 			Actor:    from,
-			ItemName: it.Name,
+			ItemName: fmt.Sprintf("%s (%d files)", it.Name, len(it.Files)),
 			Size:     it.Size,
 		})
 	}
@@ -238,34 +295,103 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	f, it, err := s.cfg.Store.OpenFile(id)
+	it, ok := s.cfg.Store.Get(id)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	if it.Kind == store.KindBundle {
+		if fid := r.URL.Query().Get("file"); fid != "" {
+			f, bf, err := s.cfg.Store.OpenBundleFile(id, fid)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			defer f.Close()
+			s.serveFileContent(w, r, f, filepath.Base(bf.Name), id, false)
+			return
+		}
+		s.serveBundleZip(w, r, it)
+		return
+	}
+
+	f, _, err := s.cfg.Store.OpenFile(id)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer f.Close()
+	s.serveFileContent(w, r, f, it.Name, id, true)
+}
 
-	info, err := f.Stat()
-	if err != nil {
-		http.NotFound(w, r)
-		return
+func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.ReadSeeker, name, hitID string, countHit bool) {
+	var modTime time.Time
+	if osf, ok := f.(interface{ Stat() (interface{ ModTime() time.Time }, error) }); ok {
+		if info, err := osf.Stat(); err == nil {
+			modTime = info.ModTime()
+		}
 	}
-	ct, isImg := netutil.ImageMIME(it.Name)
+	ct, isImg := netutil.ImageMIME(name)
 	if isImg && r.URL.Query().Get("inline") == "1" {
 		w.Header().Set("Content-Type", ct)
 	} else {
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": it.Name}))
-		if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
-			s.cfg.Store.Hit(id)
-			s.cfg.Hub.Emit(hub.Event{
-				Type:     hub.EventDownload,
-				Actor:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
-				ItemName: it.Name,
-			})
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		if countHit {
+			if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
+				s.cfg.Store.Hit(hitID)
+				s.cfg.Hub.Emit(hub.Event{
+					Type:     hub.EventDownload,
+					Actor:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
+					ItemName: name,
+				})
+			}
 		}
 	}
-	http.ServeContent(w, r, it.Name, info.ModTime(), f)
+	http.ServeContent(w, r, name, modTime, f)
+}
+
+func (s *Server) serveBundleZip(w http.ResponseWriter, r *http.Request, it store.Item) {
+	zipName := netutil.SanitizeFilename(it.Name) + ".zip"
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": zipName}))
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	seen := make(map[string]int)
+	for _, bf := range it.Files {
+		entryName := uniqueZipName(bf.Name, seen)
+		f, _, err := s.cfg.Store.OpenBundleFile(it.ID, bf.ID)
+		if err != nil {
+			continue
+		}
+		zh, err := zw.CreateHeader(&zip.FileHeader{
+			Name:     entryName,
+			Method:   zip.Store,
+			Modified: time.UnixMilli(it.Time),
+		})
+		if err == nil {
+			_, _ = io.Copy(zh, f)
+		}
+		_ = f.Close()
+	}
+	s.cfg.Store.Hit(it.ID)
+	s.cfg.Hub.Emit(hub.Event{
+		Type:     hub.EventDownload,
+		Actor:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
+		ItemName: zipName,
+	})
+}
+
+func uniqueZipName(name string, seen map[string]int) string {
+	k := seen[name]
+	seen[name] = k + 1
+	if k == 0 {
+		return name
+	}
+	ext := filepath.Ext(name)
+	return fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), k, ext)
 }
 
 func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
@@ -277,30 +403,42 @@ func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
 	seen := make(map[string]int)
 	n := 0
 	for _, it := range s.cfg.Store.List() {
-		if it.Kind != store.KindFile {
-			continue
+		switch it.Kind {
+		case store.KindFile:
+			name := uniqueZipName(it.Name, seen)
+			f, _, err := s.cfg.Store.OpenFile(it.ID)
+			if err != nil {
+				continue
+			}
+			zh, err := zw.CreateHeader(&zip.FileHeader{
+				Name:     name,
+				Method:   zip.Store,
+				Modified: time.UnixMilli(it.Time),
+			})
+			if err == nil {
+				_, _ = io.Copy(zh, f)
+				n++
+			}
+			_ = f.Close()
+		case store.KindBundle:
+			for _, bf := range it.Files {
+				name := uniqueZipName(it.Name+"/"+bf.Name, seen)
+				f, _, err := s.cfg.Store.OpenBundleFile(it.ID, bf.ID)
+				if err != nil {
+					continue
+				}
+				zh, err := zw.CreateHeader(&zip.FileHeader{
+					Name:     name,
+					Method:   zip.Store,
+					Modified: time.UnixMilli(it.Time),
+				})
+				if err == nil {
+					_, _ = io.Copy(zh, f)
+					n++
+				}
+				_ = f.Close()
+			}
 		}
-		name := it.Name
-		if k := seen[name]; k > 0 {
-			ext := filepath.Ext(name)
-			name = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), k, ext)
-		}
-		seen[it.Name]++
-
-		f, _, err := s.cfg.Store.OpenFile(it.ID)
-		if err != nil {
-			continue
-		}
-		zh, err := zw.CreateHeader(&zip.FileHeader{
-			Name:     name,
-			Method:   zip.Store,
-			Modified: time.UnixMilli(it.Time),
-		})
-		if err == nil {
-			_, _ = io.Copy(zh, f)
-			n++
-		}
-		_ = f.Close()
 	}
 	s.cfg.Hub.Emit(hub.Event{
 		Type:  hub.EventZip,

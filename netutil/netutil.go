@@ -49,6 +49,25 @@ func SanitizeFilename(name string) string {
 	return name
 }
 
+// SanitizeRelPath normalizes a relative path (e.g. from a folder upload) using forward slashes,
+// removing traversal segments while preserving safe nested directory names.
+func SanitizeRelPath(p string) string {
+	p = strings.ReplaceAll(p, "\\", "/")
+	var parts []string
+	for _, seg := range strings.Split(p, "/") {
+		seg = strings.TrimSpace(seg)
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		seg = SanitizeFilename(seg)
+		parts = append(parts, seg)
+	}
+	if len(parts) == 0 {
+		return "file"
+	}
+	return strings.Join(parts, "/")
+}
+
 // HumanSize formats a byte count into a human-readable string (e.g. "1.4 MB").
 func HumanSize(n int64) string {
 	if n < 1024 {

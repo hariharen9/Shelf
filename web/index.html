@@ -74,6 +74,13 @@
     .meta { color: var(--mute); font-size: 12px; margin-top: 2px; }
     .meta span + span::before { content: "·"; margin: 0 6px; }
     .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    details.bundle { margin-top: 8px; }
+    details.bundle summary { cursor: pointer; font-size: 13px; color: var(--acc); user-select: none; }
+    .bfiles { margin-top: 8px; display: grid; gap: 6px; padding-left: 10px; border-left: 2px solid var(--line); }
+    .bf { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+    .bf span { word-break: break-all; }
+    .bf a { color: var(--acc); text-decoration: none; white-space: nowrap; }
+    .bf a:hover { text-decoration: underline; }
     .empty { text-align: center; color: var(--mute); padding: 40px 10px; }
     .empty .big { font-size: 42px; margin-bottom: 6px; }
     #veil { position: fixed; inset: 0; z-index: 20; display: none; place-items: center; background: #5b6cffcc; color: #fff; font-size: 24px; font-weight: 700; backdrop-filter: blur(4px); }
@@ -117,8 +124,10 @@
           <option value="86400">24 hours</option>
           <option value="604800">7 days</option>
         </select>
+        <label class="sw" style="margin-left:auto;font-size:13px"><input type="checkbox" id="bundle"> Bundle multiple files</label>
       </div>
-      <div id="drop" class="drop"><b>Drop files here</b> or tap to choose<input id="pick" type="file" multiple hidden></div>
+      <div id="drop" class="drop"><b>Drop files here</b> or tap to choose<input id="pick" type="file" multiple hidden><input id="pickdir" type="file" webkitdirectory multiple hidden></div>
+      <div class="row" style="margin-top:8px"><button id="choosefolder" type="button" class="btn">Choose folder</button></div>
       <div id="ups"></div>
       <textarea id="txt" placeholder="Or type / paste some text (Ctrl+Enter to add)"></textarea>
       <button id="addtxt" class="btn primary">Add text</button>
@@ -233,25 +242,71 @@
       x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
       x.send(fd);
     }
+    function uploadBundle(files, name) {
+      if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
+      if (!files.length) return;
+      const bar = h('i');
+      const label = name || ('Bundle (' + files.length + ' files)');
+      const row = h('div', 'up', h('span', 'n', '📁 ' + label), h('div', 'bar', bar));
+      $('#ups').append(row);
+      const fd = new FormData();
+      for (const f of files) {
+        fd.append('path', f.webkitRelativePath || f.name || 'file');
+        fd.append('file', f, f.name || 'file');
+      }
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/upload?bundle=1&ttl=' + $('#ttl').value + (name ? '&name=' + encodeURIComponent(name) : ''));
+      x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
+      x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
+      x.onerror = () => { row.remove(); toast('Upload failed: ' + label, true); };
+      x.send(fd);
+    }
+    function handleFiles(fileList, forceBundle) {
+      const files = [...(fileList || [])];
+      if (!files.length) return;
+      const hasRel = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
+      if (forceBundle || hasRel || (files.length > 1 && $('#bundle').checked)) {
+        const name = hasRel ? files[0].webkitRelativePath.split('/')[0] : '';
+        uploadBundle(files, name);
+      } else {
+        files.forEach(upload);
+      }
+    }
     function row(it, me) {
       const m = h('div', 'meta');
       const add = (txt, d) => { const s = h('span', null, txt); if (d) Object.assign(s.dataset, d); m.append(s); };
       if (it.kind === 'file') add(human(it.size));
+      if (it.kind === 'bundle') { add((it.files ? it.files.length : 0) + ' files'); add(human(it.size)); }
       if (it.from) add('from ' + it.from);
       add(ago(now() - it.time), { t: it.time });
       if (it.hits) add(it.hits + (it.hits > 1 ? ' downloads' : ' download'));
       if (it.expires) add('expires in ' + left(it.expires - now()), { e: it.expires });
       let lead;
       if (it.kind === 'note') lead = h('div', 'ico', '📝');
+      else if (it.kind === 'bundle') lead = h('div', 'ico', '📁');
       else if (it.img) {
         const a = h('a'); a.href = '/dl/' + it.id + '?inline=1'; a.target = '_blank';
         const i = h('img', 'thumb'); i.loading = 'lazy'; i.alt = ''; i.src = a.href;
         i.onerror = () => a.replaceWith(h('div', 'ico', '🖼️'));
         a.append(i); lead = a;
       } else lead = h('div', 'ico', icon(it.name));
-      const body = h('div', 'body', it.kind === 'note' ? h('pre', null, it.text) : h('div', 'name', it.name), m);
+      let content;
+      if (it.kind === 'note') {
+        content = h('pre', null, it.text);
+      } else if (it.kind === 'bundle') {
+        const list = h('div', 'bfiles', ...(it.files || []).map(bf => {
+          const a = h('a', null, 'Download');
+          a.href = '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id);
+          return h('div', 'bf', h('span', null, icon(bf.name) + ' ' + bf.name + ' (' + human(bf.size) + ')'), a);
+        }));
+        content = [h('div', 'name', it.name), h('details', 'bundle', h('summary', null, 'Show ' + (it.files ? it.files.length : 0) + ' files'), list)];
+      } else {
+        content = h('div', 'name', it.name);
+      }
+      const body = h('div', 'body', content, m);
       const acts = h('div', 'acts');
       if (it.kind === 'file') { const a = h('a', 'btn primary', 'Download'); a.href = '/dl/' + it.id; acts.append(a); }
+      else if (it.kind === 'bundle') { const a = h('a', 'btn primary', 'Download .zip'); a.href = '/dl/' + it.id; acts.append(a); }
       else { const b = h('button', 'btn', 'Copy'); b.onclick = () => copy(it.text, b); acts.append(b); }
       if (me.host || me.guestDelete) {
         const d = h('button', 'btn ghost', 'Remove');
@@ -268,7 +323,7 @@
       $('#add').hidden = !canAdd;
       $('#hostbar').hidden = !me.host;
       $('#clear').hidden = !me.host || !items.length;
-      $('#zip').hidden = items.filter(i => i.kind === 'file').length < 2;
+      $('#zip').hidden = items.filter(i => i.kind === 'file' || i.kind === 'bundle').length < 2;
       if (me.host) {
         $('#url').textContent = me.url;
         $('#gu').checked = me.guestUpload;
@@ -289,7 +344,9 @@
     }
     setInterval(tick, 15000);
     $('#drop').onclick = () => $('#pick').click();
-    $('#pick').onchange = e => { [...e.target.files].forEach(upload); e.target.value = ''; };
+    $('#choosefolder').onclick = () => $('#pickdir').click();
+    $('#pick').onchange = e => { handleFiles(e.target.files, false); e.target.value = ''; };
+    $('#pickdir').onchange = e => { handleFiles(e.target.files, true); e.target.value = ''; };
     $('#addtxt').onclick = async () => {
       const text = $('#txt').value;
       if (!text.trim()) return;
@@ -306,8 +363,8 @@
     addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; veil.classList.add('on'); } });
     addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; veil.classList.remove('on'); } });
     addEventListener('dragover', e => e.preventDefault());
-    addEventListener('drop', e => { e.preventDefault(); dc = 0; veil.classList.remove('on'); [...(e.dataTransfer.files || [])].forEach(upload); });
-    addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
+    addEventListener('drop', e => { e.preventDefault(); dc = 0; veil.classList.remove('on'); handleFiles(e.dataTransfer.files, false); });
+    addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); handleFiles(fs, false); } });
     function live(on) { $('#live').classList.toggle('off', !on); $('#live span').textContent = on ? 'live' : 'offline'; }
     function connect() {
       const es = new EventSource('/api/events');

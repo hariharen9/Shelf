@@ -14,23 +14,33 @@ import (
 )
 
 const (
-	KindFile = "file"
-	KindNote = "note"
-	MaxTTL   = 30 * 24 * time.Hour
+	KindFile   = "file"
+	KindNote   = "note"
+	KindBundle = "bundle"
+	MaxTTL     = 30 * 24 * time.Hour
 )
 
-// Item represents a single shared file or text note on the shelf.
+// BundleFile represents a single file inside a bundle item.
+type BundleFile struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Img  bool   `json:"img,omitempty"`
+}
+
+// Item represents a single shared file, text note, or multi-file bundle on the shelf.
 type Item struct {
-	ID      string `json:"id"`
-	Kind    string `json:"kind"` // "file" | "note"
-	Name    string `json:"name,omitempty"`
-	Text    string `json:"text,omitempty"`
-	Size    int64  `json:"size,omitempty"`
-	Time    int64  `json:"time"`              // unix ms
-	Expires int64  `json:"expires,omitempty"` // unix ms, 0 = never
-	From    string `json:"from,omitempty"`
-	Hits    int    `json:"hits,omitempty"`
-	Img     bool   `json:"img,omitempty"`
+	ID      string       `json:"id"`
+	Kind    string       `json:"kind"` // "file" | "note" | "bundle"
+	Name    string       `json:"name,omitempty"`
+	Text    string       `json:"text,omitempty"`
+	Size    int64        `json:"size,omitempty"`
+	Time    int64        `json:"time"`              // unix ms
+	Expires int64        `json:"expires,omitempty"` // unix ms, 0 = never
+	From    string       `json:"from,omitempty"`
+	Hits    int          `json:"hits,omitempty"`
+	Img     bool         `json:"img,omitempty"`
+	Files   []BundleFile `json:"files,omitempty"`
 }
 
 // Label returns a human-friendly display name for the item.
@@ -86,14 +96,37 @@ func (s *Store) load() {
 	}
 	keep := s.items[:0]
 	for _, it := range s.items {
-		if it.Kind == KindFile {
+		switch it.Kind {
+		case KindFile:
 			if _, err := os.Stat(filepath.Join(s.filesDir, it.ID)); err != nil {
 				continue
 			}
+		case KindBundle:
+			valid := it.Files[:0]
+			for _, f := range it.Files {
+				if _, err := os.Stat(filepath.Join(s.filesDir, f.ID)); err == nil {
+					valid = append(valid, f)
+				}
+			}
+			if len(valid) == 0 {
+				continue
+			}
+			it.Files = valid
 		}
 		keep = append(keep, it)
 	}
 	s.items = keep
+}
+
+func (s *Store) removeItemBlobs(it Item) {
+	switch it.Kind {
+	case KindFile:
+		_ = os.Remove(filepath.Join(s.filesDir, it.ID))
+	case KindBundle:
+		for _, f := range it.Files {
+			_ = os.Remove(filepath.Join(s.filesDir, f.ID))
+		}
+	}
 }
 
 // save persists the item index atomically; caller must hold s.mu.
@@ -139,15 +172,31 @@ func (s *Store) OpenFile(id string) (*os.File, Item, error) {
 	return f, it, nil
 }
 
-// SaveFile streams r to disk and records a new file item in the store.
-func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Duration) (Item, error) {
-	id := netutil.RandomHex(6)
-	name := netutil.SanitizeFilename(rawName)
-	path := filepath.Join(s.filesDir, id)
+// OpenBundleFile opens a specific file inside a bundle item.
+func (s *Store) OpenBundleFile(bundleID, fileID string) (*os.File, BundleFile, error) {
+	it, ok := s.Get(bundleID)
+	if !ok || it.Kind != KindBundle {
+		return nil, BundleFile{}, os.ErrNotExist
+	}
+	for _, bf := range it.Files {
+		if bf.ID == fileID {
+			f, err := os.Open(filepath.Join(s.filesDir, bf.ID))
+			if err != nil {
+				return nil, BundleFile{}, err
+			}
+			return f, bf, nil
+		}
+	}
+	return nil, BundleFile{}, os.ErrNotExist
+}
 
+// WriteBlob streams r to a new random blob file in filesDir and returns its ID and byte size.
+func (s *Store) WriteBlob(r io.Reader) (string, int64, error) {
+	id := netutil.RandomHex(6)
+	path := filepath.Join(s.filesDir, id)
 	dst, err := os.Create(path)
 	if err != nil {
-		return Item{}, err
+		return "", 0, err
 	}
 	n, err := io.Copy(dst, r)
 	if closeErr := dst.Close(); err == nil && closeErr != nil {
@@ -155,9 +204,23 @@ func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Dura
 	}
 	if err != nil {
 		_ = os.Remove(path)
+		return "", 0, err
+	}
+	return id, n, nil
+}
+
+// DeleteBlob removes an unreferenced blob file by ID.
+func (s *Store) DeleteBlob(id string) {
+	_ = os.Remove(filepath.Join(s.filesDir, id))
+}
+
+// SaveFile streams r to disk and records a new file item in the store.
+func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Duration) (Item, error) {
+	id, n, err := s.WriteBlob(r)
+	if err != nil {
 		return Item{}, err
 	}
-
+	name := netutil.SanitizeFilename(rawName)
 	_, isImg := netutil.ImageMIME(name)
 	now := time.Now()
 	it := Item{
@@ -180,6 +243,36 @@ func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Dura
 	return it, nil
 }
 
+// AddBundle records a multi-file bundle item whose blobs have already been written via WriteBlob.
+func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl time.Duration) Item {
+	var total int64
+	for _, f := range files {
+		total += f.Size
+	}
+	name := netutil.SanitizeFilename(rawName)
+	if name == "file" && len(files) > 0 {
+		name = "Bundle"
+	}
+	now := time.Now()
+	it := Item{
+		ID:    netutil.RandomHex(6),
+		Kind:  KindBundle,
+		Name:  name,
+		Size:  total,
+		Time:  now.UnixMilli(),
+		From:  from,
+		Files: files,
+	}
+	if ttl > 0 {
+		it.Expires = now.Add(ttl).UnixMilli()
+	}
+	s.mu.Lock()
+	s.items = append(s.items, it)
+	s.save()
+	s.mu.Unlock()
+	return it
+}
+
 // AddNote records a new text note item in the store.
 func (s *Store) AddNote(text, from string, ttl time.Duration) Item {
 	now := time.Now()
@@ -200,16 +293,14 @@ func (s *Store) AddNote(text, from string, ttl time.Duration) Item {
 	return it
 }
 
-// Remove deletes an item by ID and removes any backing file.
+// Remove deletes an item by ID and removes any backing files.
 func (s *Store) Remove(id string) (Item, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, it := range s.items {
 		if it.ID == id {
 			s.items = append(s.items[:i], s.items[i+1:]...)
-			if it.Kind == KindFile {
-				_ = os.Remove(filepath.Join(s.filesDir, it.ID))
-			}
+			s.removeItemBlobs(it)
 			s.save()
 			return it, true
 		}
@@ -223,9 +314,7 @@ func (s *Store) Clear() int {
 	defer s.mu.Unlock()
 	n := len(s.items)
 	for _, it := range s.items {
-		if it.Kind == KindFile {
-			_ = os.Remove(filepath.Join(s.filesDir, it.ID))
-		}
+		s.removeItemBlobs(it)
 	}
 	s.items = nil
 	s.save()
@@ -255,9 +344,7 @@ func (s *Store) Sweep() []Item {
 	for _, it := range s.items {
 		if it.Expires > 0 && it.Expires <= now {
 			gone = append(gone, it)
-			if it.Kind == KindFile {
-				_ = os.Remove(filepath.Join(s.filesDir, it.ID))
-			}
+			s.removeItemBlobs(it)
 			continue
 		}
 		keep = append(keep, it)
