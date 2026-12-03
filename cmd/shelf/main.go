@@ -27,8 +27,6 @@ func main() {
 	maxFileFlag := flag.String("max-file", "", `max single file upload size (e.g. "500MB", "2GB")`)
 	maxStorageFlag := flag.String("max-storage", "", `max total storage budget (e.g. "5GB")`)
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full (false rejects uploads)")
-	mdnsOn := flag.Bool("mdns", true, "advertise shelf.local via mDNS/ZeroConf")
-	mdnsHost := flag.String("mdns-host", "shelf", "mDNS hostname (advertises <host>.local)")
 	flag.Parse()
 
 	ui := tui{noColor: os.Getenv("NO_COLOR") != ""}
@@ -68,17 +66,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	mdnsURL := ""
-	if *mdnsOn {
-		if err := netutil.StartMDNS(ctx, netutil.MDNSConfig{
-			Host: *mdnsHost,
-			IP:   net.ParseIP(netutil.PrimaryIP()),
-			Port: *port,
-		}); err == nil {
-			mdnsURL = fmt.Sprintf("http://%s.local:%d", *mdnsHost, *port)
-		}
-	}
-	ui.banner(*port, *dir, shareURL, mdnsURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
+	ui.banner(*port, *dir, shareURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
 
 	events := evHub.SubscribeEvents()
 	go func() {
