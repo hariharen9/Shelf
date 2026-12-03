@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -129,6 +130,39 @@ func HumanSize(n int64) string {
 		i++
 	}
 	return fmt.Sprintf("%.1f %s", f, units[i])
+}
+
+// ParseBytes parses human-readable byte sizes like "500MB", "2GB", "1024", or "" (0).
+func ParseBytes(s string) (int64, error) {
+	s = strings.TrimSpace(strings.ToUpper(s))
+	if s == "" || s == "0" {
+		return 0, nil
+	}
+	mults := []struct {
+		suf string
+		val int64
+	}{
+		{"TB", 1 << 40},
+		{"GB", 1 << 30},
+		{"MB", 1 << 20},
+		{"KB", 1 << 10},
+		{"B", 1},
+	}
+	for _, m := range mults {
+		if strings.HasSuffix(s, m.suf) {
+			num := strings.TrimSpace(strings.TrimSuffix(s, m.suf))
+			f, err := strconv.ParseFloat(num, 64)
+			if err != nil || f < 0 {
+				return 0, fmt.Errorf("invalid byte size: %q", s)
+			}
+			return int64(f * float64(m.val)), nil
+		}
+	}
+	v, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || v < 0 {
+		return 0, fmt.Errorf("invalid byte size: %q", s)
+	}
+	return v, nil
 }
 
 // DeviceName infers a friendly device label from a User-Agent string, falling back to the IP.

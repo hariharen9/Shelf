@@ -113,6 +113,7 @@
   <header>
     <div class="logo">Shelf</div>
     <div class="chips">
+      <span id="usage" class="chip" hidden></span>
       <span id="role" class="chip"></span>
       <span id="live" class="chip"><i></i><span>live</span></span>
     </div>
@@ -424,8 +425,14 @@
       return h('article', 'item', lead, body, acts);
     }
     function render() {
-      const { me, items } = S;
+      const { me, items, storage } = S;
       const canAdd = me.host || me.guestUpload;
+      if (storage && (storage.used > 0 || storage.maxStorage > 0)) {
+        $('#usage').hidden = false;
+        $('#usage').textContent = storage.maxStorage > 0 ? human(storage.used) + ' / ' + human(storage.maxStorage) : human(storage.used);
+      } else {
+        $('#usage').hidden = true;
+      }
       $('#role').textContent = me.host ? 'Host · this PC' : 'Guest';
       $('#share').hidden = !me.host;
       $('#add').hidden = !canAdd;

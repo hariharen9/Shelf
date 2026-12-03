@@ -23,15 +23,34 @@ func main() {
 	gdel := flag.Bool("guest-delete", false, "let other devices remove single items")
 	pinFlag := flag.String("pin", "", `require a PIN on other devices ("auto" generates one)`)
 	invert := flag.Bool("qr-invert", false, "invert the terminal QR colors (try this if your phone can't scan it)")
+	maxFileFlag := flag.String("max-file", "", `max single file upload size (e.g. "500MB", "2GB")`)
+	maxStorageFlag := flag.String("max-storage", "", `max total storage budget (e.g. "5GB")`)
+	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full (false rejects uploads)")
 	flag.Parse()
 
 	ui := tui{noColor: os.Getenv("NO_COLOR") != ""}
+
+	maxFile, err := netutil.ParseBytes(*maxFileFlag)
+	if err != nil {
+		fmt.Println("invalid -max-file:", err)
+		os.Exit(1)
+	}
+	maxStorage, err := netutil.ParseBytes(*maxStorageFlag)
+	if err != nil {
+		fmt.Println("invalid -max-storage:", err)
+		os.Exit(1)
+	}
 
 	st, err := store.New(*dir)
 	if err != nil {
 		fmt.Println("cannot create data folder:", err)
 		os.Exit(1)
 	}
+	st.SetLimits(store.Limits{
+		MaxFileSize: maxFile,
+		MaxStorage:  maxStorage,
+		EvictOldest: *evictOldest,
+	})
 
 	au := auth.NewManager(*pinFlag, *guest, *gdel)
 	evHub := hub.New()

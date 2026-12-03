@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,5 +71,41 @@ func TestStoreSweep(t *testing.T) {
 	}
 	if _, ok := s.Get(keep.ID); !ok {
 		t.Fatalf("expected non-expired item to remain")
+	}
+}
+
+func TestStoreLimitsAndQuotas(t *testing.T) {
+	s, err := New(t.TempDir())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	s.SetLimits(Limits{MaxFileSize: 10, MaxStorage: 15, EvictOldest: false})
+
+	if _, err := s.SaveFile("big.txt", strings.NewReader("01234567890"), "PC", 0, 0); !errors.Is(err, ErrFileTooLarge) {
+		t.Fatalf("expected ErrFileTooLarge, got %v", err)
+	}
+
+	f1, err := s.SaveFile("a.txt", strings.NewReader("12345678"), "PC", 0, 0)
+	if err != nil {
+		t.Fatalf("SaveFile a: %v", err)
+	}
+	time.Sleep(5 * time.Millisecond)
+
+	// Reject when EvictOldest is false.
+	if _, err := s.SaveFile("b.txt", strings.NewReader("12345678"), "PC", 0, 0); !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("expected ErrQuotaExceeded, got %v", err)
+	}
+
+	// Evict oldest when EvictOldest is true.
+	s.SetLimits(Limits{MaxFileSize: 10, MaxStorage: 15, EvictOldest: true})
+	f2, err := s.SaveFile("b.txt", strings.NewReader("12345678"), "PC", 0, 0)
+	if err != nil {
+		t.Fatalf("SaveFile b with eviction: %v", err)
+	}
+	if _, ok := s.Get(f1.ID); ok {
+		t.Fatalf("expected oldest item %s to be evicted", f1.ID)
+	}
+	if _, ok := s.Get(f2.ID); !ok {
+		t.Fatalf("expected new item %s to remain", f2.ID)
 	}
 }

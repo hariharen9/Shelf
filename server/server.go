@@ -149,12 +149,19 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			items[i].Text = ""
 		}
 	}
+	lim := s.cfg.Store.Limits()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"me":    me,
 		"items": items,
 		"now":   time.Now().UnixMilli(),
+		"storage": map[string]any{
+			"used":        s.cfg.Store.UsedBytes(),
+			"maxStorage":  lim.MaxStorage,
+			"maxFileSize": lim.MaxFileSize,
+			"evictOldest": lim.EvictOldest,
+		},
 	})
 }
 
@@ -235,7 +242,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		if !bundle {
 			it, err := s.cfg.Store.SaveFile(part.FileName(), part, from, ttl, maxHits)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeUploadError(w, err)
 				return
 			}
 			s.cfg.Hub.Emit(hub.Event{
@@ -256,7 +263,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		id, n, err := s.cfg.Store.WriteBlob(part)
 		if err != nil {
 			cleanupBundle()
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeUploadError(w, err)
 			return
 		}
 		_, isImg := netutil.ImageMIME(rel)
@@ -276,7 +283,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				bundleName = fmt.Sprintf("Bundle (%d files)", len(bundleFiles))
 			}
 		}
-		it := s.cfg.Store.AddBundle(bundleName, bundleFiles, from, ttl, maxHits)
+		it, err := s.cfg.Store.AddBundle(bundleName, bundleFiles, from, ttl, maxHits)
+		if err != nil {
+			writeUploadError(w, err)
+			return
+		}
 		s.cfg.Hub.Emit(hub.Event{
 			Type:     hub.EventUpload,
 			Actor:    from,
@@ -285,6 +296,17 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeUploadError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrFileTooLarge):
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+	case errors.Is(err, store.ErrQuotaExceeded):
+		http.Error(w, err.Error(), http.StatusInsufficientStorage)
+	default:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {

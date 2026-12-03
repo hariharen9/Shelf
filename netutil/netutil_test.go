@@ -56,3 +56,25 @@ func TestInlineMIME(t *testing.T) {
 		}
 	}
 }
+
+func TestParseBytes(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int64
+	}{
+		{"", 0},
+		{"1024", 1024},
+		{"2KB", 2048},
+		{"1.5MB", 1572864},
+		{"1gb", 1 << 30},
+	}
+	for _, tc := range cases {
+		got, err := ParseBytes(tc.in)
+		if err != nil || got != tc.want {
+			t.Errorf("ParseBytes(%q) = (%d, %v), want (%d, nil)", tc.in, got, err, tc.want)
+		}
+	}
+	if _, err := ParseBytes("abc"); err == nil {
+		t.Fatalf("expected error for invalid byte size")
+	}
+}

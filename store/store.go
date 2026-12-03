@@ -3,6 +3,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,18 @@ import (
 
 	"shelf/netutil"
 )
+
+var (
+	ErrFileTooLarge  = errors.New("file exceeds max file size limit")
+	ErrQuotaExceeded = errors.New("storage quota exceeded")
+)
+
+// Limits configures optional per-file and total disk storage caps.
+type Limits struct {
+	MaxFileSize int64 `json:"maxFileSize,omitempty"`
+	MaxStorage  int64 `json:"maxStorage,omitempty"`
+	EvictOldest bool  `json:"evictOldest,omitempty"`
+}
 
 const (
 	KindFile   = "file"
@@ -71,6 +84,7 @@ type Store struct {
 	filesDir  string
 	indexPath string
 	items     []Item
+	limits    Limits
 }
 
 // New initializes a Store rooted at dir, creating the files directory and loading existing items.
@@ -90,6 +104,60 @@ func New(dir string) (*Store, error) {
 
 // Dir returns the root data directory.
 func (s *Store) Dir() string { return s.dir }
+
+// SetLimits configures upload and storage quota limits.
+func (s *Store) SetLimits(l Limits) {
+	s.mu.Lock()
+	s.limits = l
+	s.mu.Unlock()
+}
+
+// Limits returns the active upload and storage quota limits.
+func (s *Store) Limits() Limits {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.limits
+}
+
+// UsedBytes returns the total size of all stored files and bundles in bytes.
+func (s *Store) UsedBytes() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usedBytesLocked()
+}
+
+func (s *Store) usedBytesLocked() int64 {
+	var total int64
+	for _, it := range s.items {
+		total += it.Size
+	}
+	return total
+}
+
+// ensureSpaceLocked checks MaxStorage and evicts oldest items if EvictOldest is true.
+func (s *Store) ensureSpaceLocked(needed int64) error {
+	if s.limits.MaxStorage <= 0 {
+		return nil
+	}
+	if needed > s.limits.MaxStorage {
+		return ErrQuotaExceeded
+	}
+	for s.usedBytesLocked()+needed > s.limits.MaxStorage {
+		if !s.limits.EvictOldest || len(s.items) == 0 {
+			return ErrQuotaExceeded
+		}
+		oldestIdx := 0
+		for i := 1; i < len(s.items); i++ {
+			if s.items[i].Time < s.items[oldestIdx].Time {
+				oldestIdx = i
+			}
+		}
+		evicted := s.items[oldestIdx]
+		s.items = append(s.items[:oldestIdx], s.items[oldestIdx+1:]...)
+		s.removeItemBlobs(evicted)
+	}
+	return nil
+}
 
 func (s *Store) load() {
 	if b, err := os.ReadFile(s.indexPath); err == nil {
@@ -192,7 +260,12 @@ func (s *Store) OpenBundleFile(bundleID, fileID string) (*os.File, BundleFile, e
 }
 
 // WriteBlob streams r to a new random blob file in filesDir and returns its ID and byte size.
+// Enforces Limits.MaxFileSize if configured.
 func (s *Store) WriteBlob(r io.Reader) (string, int64, error) {
+	maxFile := s.Limits().MaxFileSize
+	if maxFile > 0 {
+		r = io.LimitReader(r, maxFile+1)
+	}
 	id := netutil.RandomHex(6)
 	path := filepath.Join(s.filesDir, id)
 	dst, err := os.Create(path)
@@ -206,6 +279,10 @@ func (s *Store) WriteBlob(r io.Reader) (string, int64, error) {
 	if err != nil {
 		_ = os.Remove(path)
 		return "", 0, err
+	}
+	if maxFile > 0 && n > maxFile {
+		_ = os.Remove(path)
+		return "", 0, ErrFileTooLarge
 	}
 	return id, n, nil
 }
@@ -242,14 +319,18 @@ func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Dura
 	}
 
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ensureSpaceLocked(n); err != nil {
+		_ = os.Remove(filepath.Join(s.filesDir, id))
+		return Item{}, err
+	}
 	s.items = append(s.items, it)
 	s.save()
-	s.mu.Unlock()
 	return it, nil
 }
 
 // AddBundle records a multi-file bundle item whose blobs have already been written via WriteBlob.
-func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl time.Duration, maxHits int) Item {
+func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl time.Duration, maxHits int) (Item, error) {
 	var total int64
 	for _, f := range files {
 		total += f.Size
@@ -276,10 +357,14 @@ func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl t
 		it.Expires = now.Add(ttl).UnixMilli()
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ensureSpaceLocked(total); err != nil {
+		s.removeItemBlobs(it)
+		return Item{}, err
+	}
 	s.items = append(s.items, it)
 	s.save()
-	s.mu.Unlock()
-	return it
+	return it, nil
 }
 
 // AddNote records a new text note item in the store.
