@@ -38,6 +38,7 @@ type Config struct {
 // Server serves Shelf's web UI, REST API, and SSE event stream.
 type Server struct {
 	cfg     Config
+	audit   *store.AuditLog
 	handler http.Handler
 }
 
@@ -46,7 +47,10 @@ func New(cfg Config) *Server {
 	if cfg.SweepInterval <= 0 {
 		cfg.SweepInterval = 20 * time.Second
 	}
-	s := &Server{cfg: cfg}
+	s := &Server{
+		cfg:   cfg,
+		audit: store.NewAuditLog(cfg.Store.Dir()),
+	}
 	s.handler = cfg.Auth.Guard(web.LoginHTML, s.routes())
 	return s
 }
@@ -58,9 +62,10 @@ func (s *Server) Handler() http.Handler {
 
 // Serve runs the HTTP server on ln and the expiration sweeper until ctx is canceled.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
-	sweepCtx, cancelSweep := context.WithCancel(ctx)
-	defer cancelSweep()
-	go s.runSweeper(sweepCtx)
+	bgCtx, cancelBg := context.WithCancel(ctx)
+	defer cancelBg()
+	go s.runSweeper(bgCtx)
+	go s.runAuditRecorder(bgCtx)
 
 	httpSrv := &http.Server{
 		Handler:           s.handler,
@@ -84,6 +89,21 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		return <-errCh
 	case err := <-errCh:
 		return err
+	}
+}
+
+func (s *Server) runAuditRecorder(ctx context.Context) {
+	ch := s.cfg.Hub.SubscribeEvents()
+	defer s.cfg.Hub.UnsubscribeEvents(ch)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-ch:
+			if ev.Type != hub.EventClipboard {
+				s.audit.Append(ev)
+			}
+		}
 	}
 }
 
@@ -111,6 +131,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /api/state", s.handleState)
+	mux.HandleFunc("GET /api/audit", s.cfg.Auth.HostOnly(s.handleAudit))
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("POST /api/upload", s.cfg.Auth.AddGate(s.handleUpload))
 	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
@@ -163,6 +184,12 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			"evictOldest": lim.EvictOldest,
 		},
 	})
+}
+
+func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(s.audit.List())
 }
 
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {

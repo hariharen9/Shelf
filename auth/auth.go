@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,13 @@ import (
 
 const sessionCookieName = "shelf"
 
+// Session represents a persisted guest authentication session.
+type Session struct {
+	Token     string `json:"token"`
+	Device    string `json:"device,omitempty"`
+	ExpiresAt int64  `json:"expiresAt"` // unix ms
+}
+
 // Manager encapsulates Shelf's host/guest access control and PIN sessions.
 type Manager struct {
 	pin           string
@@ -26,12 +34,18 @@ type Manager struct {
 	guestDelete   atomic.Bool
 	clipboardSync atomic.Bool
 
-	sessMu   sync.Mutex
-	sessions map[string]bool
+	sessMu       sync.Mutex
+	sessionsPath string
+	sessions     map[string]Session
 }
 
 // NewManager creates an auth Manager. If pinFlag is "auto", a random 4-digit PIN is generated.
 func NewManager(pinFlag string, guestUpload, guestDelete bool) *Manager {
+	return NewManagerWithStore(pinFlag, guestUpload, guestDelete, "")
+}
+
+// NewManagerWithStore creates an auth Manager that persists PIN sessions to sessionsPath if non-empty.
+func NewManagerWithStore(pinFlag string, guestUpload, guestDelete bool, sessionsPath string) *Manager {
 	pin := pinFlag
 	if pinFlag == "auto" {
 		b := make([]byte, 2)
@@ -39,13 +53,55 @@ func NewManager(pinFlag string, guestUpload, guestDelete bool) *Manager {
 		pin = fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
 	}
 	m := &Manager{
-		pin:      pin,
-		localIPs: netutil.LocalIPSet(),
-		sessions: make(map[string]bool),
+		pin:          pin,
+		localIPs:     netutil.LocalIPSet(),
+		sessionsPath: sessionsPath,
+		sessions:     make(map[string]Session),
 	}
 	m.guestUpload.Store(guestUpload)
 	m.guestDelete.Store(guestDelete)
+	m.loadSessions()
 	return m
+}
+
+func (m *Manager) loadSessions() {
+	if m.sessionsPath == "" {
+		return
+	}
+	b, err := os.ReadFile(m.sessionsPath)
+	if err != nil {
+		return
+	}
+	var list []Session
+	if json.Unmarshal(b, &list) != nil {
+		return
+	}
+	now := time.Now().UnixMilli()
+	for _, s := range list {
+		if s.ExpiresAt > now {
+			m.sessions[s.Token] = s
+		}
+	}
+}
+
+func (m *Manager) saveSessionsLocked() {
+	if m.sessionsPath == "" {
+		return
+	}
+	now := time.Now().UnixMilli()
+	list := make([]Session, 0, len(m.sessions))
+	for tok, s := range m.sessions {
+		if s.ExpiresAt <= now {
+			delete(m.sessions, tok)
+			continue
+		}
+		list = append(list, s)
+	}
+	b, _ := json.Marshal(list)
+	tmp := m.sessionsPath + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, m.sessionsPath)
+	}
 }
 
 // PIN returns the active PIN (empty if disabled).
@@ -90,7 +146,8 @@ func (m *Manager) Authed(r *http.Request) bool {
 	}
 	m.sessMu.Lock()
 	defer m.sessMu.Unlock()
-	return m.sessions[c.Value]
+	s, ok := m.sessions[c.Value]
+	return ok && s.ExpiresAt > time.Now().UnixMilli()
 }
 
 // Gate wraps next with a predicate check, returning 403 Forbidden with msg when false.
@@ -156,7 +213,12 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := netutil.RandomHex(16)
 	m.sessMu.Lock()
-	m.sessions[tok] = true
+	m.sessions[tok] = Session{
+		Token:     tok,
+		Device:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
+		ExpiresAt: time.Now().Add(7 * 24 * time.Hour).UnixMilli(),
+	}
+	m.saveSessionsLocked()
 	m.sessMu.Unlock()
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,

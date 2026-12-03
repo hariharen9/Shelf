@@ -51,8 +51,9 @@
     .btn.primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #fff; border: 0; font-weight: 600; }
     .btn.danger { color: var(--bad); }
     .btn.ghost { border-color: transparent; color: var(--bad); }
-    select, textarea { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
+    select, textarea, input[type="search"] { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
     select { width: auto; padding: 7px 10px; }
+    input[type="search"] { padding: 7px 12px; flex: 1; min-width: 160px; }
     textarea { height: 84px; resize: vertical; margin: 10px 0 8px; }
     .drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 14px; padding: 26px 12px; text-align: center; color: var(--mute); cursor: pointer; transition: .15s; }
     .drop:hover { border-color: var(--acc); color: var(--acc); }
@@ -165,9 +166,23 @@
     <div class="listhead">
       <h2 id="count">Shelf</h2>
       <div class="row">
+        <button id="auditbtn" type="button" class="btn" hidden>Activity</button>
         <a id="zip" class="btn" href="/zip" hidden>Download all</a>
         <button id="clear" class="btn danger" hidden>Clear all</button>
       </div>
+    </div>
+    <section id="auditbox" class="card" hidden>
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Recent Activity</strong><button id="auditclose" type="button" class="btn">Hide</button></div>
+      <div id="auditlist" class="mute" style="display:grid;gap:4px;max-height:220px;overflow:auto"></div>
+    </section>
+    <div id="filterbar" class="row" hidden>
+      <input id="q" type="search" placeholder="Filter by name, text, or device…">
+      <select id="kindfilter">
+        <option value="">All types</option>
+        <option value="file">Files</option>
+        <option value="note">Notes</option>
+        <option value="bundle">Bundles</option>
+      </select>
     </div>
     <div id="list"></div>
   </main>
@@ -439,6 +454,8 @@
       $('#hostbar').hidden = !me.host;
       $('#clipbar').hidden = !me.clipboardSync;
       $('#clear').hidden = !me.host || !items.length;
+      $('#auditbtn').hidden = !me.host;
+      $('#filterbar').hidden = !items.length;
       $('#zip').hidden = items.filter(i => i.kind === 'file' || i.kind === 'bundle').length < 2;
       if (me.host) {
         $('#url').textContent = me.url;
@@ -447,13 +464,22 @@
         $('#cs').checked = !!me.clipboardSync;
         $('#pinline').textContent = me.pin ? 'PIN for other devices: ' + me.pin : 'No PIN set: anyone on your network can open this.';
       }
-      $('#count').textContent = items.length ? items.length + (items.length > 1 ? ' items' : ' item') : 'Shelf';
+      const q = ($('#q').value || '').trim().toLowerCase();
+      const kf = $('#kindfilter').value;
+      const shown = items.filter(it => {
+        if (kf && it.kind !== kf) return false;
+        if (!q) return true;
+        return ((it.name || '') + ' ' + (it.text || '') + ' ' + (it.from || '')).toLowerCase().includes(q);
+      });
+      $('#count').textContent = items.length ? (shown.length === items.length ? items.length + (items.length > 1 ? ' items' : ' item') : shown.length + ' of ' + items.length) : 'Shelf';
       const L = $('#list');
       L.replaceChildren();
       if (!items.length) {
         L.append(h('div', 'empty', h('div', 'big', '🗄️'), h('div', null, me.host ? 'Nothing on the shelf yet.' : 'Nothing is shared right now.'), canAdd ? h('div', 'mute', 'Drop a file or paste some text above.') : null));
+      } else if (!shown.length) {
+        L.append(h('div', 'empty', h('div', null, 'No matching items.')));
       }
-      for (const it of items) L.append(row(it, me));
+      for (const it of shown) L.append(row(it, me));
     }
     function tick() {
       document.querySelectorAll('[data-t]').forEach(s => s.textContent = ago(now() - s.dataset.t));
@@ -494,6 +520,25 @@
     };
     $('#copyclip').onclick = e => copy(lastRecvClip, e.target);
     $('#clear').onclick = async () => { if (confirm('Remove everything from the shelf?')) { await api('DELETE', '/api/items'); refresh(); } };
+    $('#q').oninput = () => { if (S) render(); };
+    $('#kindfilter').onchange = () => { if (S) render(); };
+    $('#auditclose').onclick = () => $('#auditbox').hidden = true;
+    $('#auditbtn').onclick = async () => {
+      const box = $('#auditbox');
+      if (!box.hidden) { box.hidden = true; return; }
+      const r = await api('GET', '/api/audit');
+      if (!r.ok) return;
+      const list = await r.json();
+      const el = $('#auditlist');
+      el.replaceChildren();
+      if (!list.length) el.append(h('div', null, 'No activity recorded yet.'));
+      for (const ev of list.slice(0, 50)) {
+        const ts = new Date(ev.time).toLocaleTimeString();
+        const desc = [ev.type, ev.itemName || ev.message || '', ev.actor ? 'by ' + ev.actor : ''].filter(Boolean).join(' · ');
+        el.append(h('div', null, ts + ' — ' + desc));
+      }
+      box.hidden = false;
+    };
     let dc = 0;
     const veil = $('#veil');
     addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; veil.classList.add('on'); } });

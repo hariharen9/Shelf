@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 
 	"shelf/auth"
 	"shelf/hub"
@@ -54,7 +55,7 @@ func main() {
 		EvictOldest: *evictOldest,
 	})
 
-	au := auth.NewManager(*pinFlag, *guest, *gdel)
+	au := auth.NewManagerWithStore(*pinFlag, *guest, *gdel, filepath.Join(*dir, "sessions.json"))
 	evHub := hub.New()
 	shareURL := fmt.Sprintf("http://%s:%d", netutil.PrimaryIP(), *port)
 

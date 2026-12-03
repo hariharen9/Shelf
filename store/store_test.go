@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"shelf/hub"
 )
 
 func TestStoreLifecycle(t *testing.T) {
@@ -107,5 +109,17 @@ func TestStoreLimitsAndQuotas(t *testing.T) {
 	}
 	if _, ok := s.Get(f2.ID); !ok {
 		t.Fatalf("expected new item %s to remain", f2.ID)
+	}
+}
+
+func TestAuditLogPersistence(t *testing.T) {
+	dir := t.TempDir()
+	a1 := NewAuditLog(dir)
+	a1.Append(hub.Event{Type: hub.EventUpload, Actor: "Phone", ItemName: "pic.jpg", Time: time.Now()})
+
+	a2 := NewAuditLog(dir)
+	list := a2.List()
+	if len(list) != 1 || list[0].ItemName != "pic.jpg" {
+		t.Fatalf("expected persisted audit entry, got %+v", list)
 	}
 }
