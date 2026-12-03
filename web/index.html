@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shelf</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f5f9;
+      --card: #fff;
+      --fg: #14161c;
+      --mute: #6b7184;
+      --line: #e4e7ef;
+      --acc: #5b6cff;
+      --acc2: #18c4d8;
+      --bad: #e5484d;
+      --ok: #2fb344;
+      --sh: 0 1px 2px #0001, 0 10px 30px #0000000c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d0f14;
+        --card: #161922;
+        --fg: #e9ebf2;
+        --mute: #8a90a5;
+        --line: #252a37;
+        --sh: 0 1px 2px #0006, 0 10px 30px #0004;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+    .logo { font-size: 20px; font-weight: 700; background: linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .chips { display: flex; gap: 8px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--mute); }
+    #live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px #2fb34429; }
+    #live.off i { background: var(--bad); box-shadow: none; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px 16px 80px; display: grid; gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: var(--sh); }
+    .share { display: flex; gap: 16px; align-items: center; }
+    .share img { border-radius: 12px; background: #fff; padding: 6px; flex: none; }
+    h2, h3 { margin: 0; }
+    h3 { font-size: 16px; }
+    .mute { color: var(--mute); font-size: 13px; margin: 4px 0 8px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    code { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 13px; word-break: break-all; }
+    .btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .btn:hover { border-color: var(--acc); }
+    .btn.primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #fff; border: 0; font-weight: 600; }
+    .btn.danger { color: var(--bad); }
+    .btn.ghost { border-color: transparent; color: var(--bad); }
+    select, textarea { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
+    select { width: auto; padding: 7px 10px; }
+    textarea { height: 84px; resize: vertical; margin: 10px 0 8px; }
+    .drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 14px; padding: 26px 12px; text-align: center; color: var(--mute); cursor: pointer; transition: .15s; }
+    .drop:hover { border-color: var(--acc); color: var(--acc); }
+    .drop b { color: var(--fg); }
+    .up { margin-top: 8px; font-size: 13px; }
+    .up .n { word-break: break-all; }
+    .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .1s; }
+    .bar2 { display: flex; gap: 18px; flex-wrap: wrap; padding: 12px 16px; }
+    .sw { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+    .sw input { accent-color: var(--acc); width: 18px; height: 18px; }
+    .listhead { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+    .item { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 10px; box-shadow: var(--sh); }
+    .ico, .thumb { width: 48px; height: 48px; border-radius: 12px; flex: none; display: grid; place-items: center; font-size: 24px; background: var(--bg); }
+    .thumb { object-fit: cover; }
+    .body { flex: 1; min-width: 0; }
+    .name { font-weight: 600; word-break: break-all; }
+    .body pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; max-height: 9em; overflow: auto; }
+    .meta { color: var(--mute); font-size: 12px; margin-top: 2px; }
+    .meta span + span::before { content: "·"; margin: 0 6px; }
+    .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .empty { text-align: center; color: var(--mute); padding: 40px 10px; }
+    .empty .big { font-size: 42px; margin-bottom: 6px; }
+    #veil { position: fixed; inset: 0; z-index: 20; display: none; place-items: center; background: #5b6cffcc; color: #fff; font-size: 24px; font-weight: 700; backdrop-filter: blur(4px); }
+    #veil.on { display: grid; }
+    #toasts { position: fixed; left: 0; right: 0; bottom: 18px; display: grid; gap: 8px; justify-items: center; pointer-events: none; z-index: 30; }
+    .toast { background: #14161c; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: var(--sh); }
+    .toast.bad { background: var(--bad); }
+    @media (max-width: 560px) {
+      .item { flex-wrap: wrap; }
+      .acts { width: 100%; justify-content: flex-start; }
+      .share { flex-direction: column; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <div id="veil">Drop to add to the shelf</div>
+  <header>
+    <div class="logo">Shelf</div>
+    <div class="chips">
+      <span id="role" class="chip"></span>
+      <span id="live" class="chip"><i></i><span>live</span></span>
+    </div>
+  </header>
+  <main>
+    <section id="share" class="card share" hidden>
+      <img src="/qr.png" alt="QR code" width="140" height="140">
+      <div>
+        <h3>Open on your phone</h3>
+        <p class="mute">Scan the code, or type the address, on any device on this network.</p>
+        <div class="row"><code id="url"></code><button id="copyurl" class="btn">Copy</button></div>
+        <p id="pinline" class="mute"></p>
+      </div>
+    </section>
+    <section id="add" class="card" hidden>
+      <div class="row">
+        <span class="mute" style="margin:0">Keep for</span>
+        <select id="ttl">
+          <option value="0">Until removed</option>
+          <option value="600">10 minutes</option>
+          <option value="3600">1 hour</option>
+          <option value="86400">24 hours</option>
+          <option value="604800">7 days</option>
+        </select>
+      </div>
+      <div id="drop" class="drop"><b>Drop files here</b> or tap to choose<input id="pick" type="file" multiple hidden></div>
+      <div id="ups"></div>
+      <textarea id="txt" placeholder="Or type / paste some text (Ctrl+Enter to add)"></textarea>
+      <button id="addtxt" class="btn primary">Add text</button>
+    </section>
+    <section id="hostbar" class="card bar2" hidden>
+      <label class="sw"><input type="checkbox" id="gu"> Other devices can add</label>
+      <label class="sw"><input type="checkbox" id="gd"> Other devices can remove</label>
+    </section>
+    <div class="listhead">
+      <h2 id="count">Shelf</h2>
+      <div class="row">
+        <a id="zip" class="btn" href="/zip" hidden>Download all</a>
+        <button id="clear" class="btn danger" hidden>Clear all</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </main>
+  <div id="toasts"></div>
+  <script>
+    const $ = s => document.querySelector(s);
+    const h = (t, c, ...k) => {
+      const e = document.createElement(t);
+      if (c) e.className = c;
+      for (const x of k.flat()) if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(x));
+      return e;
+    };
+    let S = null, skew = 0, sig = '';
+    const now = () => Date.now() + skew;
+    const human = n => {
+      if (n < 1024) return n + ' B';
+      const u = ['KB', 'MB', 'GB', 'TB'];
+      let i = -1;
+      while (n >= 1024 && i < 3) { n /= 1024; i++; }
+      return n.toFixed(1) + ' ' + u[i];
+    };
+    const ago = ms => {
+      const s = Math.max(0, Math.round(ms / 1000));
+      if (s < 10) return 'just now';
+      if (s < 60) return s + 's ago';
+      const m = Math.round(s / 60);
+      if (m < 60) return m + 'm ago';
+      const hr = Math.round(m / 60);
+      return hr < 24 ? hr + 'h ago' : Math.round(hr / 24) + 'd ago';
+    };
+    const left = ms => {
+      const s = Math.max(0, Math.round(ms / 1000));
+      if (s < 60) return s + 's';
+      const m = Math.round(s / 60);
+      if (m < 60) return m + 'm';
+      const hr = Math.round(m / 60);
+      return hr < 24 ? hr + 'h' : Math.round(hr / 24) + 'd';
+    };
+    const icon = n => {
+      const e = (n.split('.').pop() || '').toLowerCase();
+      if (/^(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/.test(e)) return '🖼️';
+      if (/^(mp4|mkv|mov|webm|avi)$/.test(e)) return '🎬';
+      if (/^(mp3|wav|flac|m4a|ogg)$/.test(e)) return '🎵';
+      if (/^(zip|rar|7z|tar|gz)$/.test(e)) return '🗜️';
+      if (e === 'pdf') return '📕';
+      if (/^(apk|exe|msi|dmg)$/.test(e)) return '📦';
+      return '📄';
+    };
+    function toast(m, bad) {
+      const t = h('div', 'toast' + (bad ? ' bad' : ''), m);
+      $('#toasts').append(t);
+      setTimeout(() => t.remove(), 3200);
+    }
+    async function api(method, url, body) {
+      const r = await fetch(url, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (r.status === 401) { location.reload(); return r; }
+      if (!r.ok) toast((await r.text()).trim() || 'Request failed', true);
+      return r;
+    }
+    function copy(t, btn) {
+      const done = () => { const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = o, 1200); };
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(done); return; }
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      document.body.append(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed', true); }
+      ta.remove();
+    }
+    async function refresh() {
+      try {
+        const r = await fetch('/api/state', { cache: 'no-store' });
+        if (r.status === 401) { location.reload(); return; }
+        const s = await r.json();
+        skew = s.now - Date.now();
+        const k = JSON.stringify([s.me, s.items]);
+        if (k === sig) return;
+        sig = k;
+        S = s;
+        render();
+      } catch (e) {}
+    }
+    function upload(file) {
+      if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
+      const bar = h('i');
+      const row = h('div', 'up', h('span', 'n', file.name), h('div', 'bar', bar));
+      $('#ups').append(row);
+      const fd = new FormData();
+      fd.append('file', file, file.name || 'file');
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/upload?ttl=' + $('#ttl').value);
+      x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
+      x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
+      x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
+      x.send(fd);
+    }
+    function row(it, me) {
+      const m = h('div', 'meta');
+      const add = (txt, d) => { const s = h('span', null, txt); if (d) Object.assign(s.dataset, d); m.append(s); };
+      if (it.kind === 'file') add(human(it.size));
+      if (it.from) add('from ' + it.from);
+      add(ago(now() - it.time), { t: it.time });
+      if (it.hits) add(it.hits + (it.hits > 1 ? ' downloads' : ' download'));
+      if (it.expires) add('expires in ' + left(it.expires - now()), { e: it.expires });
+      let lead;
+      if (it.kind === 'note') lead = h('div', 'ico', '📝');
+      else if (it.img) {
+        const a = h('a'); a.href = '/dl/' + it.id + '?inline=1'; a.target = '_blank';
+        const i = h('img', 'thumb'); i.loading = 'lazy'; i.alt = ''; i.src = a.href;
+        i.onerror = () => a.replaceWith(h('div', 'ico', '🖼️'));
+        a.append(i); lead = a;
+      } else lead = h('div', 'ico', icon(it.name));
+      const body = h('div', 'body', it.kind === 'note' ? h('pre', null, it.text) : h('div', 'name', it.name), m);
+      const acts = h('div', 'acts');
+      if (it.kind === 'file') { const a = h('a', 'btn primary', 'Download'); a.href = '/dl/' + it.id; acts.append(a); }
+      else { const b = h('button', 'btn', 'Copy'); b.onclick = () => copy(it.text, b); acts.append(b); }
+      if (me.host || me.guestDelete) {
+        const d = h('button', 'btn ghost', 'Remove');
+        d.onclick = async () => { await api('DELETE', '/api/items/' + it.id); refresh(); };
+        acts.append(d);
+      }
+      return h('article', 'item', lead, body, acts);
+    }
+    function render() {
+      const { me, items } = S;
+      const canAdd = me.host || me.guestUpload;
+      $('#role').textContent = me.host ? 'Host · this PC' : 'Guest';
+      $('#share').hidden = !me.host;
+      $('#add').hidden = !canAdd;
+      $('#hostbar').hidden = !me.host;
+      $('#clear').hidden = !me.host || !items.length;
+      $('#zip').hidden = items.filter(i => i.kind === 'file').length < 2;
+      if (me.host) {
+        $('#url').textContent = me.url;
+        $('#gu').checked = me.guestUpload;
+        $('#gd').checked = me.guestDelete;
+        $('#pinline').textContent = me.pin ? 'PIN for other devices: ' + me.pin : 'No PIN set: anyone on your network can open this.';
+      }
+      $('#count').textContent = items.length ? items.length + (items.length > 1 ? ' items' : ' item') : 'Shelf';
+      const L = $('#list');
+      L.replaceChildren();
+      if (!items.length) {
+        L.append(h('div', 'empty', h('div', 'big', '🗄️'), h('div', null, me.host ? 'Nothing on the shelf yet.' : 'Nothing is shared right now.'), canAdd ? h('div', 'mute', 'Drop a file or paste some text above.') : null));
+      }
+      for (const it of items) L.append(row(it, me));
+    }
+    function tick() {
+      document.querySelectorAll('[data-t]').forEach(s => s.textContent = ago(now() - s.dataset.t));
+      document.querySelectorAll('[data-e]').forEach(s => s.textContent = 'expires in ' + left(s.dataset.e - now()));
+    }
+    setInterval(tick, 15000);
+    $('#drop').onclick = () => $('#pick').click();
+    $('#pick').onchange = e => { [...e.target.files].forEach(upload); e.target.value = ''; };
+    $('#addtxt').onclick = async () => {
+      const text = $('#txt').value;
+      if (!text.trim()) return;
+      const r = await api('POST', '/api/note', { text, ttl: +$('#ttl').value });
+      if (r.ok) { $('#txt').value = ''; refresh(); }
+    };
+    $('#txt').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#addtxt').click(); };
+    $('#copyurl').onclick = e => copy(S.me.url, e.target);
+    $('#gu').onchange = e => api('POST', '/api/settings', { guestUpload: e.target.checked }).then(refresh);
+    $('#gd').onchange = e => api('POST', '/api/settings', { guestDelete: e.target.checked }).then(refresh);
+    $('#clear').onclick = async () => { if (confirm('Remove everything from the shelf?')) { await api('DELETE', '/api/items'); refresh(); } };
+    let dc = 0;
+    const veil = $('#veil');
+    addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; veil.classList.add('on'); } });
+    addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; veil.classList.remove('on'); } });
+    addEventListener('dragover', e => e.preventDefault());
+    addEventListener('drop', e => { e.preventDefault(); dc = 0; veil.classList.remove('on'); [...(e.dataTransfer.files || [])].forEach(upload); });
+    addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
+    function live(on) { $('#live').classList.toggle('off', !on); $('#live span').textContent = on ? 'live' : 'offline'; }
+    function connect() {
+      const es = new EventSource('/api/events');
+      es.onopen = () => { live(true); refresh(); };
+      es.onmessage = refresh;
+      es.onerror = () => live(false);
+    }
+    refresh();
+    connect();
+  </script>
+</body>
+</html>

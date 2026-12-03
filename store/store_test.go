@@ -1,0 +1,75 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestStoreLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	note := s.AddNote("hello world", "Mac", 0)
+	if note.Kind != KindNote || note.Text != "hello world" {
+		t.Fatalf("unexpected note: %+v", note)
+	}
+
+	fileIt, err := s.SaveFile("photo.png", strings.NewReader("pngdata"), "iPhone", 0)
+	if err != nil {
+		t.Fatalf("SaveFile: %v", err)
+	}
+	if !fileIt.Img || fileIt.Size != 7 {
+		t.Fatalf("unexpected file item: %+v", fileIt)
+	}
+
+	s.Hit(fileIt.ID)
+	got, ok := s.Get(fileIt.ID)
+	if !ok || got.Hits != 1 {
+		t.Fatalf("expected Hits=1, got %+v (ok=%v)", got, ok)
+	}
+
+	// Reload from disk to verify persistence.
+	s2, err := New(dir)
+	if err != nil {
+		t.Fatalf("reload New: %v", err)
+	}
+	if len(s2.List()) != 2 {
+		t.Fatalf("expected 2 items after reload, got %d", len(s2.List()))
+	}
+
+	// Remove file and verify backing file is deleted.
+	if _, ok := s2.Remove(fileIt.ID); !ok {
+		t.Fatalf("expected Remove to succeed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "files", fileIt.ID)); !os.IsNotExist(err) {
+		t.Fatalf("expected backing file to be removed")
+	}
+
+	if n := s2.Clear(); n != 1 {
+		t.Fatalf("expected Clear to remove 1 item, got %d", n)
+	}
+}
+
+func TestStoreSweep(t *testing.T) {
+	s, err := New(t.TempDir())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	expired := s.AddNote("old", "PC", time.Millisecond)
+	keep := s.AddNote("new", "PC", time.Hour)
+
+	time.Sleep(15 * time.Millisecond)
+	gone := s.Sweep()
+	if len(gone) != 1 || gone[0].ID != expired.ID {
+		t.Fatalf("unexpected swept items: %+v", gone)
+	}
+	if _, ok := s.Get(keep.ID); !ok {
+		t.Fatalf("expected non-expired item to remain")
+	}
+}

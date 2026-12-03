@@ -1,0 +1,374 @@
+// Package server implements Shelf's HTTP API, SSE stream, and lifecycle management.
+package server
+
+import (
+	"archive/zip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
+
+	"shelf/auth"
+	"shelf/hub"
+	"shelf/netutil"
+	"shelf/store"
+	"shelf/web"
+)
+
+// Config holds the dependencies and settings required by Server.
+type Config struct {
+	Addr          string
+	ShareURL      string
+	Store         *store.Store
+	Hub           *hub.Hub
+	Auth          *auth.Manager
+	SweepInterval time.Duration
+}
+
+// Server serves Shelf's web UI, REST API, and SSE event stream.
+type Server struct {
+	cfg     Config
+	handler http.Handler
+}
+
+// New constructs a Server with all routes wired.
+func New(cfg Config) *Server {
+	if cfg.SweepInterval <= 0 {
+		cfg.SweepInterval = 20 * time.Second
+	}
+	s := &Server{cfg: cfg}
+	s.handler = cfg.Auth.Guard(web.LoginHTML, s.routes())
+	return s
+}
+
+// Handler returns the root http.Handler (including auth middleware).
+func (s *Server) Handler() http.Handler {
+	return s.handler
+}
+
+// Serve runs the HTTP server on ln and the expiration sweeper until ctx is canceled.
+func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	sweepCtx, cancelSweep := context.WithCancel(ctx)
+	defer cancelSweep()
+	go s.runSweeper(sweepCtx)
+
+	httpSrv := &http.Server{
+		Handler:           s.handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutCtx)
+		return <-errCh
+	case err := <-errCh:
+		return err
+	}
+}
+
+func (s *Server) runSweeper(ctx context.Context) {
+	tick := time.NewTicker(s.cfg.SweepInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if gone := s.cfg.Store.Sweep(); len(gone) > 0 {
+				for _, it := range gone {
+					s.cfg.Hub.Emit(hub.Event{
+						Type:     hub.EventExpire,
+						ItemName: it.Label(),
+					})
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("GET /api/state", s.handleState)
+	mux.HandleFunc("GET /api/events", s.handleEvents)
+	mux.HandleFunc("POST /api/upload", s.cfg.Auth.AddGate(s.handleUpload))
+	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
+	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
+	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
+	mux.HandleFunc("DELETE /api/items", s.cfg.Auth.HostOnly(s.handleClear))
+	mux.HandleFunc("GET /dl/{id}", s.handleDownload)
+	mux.HandleFunc("GET /zip", s.handleZip)
+	mux.HandleFunc("GET /qr.png", s.handleQR)
+	return mux
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = io.WriteString(w, web.IndexHTML)
+}
+
+func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
+	isHost := s.cfg.Auth.IsHost(r)
+	me := map[string]any{
+		"host":        isHost,
+		"guestUpload": s.cfg.Auth.GuestUpload(),
+		"guestDelete": s.cfg.Auth.GuestDelete(),
+		"url":         s.cfg.ShareURL,
+	}
+	if isHost && s.cfg.Auth.PIN() != "" {
+		me["pin"] = s.cfg.Auth.PIN()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"me":    me,
+		"items": s.cfg.Store.List(),
+		"now":   time.Now().UnixMilli(),
+	})
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+
+	ch := s.cfg.Hub.Subscribe()
+	defer s.cfg.Hub.Unsubscribe(ch)
+
+	_, _ = fmt.Fprint(w, "retry: 2000\n\n")
+	fl.Flush()
+
+	tick := time.NewTicker(25 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ch:
+			_, _ = fmt.Fprint(w, "data: u\n\n")
+			fl.Flush()
+		case <-tick.C:
+			_, _ = fmt.Fprint(w, ": ping\n\n")
+			fl.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	secs, _ := strconv.Atoi(r.URL.Query().Get("ttl"))
+	ttl := store.ParseTTL(secs)
+	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
+
+	mr, err := r.MultipartReader()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if part.FileName() == "" {
+			continue
+		}
+		it, err := s.cfg.Store.SaveFile(part.FileName(), part, from, ttl)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		s.cfg.Hub.Emit(hub.Event{
+			Type:     hub.EventUpload,
+			Actor:    from,
+			ItemName: it.Name,
+			Size:     it.Size,
+		})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Text string `json:"text"`
+		TTL  int    `json:"ttl"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
+		http.Error(w, "bad note", http.StatusBadRequest)
+		return
+	}
+	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
+	it := s.cfg.Store.AddNote(in.Text, from, store.ParseTTL(in.TTL))
+	s.cfg.Hub.Emit(hub.Event{
+		Type:  hub.EventNote,
+		Actor: it.From,
+		Count: len([]rune(in.Text)),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	f, it, err := s.cfg.Store.OpenFile(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ct, isImg := netutil.ImageMIME(it.Name)
+	if isImg && r.URL.Query().Get("inline") == "1" {
+		w.Header().Set("Content-Type", ct)
+	} else {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": it.Name}))
+		if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
+			s.cfg.Store.Hit(id)
+			s.cfg.Hub.Emit(hub.Event{
+				Type:     hub.EventDownload,
+				Actor:    netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
+				ItemName: it.Name,
+			})
+		}
+	}
+	http.ServeContent(w, r, it.Name, info.ModTime(), f)
+}
+
+func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="shelf.zip"`)
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	seen := make(map[string]int)
+	n := 0
+	for _, it := range s.cfg.Store.List() {
+		if it.Kind != store.KindFile {
+			continue
+		}
+		name := it.Name
+		if k := seen[name]; k > 0 {
+			ext := filepath.Ext(name)
+			name = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), k, ext)
+		}
+		seen[it.Name]++
+
+		f, _, err := s.cfg.Store.OpenFile(it.ID)
+		if err != nil {
+			continue
+		}
+		zh, err := zw.CreateHeader(&zip.FileHeader{
+			Name:     name,
+			Method:   zip.Store,
+			Modified: time.UnixMilli(it.Time),
+		})
+		if err == nil {
+			_, _ = io.Copy(zh, f)
+			n++
+		}
+		_ = f.Close()
+	}
+	s.cfg.Hub.Emit(hub.Event{
+		Type:  hub.EventZip,
+		Actor: netutil.DeviceName(r.UserAgent(), r.RemoteAddr),
+		Count: n,
+	})
+}
+
+func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
+	if it, ok := s.cfg.Store.Remove(r.PathValue("id")); ok {
+		s.cfg.Hub.Emit(hub.Event{
+			Type:     hub.EventDelete,
+			ItemName: it.Label(),
+		})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleClear(w http.ResponseWriter, r *http.Request) {
+	n := s.cfg.Store.Clear()
+	s.cfg.Hub.Emit(hub.Event{
+		Type:  hub.EventClear,
+		Count: n,
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		GuestUpload *bool `json:"guestUpload"`
+		GuestDelete *bool `json:"guestDelete"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if in.GuestUpload != nil {
+		s.cfg.Auth.SetGuestUpload(*in.GuestUpload)
+		state := "off"
+		if *in.GuestUpload {
+			state = "on"
+		}
+		s.cfg.Hub.Emit(hub.Event{
+			Type:    hub.EventSettings,
+			Message: "guests can add: " + state,
+		})
+	}
+	if in.GuestDelete != nil {
+		s.cfg.Auth.SetGuestDelete(*in.GuestDelete)
+		state := "off"
+		if *in.GuestDelete {
+			state = "on"
+		}
+		s.cfg.Hub.Emit(hub.Event{
+			Type:    hub.EventSettings,
+			Message: "guests can remove: " + state,
+		})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
+	png, err := qrcode.Encode(s.cfg.ShareURL, qrcode.Medium, 360)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	_, _ = w.Write(png)
+}
