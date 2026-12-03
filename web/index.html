@@ -179,6 +179,13 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .mfoot{display:flex;justify-content:flex-end;gap:8px;padding:0 22px 18px}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,90px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:11px;font-weight:500;z-index:70;transition:.35s cubic-bezier(.2,1.3,.4,1);display:flex;gap:8px;align-items:center}.toast.on{transform:translate(-50%,0)}
 .toast.bad{background:var(--bad);color:#fff}
+.ft{max-width:1180px;margin:0 auto;padding:18px 24px 36px;border-top:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mu)}
+.ft a,.ft button{color:var(--tx);font-weight:500;text-decoration:underline;text-decoration-color:var(--ln2);text-underline-offset:3px;transition:.15s}
+.ft a:hover,.ft button:hover{color:var(--ac);text-decoration-color:var(--ac)}
+.pgrid{display:grid;gap:10px;margin-top:14px}
+.pitem{padding:11px 13px;border-radius:10px;border:1px solid var(--ln);background:var(--p2)}
+.pitem strong{display:block;font-size:13px;font-weight:600;color:var(--tx);margin-bottom:2px}
+.pitem span{font-size:12.5px;color:var(--mu);line-height:1.45;display:block}
 @media(max-width:900px){.grid{grid-template-columns:1fr}.side{position:static}.hd{display:none}.sub ul,.nt{margin-left:18px}.acts .btn:not(.sq):not(.pri):not(.tg){display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -282,6 +289,11 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 </main>
 </div>
 
+<footer class="ft">
+  <span>Built by <a href="https://hariharen.space" target="_blank" rel="noopener noreferrer">Hariharen</a></span>
+  <button type="button" id="privBtn">Privacy</button>
+</footer>
+
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer"><div class="dh"><h3>Activity</h3><button class="ib" id="dx" type="button"><svg class="i"><use href="#x"/></svg></button></div><div id="evs"></div></aside>
 
@@ -301,6 +313,22 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 <div class="card modal sm" id="rmodal">
   <div class="mb"><h3>🔥 One-Time Note</h3><p>This note has been burned from the server.</p><pre class="mpre" id="rmText"></pre></div>
   <div class="mfoot"><button class="btn pri" id="rmCopy" type="button"><svg class="i"><use href="#cp"/></svg><span>Copy</span></button><button class="btn" id="rmClose" type="button">Close</button></div>
+</div>
+
+<!-- Privacy Modal -->
+<div class="card modal" id="pmodal" style="width:min(520px,92vw)">
+  <div class="mb">
+    <h3>Privacy &amp; How Shelf Works</h3>
+    <p>Shelf is a local-network portal. Nothing leaves your Wi-Fi or touches any external cloud server.</p>
+    <div class="pgrid">
+      <div class="pitem"><strong>100% Local Network</strong><span>Transfers happen directly between your devices and this host PC over your local LAN/Wi-Fi.</span></div>
+      <div class="pitem"><strong>Stored Only on Your Disk</strong><span>Files and notes stay in your local <code>shelf-data</code> folder. Removing an item or clearing the shelf deletes it from disk.</span></div>
+      <div class="pitem"><strong>PIN Lock &amp; Host Controls</strong><span>Start with <code>-pin auto</code> to require a PIN on other devices, or toggle guest upload/delete permissions anytime.</span></div>
+      <div class="pitem"><strong>Auto-Expiry &amp; Burn-on-Pull</strong><span>Set an expiration timer (10m–7d) or enable Burn on pull so sensitive files and notes self-destruct after one pull.</span></div>
+      <div class="pitem"><strong>Zero Tracking</strong><span>No accounts, no analytics, no telemetry, and no third-party data collection.</span></div>
+    </div>
+  </div>
+  <div class="mfoot"><button class="btn pri" id="pmClose" type="button">Got it</button></div>
 </div>
 
 <div class="toast" id="toast"><svg class="i"><use href="#ck"/></svg><span></span></div>
@@ -379,8 +407,9 @@ function copy(t,btn){
   try{document.execCommand("copy");done()}catch(e){toast("Copy failed",true)}ta.remove();
 }
 
-const closeAll=()=>{["#drawer","#modal","#cmodal","#rmodal","#scrim"].forEach(s=>$(s).classList.remove("on"));$("#pv").replaceChildren()};
-["#dx","#mx","#rmClose","#scrim"].forEach(s=>$(s).onclick=closeAll);
+const closeAll=()=>{["#drawer","#modal","#cmodal","#rmodal","#pmodal","#scrim"].forEach(s=>$(s).classList.remove("on"));$("#pv").replaceChildren()};
+["#dx","#mx","#rmClose","#pmClose","#scrim"].forEach(s=>$(s).onclick=closeAll);
+$("#privBtn").onclick=()=>{$("#pmodal").classList.add("on");$("#scrim").classList.add("on")};
 
 function askConfirm(title,msg,okText){
   return new Promise(resolve=>{
