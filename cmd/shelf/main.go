@@ -63,8 +63,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, os.Interrupt)
+	go func() {
+		<-sigCh
+		fmt.Println("\n  " + ui.dim("Stopping Shelf… (press Ctrl+C again to force quit)"))
+		cancel()
+		<-sigCh
+		os.Exit(1)
+	}()
 
 	ui.banner(*port, *dir, shareURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
 

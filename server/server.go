@@ -40,6 +40,7 @@ type Server struct {
 	cfg     Config
 	audit   *store.AuditLog
 	handler http.Handler
+	stopCh  chan struct{}
 }
 
 // New constructs a Server with all routes wired.
@@ -48,8 +49,9 @@ func New(cfg Config) *Server {
 		cfg.SweepInterval = 20 * time.Second
 	}
 	s := &Server{
-		cfg:   cfg,
-		audit: store.NewAuditLog(cfg.Store.Dir()),
+		cfg:    cfg,
+		audit:  store.NewAuditLog(cfg.Store.Dir()),
+		stopCh: make(chan struct{}),
 	}
 	s.handler = cfg.Auth.Guard(web.LoginHTML, s.routes())
 	return s
@@ -83,6 +85,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 
 	select {
 	case <-ctx.Done():
+		close(s.stopCh)
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = httpSrv.Shutdown(shutCtx)
@@ -216,6 +219,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-tick.C:
 			_, _ = fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
+		case <-s.stopCh:
+			return
 		case <-r.Context().Done():
 			return
 		}
