@@ -1,31 +1,36 @@
-<!doctype html>
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Shelf</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shelf — Enter PIN</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { color-scheme: dark light; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px system-ui, sans-serif; background: #0d0f14; color: #e9ebf2; }
-    form { background: #161922; border: 1px solid #252a37; border-radius: 18px; padding: 28px; width: min(320px, 86vw); text-align: center; }
-    h1 { margin: 0 0 6px; font-size: 22px; }
-    p { margin: 0 0 18px; color: #8a90a5; font-size: 14px; }
-    input { width: 100%; box-sizing: border-box; padding: 14px; border-radius: 12px; border: 1px solid #252a37; background: #0d0f14; color: inherit; font-size: 22px; text-align: center; letter-spacing: 6px; }
-    button { margin-top: 12px; width: 100%; padding: 13px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #5b6cff, #18c4d8); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
-    #e { color: #e5484d; font-size: 13px; min-height: 18px; margin-top: 10px; }
+    body { background: #0a0a0a; color: #ededed; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+    .glow { position: fixed; filter: blur(110px); z-index: -1; opacity: 0.28; pointer-events: none; }
   </style>
 </head>
-<body>
-  <form id="f">
-    <h1>Shelf</h1>
-    <p>Enter the PIN shown on the host PC</p>
-    <input id="p" inputmode="numeric" autocomplete="off" autofocus>
-    <button>Open</button>
-    <div id="e"></div>
+<body class="min-h-screen flex items-center justify-center p-4 relative">
+  <div class="glow w-[440px] h-[440px] rounded-full bg-blue-600/20 top-[-10%] left-[-10%]"></div>
+  <div class="glow w-[480px] h-[480px] rounded-full bg-purple-600/15 bottom-[-10%] right-[-10%]"></div>
+
+  <form id="f" class="w-full max-w-xs bg-[#121214] border border-white/[0.08] rounded-2xl p-7 text-center shadow-2xl">
+    <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3b82f6] to-indigo-500 flex items-center justify-center mx-auto mb-4 shadow-[0_0_24px_rgba(59,130,246,0.35)]">
+      <i class="ph-bold ph-lock-key text-white text-2xl"></i>
+    </div>
+    <h1 class="text-xl font-bold text-white">Shelf</h1>
+    <p class="text-xs text-neutral-400 mt-1 mb-5">Enter the PIN shown on the host PC</p>
+    <input id="p" inputmode="numeric" autocomplete="off" autofocus class="w-full px-4 py-3.5 rounded-xl bg-[#0a0a0a] border border-white/[0.08] focus:border-[#3b82f6] outline-none text-center text-2xl font-mono tracking-[0.4em] text-white transition-colors">
+    <button class="mt-3 w-full py-3 rounded-xl bg-[#3b82f6] hover:bg-[#2563eb] text-white text-sm font-semibold transition-colors cursor-pointer">Unlock</button>
+    <div id="e" class="text-xs text-red-400 min-h-[18px] mt-3"></div>
   </form>
+
   <script>
     const e_ = document.getElementById('e');
-    f.onsubmit = async e => {
+    const p = document.getElementById('p');
+    document.getElementById('f').onsubmit = async e => {
       e.preventDefault();
       const r = await fetch('/login', {
         method: 'POST',
@@ -37,6 +42,7 @@
       } else {
         e_.textContent = 'Wrong PIN';
         p.value = '';
+        p.focus();
       }
     };
   </script>

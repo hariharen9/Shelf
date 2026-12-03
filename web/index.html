@@ -1,232 +1,360 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Shelf</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f4f5f9;
-      --card: #fff;
-      --fg: #14161c;
-      --mute: #6b7184;
-      --line: #e4e7ef;
-      --acc: #5b6cff;
-      --acc2: #18c4d8;
-      --bad: #e5484d;
-      --ok: #2fb344;
-      --sh: 0 1px 2px #0001, 0 10px 30px #0000000c;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0d0f14;
-        --card: #161922;
-        --fg: #e9ebf2;
-        --mute: #8a90a5;
-        --line: #252a37;
-        --sh: 0 1px 2px #0006, 0 10px 30px #0004;
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shelf — Local Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: '#3b82f6',
+            brandHover: '#2563eb',
+            bgBase: '#0a0a0a',
+            bgCard: '#121214',
+            bgElevated: '#1c1c1f',
+            borderSubtle: 'rgba(255, 255, 255, 0.08)',
+          }
+        }
       }
     }
-    * { box-sizing: border-box; }
+  </script>
+  <style>
     [hidden] { display: none !important; }
-    body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-    .logo { font-size: 20px; font-weight: 700; background: linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .chips { display: flex; gap: 8px; }
-    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--mute); }
-    #live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px #2fb34429; }
-    #live.off i { background: var(--bad); box-shadow: none; }
-    main { max-width: 760px; margin: 0 auto; padding: 16px 16px 80px; display: grid; gap: 14px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: var(--sh); }
-    .share { display: flex; gap: 16px; align-items: center; }
-    .share img { border-radius: 12px; background: #fff; padding: 6px; flex: none; }
-    h2, h3 { margin: 0; }
-    h3 { font-size: 16px; }
-    .mute { color: var(--mute); font-size: 13px; margin: 4px 0 8px; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    code { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 13px; word-break: break-all; }
-    .btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
-    .btn:hover { border-color: var(--acc); }
-    .btn.primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #fff; border: 0; font-weight: 600; }
-    .btn.danger { color: var(--bad); }
-    .btn.danger-fill { background: var(--bad); color: #fff; border: 0; font-weight: 600; }
-    .btn.ghost { border-color: transparent; color: var(--bad); }
-    textarea, input[type="search"] { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
-    input[type="search"] { padding: 8px 12px; flex: 1; min-width: 160px; }
-    .cselect { position: relative; display: inline-block; }
-    .cselect-btn { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
-    .cselect-btn:hover { border-color: var(--acc); }
-    .cselect-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 25; min-width: 165px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: 0 14px 36px #0004; display: grid; gap: 2px; }
-    .cselect-opt { border: 0; background: transparent; color: var(--fg); text-align: left; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
-    .cselect-opt:hover, .cselect-opt.active { background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--acc); font-weight: 600; }
-    .seg { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
-    .seg button { border: 0; background: transparent; color: var(--mute); padding: 6px 11px; border-radius: 9px; font: inherit; font-size: 13px; cursor: pointer; transition: .12s; }
-    .seg button.active { background: var(--acc); color: #fff; font-weight: 600; }
-    textarea { height: 84px; resize: vertical; margin: 10px 0 8px; }
-    .drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 14px; padding: 26px 12px; text-align: center; color: var(--mute); cursor: pointer; transition: .15s; }
-    .drop:hover { border-color: var(--acc); color: var(--acc); }
-    .drop b { color: var(--fg); }
-    .up { margin-top: 8px; font-size: 13px; }
-    .up .n { word-break: break-all; }
-    .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 4px; overflow: hidden; }
-    .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .1s; }
-    .bar2 { display: flex; gap: 18px; flex-wrap: wrap; padding: 12px 16px; }
-    .sw { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
-    .sw input { accent-color: var(--acc); width: 18px; height: 18px; }
-    .listhead { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
-    .item { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 10px; box-shadow: var(--sh); }
-    .ico, .thumb { width: 48px; height: 48px; border-radius: 12px; flex: none; display: grid; place-items: center; font-size: 24px; background: var(--bg); }
-    .thumb { object-fit: cover; }
-    .body { flex: 1; min-width: 0; }
-    .name { font-weight: 600; word-break: break-all; }
-    .body pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; max-height: 9em; overflow: auto; }
-    .meta { color: var(--mute); font-size: 12px; margin-top: 2px; }
-    .meta span + span::before { content: "·"; margin: 0 6px; }
-    .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-    details.bundle { margin-top: 8px; }
-    details.bundle summary { cursor: pointer; font-size: 13px; color: var(--acc); user-select: none; }
-    .bfiles { margin-top: 8px; display: grid; gap: 6px; padding-left: 10px; border-left: 2px solid var(--line); }
-    .bf { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
-    .bf span { word-break: break-all; }
-    .bf a { color: var(--acc); text-decoration: none; white-space: nowrap; }
-    .bf a:hover { text-decoration: underline; }
-    .empty { text-align: center; color: var(--mute); padding: 40px 10px; }
-    .empty .big { font-size: 42px; margin-bottom: 6px; }
-    #veil { position: fixed; inset: 0; z-index: 20; display: none; place-items: center; background: #5b6cffcc; color: #fff; font-size: 24px; font-weight: 700; backdrop-filter: blur(4px); }
-    #veil.on { display: grid; }
-    #toasts { position: fixed; left: 0; right: 0; bottom: 18px; display: grid; gap: 8px; justify-items: center; pointer-events: none; z-index: 30; }
-    .toast { background: #14161c; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: var(--sh); }
-    .toast.bad { background: var(--bad); }
-    dialog#preview { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--fg); padding: 0; width: min(920px, 94vw); max-height: 90vh; box-shadow: 0 24px 60px #0006; }
-    dialog#preview::backdrop { background: #0008; backdrop-filter: blur(4px); }
-    .pvhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-    .pvhead strong { word-break: break-all; }
-    .pvbody { padding: 16px; overflow: auto; max-height: calc(90vh - 64px); display: grid; place-items: center; }
-    .pvbody img, .pvbody video { max-width: 100%; max-height: 74vh; border-radius: 10px; }
-    .pvbody audio { width: 100%; }
-    .pvbody iframe { width: 100%; height: 74vh; border: 0; border-radius: 10px; background: #fff; }
-    .pvbody pre { width: 100%; margin: 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: auto; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
-    .tok-k { color: #5b6cff; font-weight: 600; }
-    .tok-s { color: #2fb344; }
-    .tok-c { color: var(--mute); font-style: italic; }
-    .tok-n { color: #e67700; }
-    dialog.modal { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--fg); padding: 0; width: min(420px, 92vw); box-shadow: 0 24px 60px #0006; }
-    dialog.modal::backdrop { background: #0008; backdrop-filter: blur(4px); }
-    .mbody { padding: 18px; }
-    .mbody p { margin: 8px 0 0; color: var(--mute); font-size: 14px; }
-    .mfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 16px; }
-    .mpre { margin: 12px 0 0; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; max-height: 45vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    @media (max-width: 560px) {
-      .item { flex-wrap: wrap; }
-      .acts { width: 100%; justify-content: flex-start; }
-      .share { flex-direction: column; text-align: center; }
-    }
+    body { background-color: #0a0a0a; color: #ededed; -webkit-font-smoothing: antialiased; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+    .glow { position: fixed; filter: blur(110px); z-index: -1; opacity: 0.28; pointer-events: none; }
+    .accordion-content { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+    .accordion-content.open { grid-template-rows: 1fr; }
+    .accordion-inner { overflow: hidden; }
+    .caret-icon { transition: transform 0.28s ease; }
+    .caret-icon.open { transform: rotate(180deg); }
+    .toggle-checkbox:checked + div { background-color: #3b82f6; border-color: #3b82f6; }
+    .toggle-checkbox:checked + div > div { transform: translateX(16px); background-color: #fff; }
+    .scanner-line { position: absolute; left: 0; width: 100%; height: 2px; background: #3b82f6; box-shadow: 0 0 14px 2px #3b82f6; animation: scan 2.6s ease-in-out infinite; z-index: 20; }
+    @keyframes scan { 0% { top: 6%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { top: 94%; opacity: 0; } }
+    dialog { background: transparent; border: 0; padding: 0; color: inherit; max-width: none; max-height: none; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(6px); }
+    .tok-k { color: #60a5fa; font-weight: 600; }
+    .tok-s { color: #34d399; }
+    .tok-c { color: #737373; font-style: italic; }
+    .tok-n { color: #fbbf24; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 10px; }
   </style>
 </head>
-<body>
-  <div id="veil">Drop to add to the shelf</div>
-  <header>
-    <div class="logo">Shelf</div>
-    <div class="chips">
-      <span id="usage" class="chip" hidden></span>
-      <span id="role" class="chip"></span>
-      <span id="live" class="chip"><i></i><span>live</span></span>
+<body class="min-h-screen flex flex-col relative selection:bg-brand/30">
+
+  <!-- Ambient Glows -->
+  <div class="glow w-[520px] h-[520px] rounded-full bg-blue-600/20 top-[-12%] left-[-10%]"></div>
+  <div class="glow w-[580px] h-[580px] rounded-full bg-purple-600/15 bottom-[-12%] right-[-10%]"></div>
+
+  <!-- Global Drag Veil -->
+  <div id="veil" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand/20 backdrop-blur-md border-4 border-dashed border-brand/60">
+    <div class="bg-bgCard border border-borderSubtle rounded-2xl px-8 py-6 text-center shadow-2xl">
+      <i class="ph-duotone ph-cloud-arrow-up text-4xl text-brand mb-2 block"></i>
+      <p class="text-lg font-bold text-white">Drop files or folders to add to Shelf</p>
     </div>
-  </header>
-  <main>
-    <section id="share" class="card share" hidden>
-      <img src="/qr.png" alt="QR code" width="140" height="140">
-      <div>
-        <h3>Open on your phone</h3>
-        <p class="mute">Scan the code, or type the address, on any device on this network.</p>
-        <div class="row"><code id="url"></code><button id="copyurl" class="btn">Copy</button></div>
-        <p id="pinline" class="mute"></p>
+  </div>
+
+  <!-- Navigation -->
+  <nav class="w-full border-b border-borderSubtle bg-bgBase/80 backdrop-blur-xl sticky top-0 z-40">
+    <div class="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand to-indigo-500 flex items-center justify-center shadow-[0_0_20px_rgba(59,130,246,0.35)]">
+          <i class="ph-bold ph-hard-drives text-white text-xl"></i>
+        </div>
+        <span class="text-xl font-bold tracking-tight text-white">Shelf</span>
       </div>
-    </section>
-    <section id="add" class="card" hidden>
-      <div class="row">
-        <span class="mute" style="margin:0">Keep for</span>
-        <div class="cselect" id="ttlWrap">
-          <button id="ttlBtn" type="button" class="cselect-btn"><span id="ttlLabel">Until removed</span> ▾</button>
-          <div id="ttlMenu" class="cselect-menu" hidden>
-            <button type="button" class="cselect-opt active" data-v="0">Until removed</button>
-            <button type="button" class="cselect-opt" data-v="600">10 minutes</button>
-            <button type="button" class="cselect-opt" data-v="3600">1 hour</button>
-            <button type="button" class="cselect-opt" data-v="86400">24 hours</button>
-            <button type="button" class="cselect-opt" data-v="604800">7 days</button>
+
+      <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm font-medium">
+        <div id="usage" hidden class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-borderSubtle text-neutral-300">
+          <i class="ph-duotone ph-database text-neutral-400 text-base"></i>
+          <span id="usageText"></span>
+        </div>
+        <div id="role" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-borderSubtle text-neutral-300"></div>
+        <div id="live" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+          <span>Live</span>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main id="workspace" class="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column (Host Only) -->
+    <aside id="leftCol" class="lg:col-span-4 space-y-6" hidden>
+      <!-- Connect Device Card -->
+      <section id="share" class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <h2 class="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-5 flex items-center gap-2">
+          <i class="ph-duotone ph-scan text-lg text-brand"></i> Connect Device
+        </h2>
+
+        <div class="flex flex-col items-center">
+          <div class="relative p-3 bg-white rounded-2xl shadow-2xl mb-5 ring-1 ring-white/10 overflow-hidden">
+            <div class="scanner-line rounded-full"></div>
+            <img src="/qr.png" alt="QR Code" class="w-40 h-40 rounded-lg relative z-10 block">
+          </div>
+
+          <div class="w-full">
+            <label class="text-xs text-neutral-500 mb-1.5 block font-semibold">Network Address</label>
+            <div class="flex items-center gap-2 bg-bgBase border border-borderSubtle rounded-xl p-1">
+              <div id="url" class="flex-1 px-3 py-1.5 text-sm text-blue-400 font-mono truncate select-all"></div>
+              <button id="copyurl" type="button" class="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors text-xs font-semibold flex items-center gap-1.5">
+                <i class="ph-bold ph-copy"></i> <span>Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="pinBanner" class="mt-4 w-full flex items-start gap-3 p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-300 text-xs leading-relaxed">
+            <i id="pinIcon" class="ph-duotone ph-warning-circle text-orange-400 text-lg shrink-0 mt-0.5"></i>
+            <p id="pinline"></p>
           </div>
         </div>
-        <label class="sw" style="margin-left:auto;font-size:13px"><input type="checkbox" id="bundle"> Bundle multiple files</label>
-        <label class="sw" style="font-size:13px"><input type="checkbox" id="burn"> 🔥 Burn after pull</label>
-      </div>
-      <div id="drop" class="drop"><b>Drop files or folders here</b> or tap to choose</div>
-      <input id="pick" type="file" multiple hidden>
-      <input id="pickdir" type="file" webkitdirectory directory multiple hidden>
-      <div class="row" style="margin-top:8px"><button id="choosefolder" type="button" class="btn">Choose folder</button></div>
-      <div id="ups"></div>
-      <textarea id="txt" placeholder="Or type / paste some text (Ctrl+Enter to add)"></textarea>
-      <button id="addtxt" class="btn primary">Add text</button>
-    </section>
-    <section id="hostbar" class="card bar2" hidden>
-      <label class="sw"><input type="checkbox" id="gu"> Other devices can add</label>
-      <label class="sw"><input type="checkbox" id="gd"> Other devices can remove</label>
-    </section>
-    <div class="listhead">
-      <h2 id="count">Shelf</h2>
-      <div class="row">
-        <button id="auditbtn" type="button" class="btn" hidden>Activity</button>
-        <a id="zip" class="btn" href="/zip" hidden>Download all</a>
-        <button id="clear" class="btn danger" hidden>Clear all</button>
-      </div>
+      </section>
+
+      <!-- Host Controls Card -->
+      <section id="hostbar" class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-xl">
+        <h2 class="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+          <i class="ph-duotone ph-sliders text-lg text-purple-400"></i> Host Controls
+        </h2>
+
+        <div class="space-y-1">
+          <label class="flex items-center justify-between cursor-pointer p-3 -mx-3 rounded-xl hover:bg-white/5 transition-colors">
+            <div class="flex items-center gap-3">
+              <i class="ph-duotone ph-upload-simple text-neutral-400 text-lg"></i>
+              <span class="text-sm font-medium text-neutral-200">Guests can upload</span>
+            </div>
+            <div class="relative flex items-center">
+              <input id="gu" type="checkbox" class="toggle-checkbox sr-only">
+              <div class="w-10 h-6 bg-white/10 border border-borderSubtle rounded-full transition-colors flex items-center px-1">
+                <div class="w-4 h-4 bg-neutral-400 rounded-full transition-transform"></div>
+              </div>
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between cursor-pointer p-3 -mx-3 rounded-xl hover:bg-white/5 transition-colors">
+            <div class="flex items-center gap-3">
+              <i class="ph-duotone ph-trash text-neutral-400 text-lg"></i>
+              <span class="text-sm font-medium text-neutral-200">Guests can delete</span>
+            </div>
+            <div class="relative flex items-center">
+              <input id="gd" type="checkbox" class="toggle-checkbox sr-only">
+              <div class="w-10 h-6 bg-white/10 border border-borderSubtle rounded-full transition-colors flex items-center px-1">
+                <div class="w-4 h-4 bg-neutral-400 rounded-full transition-transform"></div>
+              </div>
+            </div>
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Column (Workspace) -->
+    <div id="rightCol" class="lg:col-span-8 space-y-6 flex flex-col">
+
+      <!-- Add / Upload Card -->
+      <section id="add" class="bg-bgCard border border-borderSubtle rounded-2xl p-2 shadow-xl shrink-0" hidden>
+        <!-- Action Tabs -->
+        <div class="flex gap-2 p-1.5 mb-2 bg-bgBase rounded-xl border border-borderSubtle">
+          <button id="tabFiles" type="button" class="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-bgElevated border border-borderSubtle text-white text-sm font-semibold shadow-sm transition-all">
+            <i class="ph-duotone ph-files text-brand text-lg"></i> Drop Files
+          </button>
+          <button id="tabText" type="button" class="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 text-sm font-medium transition-all">
+            <i class="ph-duotone ph-text-t text-lg"></i> Paste Text
+          </button>
+        </div>
+
+        <div class="p-3 sm:p-4">
+          <!-- Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4 bg-bgBase p-3 rounded-xl border border-borderSubtle">
+            <!-- Custom TTL Dropdown -->
+            <div class="relative" id="ttlWrap">
+              <button id="ttlBtn" type="button" class="flex items-center gap-2 text-sm text-neutral-200 hover:text-white font-medium cursor-pointer">
+                <i class="ph-duotone ph-hourglass-high text-neutral-400 text-lg"></i>
+                <span id="ttlLabel">Keep until removed</span>
+                <i class="ph-bold ph-caret-down text-xs text-neutral-500"></i>
+              </button>
+              <div id="ttlMenu" hidden class="absolute left-0 top-full mt-2 z-30 w-48 bg-bgElevated border border-borderSubtle rounded-xl p-1.5 shadow-2xl grid gap-0.5">
+                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-semibold bg-brand/15 text-brand" data-v="0">Keep until removed</button>
+                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="600">Auto-expire in 10 min</button>
+                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="3600">Auto-expire in 1 hour</button>
+                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="86400">Auto-expire in 24 hours</button>
+                <button type="button" class="ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5" data-v="604800">Auto-expire in 7 days</button>
+              </div>
+            </div>
+
+            <!-- Options -->
+            <div class="flex items-center gap-4 sm:gap-5">
+              <label class="flex items-center gap-2 cursor-pointer group">
+                <div class="relative flex items-center justify-center w-5 h-5 rounded border border-white/20 bg-black/30 group-hover:border-brand transition-colors">
+                  <input id="bundle" type="checkbox" class="peer sr-only">
+                  <div class="absolute inset-0 bg-brand rounded scale-0 opacity-0 peer-checked:scale-100 peer-checked:opacity-100 transition-all flex items-center justify-center">
+                    <i class="ph-bold ph-check text-white text-xs"></i>
+                  </div>
+                </div>
+                <span class="text-xs sm:text-sm font-medium text-neutral-300 group-hover:text-white transition-colors">Bundle multiple</span>
+              </label>
+
+              <div class="w-px h-4 bg-white/10"></div>
+
+              <label class="flex items-center gap-2 cursor-pointer group">
+                <div class="relative flex items-center justify-center w-5 h-5 rounded border border-white/20 bg-black/30 group-hover:border-red-500 transition-colors">
+                  <input id="burn" type="checkbox" class="peer sr-only">
+                  <div class="absolute inset-0 bg-red-500 rounded scale-0 opacity-0 peer-checked:scale-100 peer-checked:opacity-100 transition-all flex items-center justify-center shadow-[0_0_10px_rgba(239,68,68,0.45)]">
+                    <i class="ph-bold ph-check text-white text-xs"></i>
+                  </div>
+                </div>
+                <span class="text-xs sm:text-sm font-bold text-red-400 group-hover:text-red-300 transition-colors flex items-center gap-1">
+                  <i class="ph-duotone ph-fire"></i> Burn on pull
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Files Panel -->
+          <div id="panelFiles">
+            <div id="drop" class="w-full py-10 px-4 rounded-xl border-2 border-dashed border-white/10 hover:border-brand/50 bg-bgBase hover:bg-brand/5 flex flex-col items-center justify-center gap-3 transition-all cursor-pointer group">
+              <div class="w-12 h-12 rounded-2xl bg-white/5 border border-borderSubtle flex items-center justify-center group-hover:scale-110 group-hover:bg-brand/20 group-hover:border-brand/30 transition-all duration-300">
+                <i class="ph-duotone ph-cloud-arrow-up text-2xl text-neutral-400 group-hover:text-brand transition-colors"></i>
+              </div>
+              <div class="text-center">
+                <p class="text-sm sm:text-base font-semibold text-neutral-200 group-hover:text-white transition-colors">Drag &amp; drop files or folders here</p>
+                <p class="text-xs sm:text-sm text-neutral-500 mt-0.5 font-medium">or click to browse files</p>
+              </div>
+            </div>
+            <input id="pick" type="file" multiple hidden>
+            <input id="pickdir" type="file" webkitdirectory directory multiple hidden>
+            <div class="mt-3 flex items-center justify-between gap-2">
+              <button id="choosefolder" type="button" class="px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-300 hover:text-white text-xs font-semibold transition-colors flex items-center gap-2">
+                <i class="ph-duotone ph-folder-open text-amber-400 text-base"></i> Choose folder
+              </button>
+              <span class="text-xs text-neutral-500">Files &gt; 8 MB upload in resumable chunks</span>
+            </div>
+          </div>
+
+          <!-- Text Note Panel -->
+          <div id="panelText" hidden>
+            <textarea id="txt" placeholder="Type or paste text, links, or code snippets (Ctrl+Enter to add)..." class="w-full h-32 bg-bgBase border border-borderSubtle focus:border-brand/60 rounded-xl p-3.5 text-sm text-neutral-200 placeholder-neutral-500 outline-none resize-y font-mono"></textarea>
+            <div class="mt-3 flex justify-end">
+              <button id="addtxt" type="button" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-colors flex items-center gap-2 shadow-[0_0_20px_rgba(59,130,246,0.25)]">
+                <i class="ph-bold ph-paper-plane-tilt"></i> Add to Shelf
+              </button>
+            </div>
+          </div>
+
+          <!-- Upload Progress Container -->
+          <div id="ups" class="mt-3 space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- Active Items Feed Card -->
+      <section class="bg-bgCard border border-borderSubtle rounded-2xl flex flex-col flex-1 shadow-xl overflow-hidden min-h-[380px]">
+        <!-- Feed Header -->
+        <div class="p-4 border-b border-borderSubtle bg-bgBase flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span id="countBadge" class="px-2.5 py-0.5 rounded-md bg-white/10 text-white text-xs font-bold border border-borderSubtle">0</span>
+              <h2 id="countLabel" class="text-sm font-bold text-neutral-200">Active Items</h2>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <a id="zip" href="/zip" hidden class="px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-200 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                <i class="ph-bold ph-file-zip text-amber-400"></i> Download all
+              </a>
+              <button id="auditbtn" type="button" hidden class="px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-300 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                <i class="ph-bold ph-clock-counter-clockwise"></i> Activity
+              </button>
+              <button id="clear" type="button" hidden class="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 transition-colors" title="Clear all">
+                <i class="ph-bold ph-trash text-base"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Search & Segmented Type Filter -->
+          <div id="filterbar" hidden class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div class="relative flex-1 group">
+              <i class="ph-bold ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500 group-focus-within:text-brand transition-colors"></i>
+              <input id="q" type="search" placeholder="Filter by name, text, or device..." class="w-full bg-bgElevated border border-borderSubtle focus:border-brand/50 pl-9 pr-4 py-2 rounded-xl text-sm text-neutral-200 placeholder-neutral-500 transition-all outline-none">
+            </div>
+            <div id="kindfilter" class="inline-flex bg-bgElevated border border-borderSubtle rounded-xl p-1 gap-1 self-start sm:self-auto">
+              <button type="button" data-k="" class="kf-btn px-3 py-1 rounded-lg text-xs font-semibold bg-brand text-white transition-all">All</button>
+              <button type="button" data-k="file" class="kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all">Files</button>
+              <button type="button" data-k="note" class="kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all">Notes</button>
+              <button type="button" data-k="bundle" class="kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all">Bundles</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Activity Log -->
+        <div id="auditbox" hidden class="p-4 bg-bgElevated/60 border-b border-borderSubtle">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Recent Activity</span>
+            <button id="auditclose" type="button" class="text-xs text-neutral-400 hover:text-white">Hide</button>
+          </div>
+          <div id="auditlist" class="text-xs text-neutral-400 space-y-1 max-h-48 overflow-y-auto font-mono"></div>
+        </div>
+
+        <!-- Items List -->
+        <div id="list" class="p-4 space-y-3 overflow-y-auto flex-1"></div>
+      </section>
     </div>
-    <section id="auditbox" class="card" hidden>
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Recent Activity</strong><button id="auditclose" type="button" class="btn">Hide</button></div>
-      <div id="auditlist" class="mute" style="display:grid;gap:4px;max-height:220px;overflow:auto"></div>
-    </section>
-    <div id="filterbar" class="row" hidden>
-      <input id="q" type="search" placeholder="Filter by name, text, or device…">
-      <div id="kindfilter" class="seg" role="tablist">
-        <button type="button" class="active" data-k="">All</button>
-        <button type="button" data-k="file">Files</button>
-        <button type="button" data-k="note">Notes</button>
-        <button type="button" data-k="bundle">Bundles</button>
-      </div>
-    </div>
-    <div id="list"></div>
   </main>
-  <div id="toasts"></div>
-  <dialog id="preview">
-    <div class="pvhead">
-      <strong id="pvtitle">Preview</strong>
-      <div class="row">
-        <a id="pvdl" class="btn primary" href="#">Download</a>
-        <button id="pvclose" type="button" class="btn">Close</button>
+
+  <!-- Toast Container -->
+  <div id="toasts" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none"></div>
+
+  <!-- Custom Preview Modal -->
+  <dialog id="preview" class="w-[min(920px,94vw)] m-auto">
+    <div class="bg-bgCard border border-borderSubtle rounded-2xl overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-borderSubtle bg-bgBase">
+        <strong id="pvtitle" class="text-sm font-bold text-white truncate">Preview</strong>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="pvdl" href="#" class="px-3.5 py-1.5 rounded-lg bg-brand hover:bg-brandHover text-white text-xs font-semibold transition-colors flex items-center gap-1.5">
+            <i class="ph-bold ph-download-simple"></i> Download
+          </a>
+          <button id="pvclose" type="button" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-300 text-xs font-semibold transition-colors">Close</button>
+        </div>
+      </div>
+      <div id="pvbody" class="p-4 max-h-[78vh] overflow-auto flex items-center justify-center bg-bgBase/60"></div>
+    </div>
+  </dialog>
+
+  <!-- Custom Confirm Modal -->
+  <dialog id="confirmModal" class="w-[min(420px,92vw)] m-auto">
+    <div class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-2xl">
+      <h3 id="cmTitle" class="text-base font-bold text-white">Confirm</h3>
+      <p id="cmMsg" class="text-sm text-neutral-400 mt-2 leading-relaxed"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="cmCancel" type="button" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 text-sm font-semibold transition-colors">Cancel</button>
+        <button id="cmOk" type="button" class="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-semibold transition-colors">Confirm</button>
       </div>
     </div>
-    <div id="pvbody" class="pvbody"></div>
   </dialog>
-  <dialog id="confirmModal" class="modal">
-    <div class="mbody">
-      <h3 id="cmTitle">Confirm</h3>
-      <p id="cmMsg"></p>
-    </div>
-    <div class="mfoot">
-      <button id="cmCancel" type="button" class="btn">Cancel</button>
-      <button id="cmOk" type="button" class="btn danger-fill">Confirm</button>
-    </div>
-  </dialog>
-  <dialog id="revealModal" class="modal">
-    <div class="mbody">
-      <h3>🔥 One-Time Note</h3>
-      <p>This note has been burned from the server.</p>
-      <pre id="rmText" class="mpre"></pre>
-    </div>
-    <div class="mfoot">
-      <button id="rmCopy" type="button" class="btn primary">Copy</button>
-      <button id="rmClose" type="button" class="btn">Close</button>
+
+  <!-- Custom One-Time Note Reveal Modal -->
+  <dialog id="revealModal" class="w-[min(480px,92vw)] m-auto">
+    <div class="bg-bgCard border border-borderSubtle rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center gap-2 text-amber-400 font-bold text-base">
+        <i class="ph-duotone ph-fire text-xl"></i> One-Time Note
+      </div>
+      <p class="text-xs text-neutral-400 mt-1">This note has been burned from the server.</p>
+      <pre id="rmText" class="mt-4 p-3.5 rounded-xl bg-bgBase border border-borderSubtle text-sm font-mono text-neutral-200 max-h-64 overflow-auto whitespace-pre-wrap break-words"></pre>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="rmCopy" type="button" class="px-4 py-2 rounded-xl bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-colors flex items-center gap-1.5">
+          <i class="ph-bold ph-copy"></i> <span>Copy</span>
+        </button>
+        <button id="rmClose" type="button" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 text-sm font-semibold transition-colors">Close</button>
+      </div>
     </div>
   </dialog>
+
   <script>
     const $ = s => document.querySelector(s);
     const h = (t, c, ...k) => {
@@ -235,8 +363,11 @@
       for (const x of k.flat()) if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(x));
       return e;
     };
-    let S = null, skew = 0, sig = '';
+
+    let S = null, skew = 0, sig = '', ttlVal = '0', kindVal = '';
+    const openBundles = new Set();
     const now = () => Date.now() + skew;
+
     const human = n => {
       if (n < 1024) return n + ' B';
       const u = ['KB', 'MB', 'GB', 'TB'];
@@ -261,16 +392,19 @@
       const hr = Math.round(m / 60);
       return hr < 24 ? hr + 'h' : Math.round(hr / 24) + 'd';
     };
-    const icon = n => {
+
+    const fileIconInfo = n => {
       const e = (n.split('.').pop() || '').toLowerCase();
-      if (/^(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/.test(e)) return '🖼️';
-      if (/^(mp4|mkv|mov|webm|avi)$/.test(e)) return '🎬';
-      if (/^(mp3|wav|flac|m4a|ogg)$/.test(e)) return '🎵';
-      if (/^(zip|rar|7z|tar|gz)$/.test(e)) return '🗜️';
-      if (e === 'pdf') return '📕';
-      if (/^(apk|exe|msi|dmg)$/.test(e)) return '📦';
-      return '📄';
+      if (/^(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/.test(e)) return ['ph-file-image', 'text-blue-400', 'bg-blue-500/10 border-blue-500/20'];
+      if (/^(mp4|mkv|mov|webm|avi)$/.test(e)) return ['ph-file-video', 'text-purple-400', 'bg-purple-500/10 border-purple-500/20'];
+      if (/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e)) return ['ph-file-audio', 'text-pink-400', 'bg-pink-500/10 border-pink-500/20'];
+      if (/^(zip|rar|7z|tar|gz)$/.test(e)) return ['ph-file-zip', 'text-amber-400', 'bg-amber-500/10 border-amber-500/20'];
+      if (e === 'pdf') return ['ph-file-pdf', 'text-red-400', 'bg-red-500/10 border-red-500/20'];
+      if (/^(go|js|ts|jsx|tsx|py|rs|c|cpp|h|java|json|ya?ml|html|css|sh|ps1|md)$/.test(e)) return ['ph-file-code', 'text-cyan-400', 'bg-cyan-500/10 border-cyan-500/20'];
+      if (/^(apk|exe|msi|dmg)$/.test(e)) return ['ph-package', 'text-orange-400', 'bg-orange-500/10 border-orange-500/20'];
+      return ['ph-file-text', 'text-neutral-300', 'bg-white/5 border-borderSubtle'];
     };
+
     const previewKind = n => {
       const e = (n.split('.').pop() || '').toLowerCase();
       if (/^(png|jpe?g|gif|webp|avif|bmp)$/.test(e)) return 'image';
@@ -280,6 +414,7 @@
       if (/^(txt|md|json|ya?ml|toml|xml|csv|log|go|jsx?|tsx?|py|rs|c|cpp|h|java|sh|ps1|css|html|sql|env|ini|conf|gitignore)$/.test(e)) return 'text';
       return '';
     };
+
     function highlightCode(text) {
       const frag = document.createDocumentFragment();
       const re = /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:func|return|if|else|for|range|switch|case|default|type|struct|interface|package|import|const|var|let|function|async|await|class|export|from|def|try|catch|true|false|null|nil)\b|\b\d+(?:\.\d+)?\b)/gm;
@@ -297,36 +432,14 @@
       if (last < text.length) frag.append(document.createTextNode(text.slice(last)));
       return frag;
     }
-    async function openPreview(name, inlineURL, dlURL) {
-      const kind = previewKind(name);
-      if (!kind) return;
-      $('#pvtitle').textContent = name;
-      $('#pvdl').href = dlURL;
-      const body = $('#pvbody');
-      body.replaceChildren();
-      if (kind === 'image') { const i = h('img'); i.src = inlineURL; i.alt = name; body.append(i); }
-      else if (kind === 'video') { const v = h('video'); v.controls = true; v.autoplay = true; v.playsInline = true; v.src = inlineURL; body.append(v); }
-      else if (kind === 'audio') { const a = h('audio'); a.controls = true; a.autoplay = true; a.src = inlineURL; body.append(a); }
-      else if (kind === 'pdf') { const f = h('iframe'); f.src = inlineURL; body.append(f); }
-      else if (kind === 'text') {
-        const pre = h('pre', null, 'Loading…');
-        body.append(pre);
-        try {
-          const r = await fetch(inlineURL);
-          const txt = await r.text();
-          pre.replaceChildren(highlightCode(txt.length > 250000 ? txt.slice(0, 250000) + '\n\n… (truncated for preview)' : txt));
-        } catch (e) { pre.textContent = 'Failed to load preview'; }
-      }
-      $('#preview').showModal();
-    }
-    $('#pvclose').onclick = () => { $('#pvbody').replaceChildren(); $('#preview').close(); };
-    $('#preview').addEventListener('close', () => $('#pvbody').replaceChildren());
-    $('#preview').addEventListener('click', e => { if (e.target === $('#preview')) $('#preview').close(); });
-    function toast(m, bad) {
-      const t = h('div', 'toast' + (bad ? ' bad' : ''), m);
+
+    function toast(msg, bad) {
+      const t = h('div', 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-2xl border ' +
+        (bad ? 'bg-red-950/90 border-red-500/40 text-red-200' : 'bg-bgElevated border-borderSubtle text-white'), msg);
       $('#toasts').append(t);
       setTimeout(() => t.remove(), 3200);
     }
+
     async function api(method, url, body) {
       const r = await fetch(url, {
         method,
@@ -337,8 +450,15 @@
       if (!r.ok) toast((await r.text()).trim() || 'Request failed', true);
       return r;
     }
+
     function copy(t, btn) {
-      const done = () => { const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = o, 1200); };
+      const done = () => {
+        if (!btn) { toast('Copied to clipboard'); return; }
+        const span = btn.querySelector('span') || btn;
+        const orig = span.textContent;
+        span.textContent = 'Copied';
+        setTimeout(() => span.textContent = orig, 1200);
+      };
       if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(done); return; }
       const ta = document.createElement('textarea');
       ta.value = t;
@@ -347,40 +467,99 @@
       try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed', true); }
       ta.remove();
     }
+
+    async function openPreview(name, inlineURL, dlURL) {
+      const kind = previewKind(name);
+      if (!kind) return;
+      $('#pvtitle').textContent = name;
+      $('#pvdl').href = dlURL;
+      const body = $('#pvbody');
+      body.replaceChildren();
+      if (kind === 'image') { const i = h('img', 'max-w-full max-h-[72vh] rounded-xl'); i.src = inlineURL; i.alt = name; body.append(i); }
+      else if (kind === 'video') { const v = h('video', 'max-w-full max-h-[72vh] rounded-xl'); v.controls = true; v.autoplay = true; v.playsInline = true; v.src = inlineURL; body.append(v); }
+      else if (kind === 'audio') { const a = h('audio', 'w-full'); a.controls = true; a.autoplay = true; a.src = inlineURL; body.append(a); }
+      else if (kind === 'pdf') { const f = h('iframe', 'w-full h-[72vh] rounded-xl bg-white'); f.src = inlineURL; body.append(f); }
+      else if (kind === 'text') {
+        const pre = h('pre', 'w-full p-4 rounded-xl bg-bgBase border border-borderSubtle text-xs sm:text-sm font-mono whitespace-pre-wrap break-words overflow-auto max-h-[70vh]', 'Loading...');
+        body.append(pre);
+        try {
+          const r = await fetch(inlineURL);
+          const txt = await r.text();
+          pre.replaceChildren(highlightCode(txt.length > 250000 ? txt.slice(0, 250000) + '\n\n... (truncated for preview)' : txt));
+        } catch (e) { pre.textContent = 'Failed to load preview'; }
+      }
+      $('#preview').showModal();
+    }
+    $('#pvclose').onclick = () => { $('#pvbody').replaceChildren(); $('#preview').close(); };
+    $('#preview').addEventListener('close', () => $('#pvbody').replaceChildren());
+    $('#preview').addEventListener('click', e => { if (e.target === $('#preview')) $('#preview').close(); });
+
+    function askConfirm(title, msg, okText) {
+      return new Promise(resolve => {
+        const dlg = $('#confirmModal');
+        $('#cmTitle').textContent = title;
+        $('#cmMsg').textContent = msg;
+        $('#cmOk').textContent = okText || 'Confirm';
+        const done = val => { dlg.close(); resolve(val); };
+        $('#cmCancel').onclick = () => done(false);
+        $('#cmOk').onclick = () => done(true);
+        dlg.oncancel = e => { e.preventDefault(); done(false); };
+        dlg.onclick = e => { if (e.target === dlg) done(false); };
+        dlg.showModal();
+      });
+    }
+    $('#rmClose').onclick = () => $('#revealModal').close();
+    $('#revealModal').addEventListener('click', e => { if (e.target === $('#revealModal')) $('#revealModal').close(); });
+
     async function refresh() {
       try {
         const r = await fetch('/api/state', { cache: 'no-store' });
         if (r.status === 401) { location.reload(); return; }
         const s = await r.json();
         skew = s.now - Date.now();
-        const k = JSON.stringify([s.me, s.items]);
+        const k = JSON.stringify([s.me, s.items, s.storage]);
         if (k === sig) return;
         sig = k;
         S = s;
         render();
       } catch (e) {}
     }
+
+    function makeProgressRow(label) {
+      const bar = h('div', 'h-full w-0 bg-gradient-to-r from-brand to-indigo-400 transition-all duration-150 rounded-full');
+      const nameEl = h('span', 'text-xs font-medium text-neutral-300 truncate', label);
+      const pctEl = h('span', 'text-xs font-mono text-neutral-500', '0%');
+      const row = h('div', 'p-3 rounded-xl bg-bgBase border border-borderSubtle space-y-2',
+        h('div', 'flex items-center justify-between gap-2', nameEl, pctEl),
+        h('div', 'h-1.5 bg-white/10 rounded-full overflow-hidden', bar)
+      );
+      $('#ups').append(row);
+      return { row, bar, nameEl, pctEl };
+    }
+
     function upload(file) {
       if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
       if (file.size > 8 * 1024 * 1024) { uploadChunked(file); return; }
-      const bar = h('i');
-      const row = h('div', 'up', h('span', 'n', file.name), h('div', 'bar', bar));
-      $('#ups').append(row);
+      const { row, bar, pctEl } = makeProgressRow(file.name);
       const fd = new FormData();
       fd.append('file', file, file.name || 'file');
       const x = new XMLHttpRequest();
       const maxHits = $('#burn').checked ? '&maxHits=1' : '';
       x.open('POST', '/api/upload?ttl=' + ttlVal + maxHits);
-      x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
+      x.upload.onprogress = e => {
+        if (e.lengthComputable) {
+          const p = Math.round(e.loaded / e.total * 100);
+          bar.style.width = p + '%';
+          pctEl.textContent = p + '%';
+        }
+      };
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + file.name, true); };
       x.send(fd);
     }
+
     async function uploadChunked(file) {
-      const bar = h('i');
-      const status = h('span', 'n', file.name + ' (resumable)');
-      const row = h('div', 'up', status, h('div', 'bar', bar));
-      $('#ups').append(row);
+      const { row, bar, nameEl, pctEl } = makeProgressRow(file.name + ' (resumable)');
       const key = 'shelf_up_' + file.name + '_' + file.size + '_' + file.lastModified;
       try {
         const initRes = await fetch('/api/upload/init', {
@@ -402,19 +581,17 @@
           const slice = file.slice(offset, offset + chunkSize);
           try {
             const cr = await fetch('/api/upload/chunk/' + uploadId + '?offset=' + offset, { method: 'PUT', body: slice });
-            if (cr.status === 409) {
-              const d = await cr.json();
-              offset = d.offset;
-              continue;
-            }
+            if (cr.status === 409) { const d = await cr.json(); offset = d.offset; continue; }
             if (!cr.ok) throw new Error((await cr.text()).trim() || 'Chunk failed');
             const d = await cr.json();
             offset = d.offset;
             retries = 0;
-            bar.style.width = (offset / file.size * 100) + '%';
+            const p = Math.round(offset / file.size * 100);
+            bar.style.width = p + '%';
+            pctEl.textContent = p + '%';
           } catch (err) {
             if (++retries > 5) throw err;
-            status.textContent = file.name + ' (retrying ' + retries + '/5…)';
+            nameEl.textContent = file.name + ' (retrying ' + retries + '/5...)';
             await new Promise(r => setTimeout(r, 1000 * retries));
           }
         }
@@ -428,13 +605,12 @@
         toast(err.message || 'Upload failed: ' + file.name, true);
       }
     }
+
     function uploadBundle(files, name) {
       if (!(S && (S.me.host || S.me.guestUpload))) { toast('Adding is turned off by the host', true); return; }
       if (!files.length) return;
-      const bar = h('i');
       const label = name || ('Bundle (' + files.length + ' files)');
-      const row = h('div', 'up', h('span', 'n', '📁 ' + label), h('div', 'bar', bar));
-      $('#ups').append(row);
+      const { row, bar, pctEl } = makeProgressRow('📁 ' + label);
       const fd = new FormData();
       for (const f of files) {
         fd.append('path', f._rel || f.webkitRelativePath || f.name || 'file');
@@ -443,11 +619,18 @@
       const x = new XMLHttpRequest();
       const maxHits = $('#burn').checked ? '&maxHits=1' : '';
       x.open('POST', '/api/upload?bundle=1&ttl=' + ttlVal + maxHits + (name ? '&name=' + encodeURIComponent(name) : ''));
-      x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
+      x.upload.onprogress = e => {
+        if (e.lengthComputable) {
+          const p = Math.round(e.loaded / e.total * 100);
+          bar.style.width = p + '%';
+          pctEl.textContent = p + '%';
+        }
+      };
       x.onload = () => { row.remove(); if (x.status >= 300) toast(x.responseText.trim() || 'Upload failed', true); else refresh(); };
       x.onerror = () => { row.remove(); toast('Upload failed: ' + label, true); };
       x.send(fd);
     }
+
     function handleFiles(fileList, forceBundle) {
       const files = [...(fileList || [])];
       if (!files.length) return;
@@ -460,6 +643,7 @@
         files.forEach(upload);
       }
     }
+
     async function walkDirHandle(dirHandle, prefix, out) {
       for await (const entry of dirHandle.values()) {
         const rel = prefix ? prefix + '/' + entry.name : entry.name;
@@ -472,6 +656,7 @@
         }
       }
     }
+
     function readDirEntry(entry, prefix, out) {
       return new Promise(resolve => {
         if (entry.isFile) {
@@ -495,51 +680,152 @@
         }
       });
     }
-    function row(it, me) {
-      const m = h('div', 'meta');
-      const add = (txt, d) => { const s = h('span', null, txt); if (d) Object.assign(s.dataset, d); m.append(s); };
-      if (it.kind === 'file') add(human(it.size));
-      if (it.kind === 'bundle') { add((it.files ? it.files.length : 0) + ' files'); add(human(it.size)); }
-      if (it.from) add('from ' + it.from);
-      add(ago(now() - it.time), { t: it.time });
-      if (it.hits) add(it.hits + (it.hits > 1 ? ' downloads' : ' download'));
-      if (it.maxHits) add('🔥 ' + Math.max(0, it.maxHits - (it.hits || 0)) + ' pull left');
-      if (it.expires) add('expires in ' + left(it.expires - now()), { e: it.expires });
+
+    function metaSpan(txt, data) {
+      const s = h('span', null, txt);
+      if (data) Object.assign(s.dataset, data);
+      return s;
+    }
+
+    function buildMeta(it) {
+      const parts = [];
+      if (it.kind === 'file') parts.push(metaSpan(human(it.size)));
+      if (it.kind === 'bundle') parts.push(metaSpan(human(it.size)));
+      if (it.kind === 'note') parts.push(h('span', 'text-emerald-400', 'Text Note'));
+      if (it.from) parts.push(metaSpan(it.from));
+      parts.push(metaSpan(ago(now() - it.time), { t: it.time }));
+      if (it.hits) parts.push(metaSpan(it.hits + (it.hits > 1 ? ' pulls' : ' pull')));
+      if (it.maxHits) parts.push(h('span', 'text-red-400 font-semibold', '🔥 ' + Math.max(0, it.maxHits - (it.hits || 0)) + ' left'));
+      if (it.expires) parts.push(metaSpan('expires ' + left(it.expires - now()), { e: it.expires }));
+      const row = h('div', 'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400 font-medium');
+      parts.forEach((p, idx) => {
+        if (idx > 0) row.append(h('span', 'w-1 h-1 rounded-full bg-neutral-700'));
+        row.append(p);
+      });
+      return row;
+    }
+
+    function delBtn(it, me) {
+      if (!(me.host || me.guestDelete)) return null;
+      const b = h('button', 'p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-neutral-400 hover:text-red-400 transition-colors',
+        h('i', 'ph-bold ph-x text-base'));
+      b.title = 'Remove';
+      b.onclick = async e => { e.stopPropagation(); await api('DELETE', '/api/items/' + it.id); refresh(); };
+      return b;
+    }
+
+    function renderBundle(it, me) {
+      const isOpen = openBundles.has(it.id);
+      const caret = h('i', 'ph-bold ph-caret-down caret-icon' + (isOpen ? ' open' : ''));
+      const lead = h('div', 'w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0',
+        h('i', 'ph-duotone ph-folder-zip text-2xl text-amber-400'));
+
+      const meta = buildMeta(it);
+      const toggleHint = h('span', 'flex items-center gap-1 text-blue-400 font-semibold', caret, (it.files ? it.files.length : 0) + ' files');
+      meta.prepend(toggleHint, h('span', 'w-1 h-1 rounded-full bg-neutral-700'));
+
+      const title = h('h3', 'text-sm font-bold text-white mb-1 flex items-center gap-2 flex-wrap',
+        it.name,
+        h('span', 'text-[11px] font-medium text-neutral-400 bg-white/5 px-2 py-0.5 rounded border border-white/5', 'Bundle')
+      );
+
+      const zipBtn = h('a', 'px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors flex items-center gap-1.5 border border-borderSubtle',
+        h('i', 'ph-bold ph-download-simple'), '.zip');
+      zipBtn.href = '/dl/' + it.id;
+      zipBtn.onclick = e => e.stopPropagation();
+
+      const header = h('div', 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/5 transition-colors cursor-pointer select-none',
+        h('div', 'flex items-center gap-3.5 min-w-0', lead, h('div', 'min-w-0', title, meta)),
+        h('div', 'flex items-center gap-2 self-end sm:self-center shrink-0', zipBtn, delBtn(it, me))
+      );
+
+      const subList = h('div', 'p-3 bg-bgElevated border-t border-borderSubtle space-y-1',
+        ...(it.files || []).map(bf => {
+          const [ic, col] = fileIconInfo(bf.name);
+          const acts = h('div', 'flex items-center gap-3 shrink-0');
+          if (!it.maxHits && previewKind(bf.name)) {
+            const p = h('button', 'text-xs font-semibold text-neutral-400 hover:text-white transition-colors', 'Preview');
+            p.onclick = () => openPreview(bf.name, '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id) + '&inline=1', '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id));
+            acts.append(p);
+          }
+          const dl = h('a', 'text-xs font-bold text-brand hover:text-blue-300 transition-colors', 'Download');
+          dl.href = '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id);
+          acts.append(dl);
+
+          return h('div', 'flex items-center justify-between gap-3 p-2 rounded-lg hover:bg-white/5 transition-colors',
+            h('div', 'flex items-center gap-2.5 min-w-0',
+              h('i', 'ph-duotone ' + ic + ' ' + col + ' text-lg shrink-0'),
+              h('span', 'text-xs sm:text-sm text-neutral-200 font-medium truncate', bf.name),
+              h('span', 'text-xs text-neutral-500 shrink-0', human(bf.size))
+            ),
+            acts
+          );
+        })
+      );
+
+      const acc = h('div', 'accordion-content' + (isOpen ? ' open' : ''), h('div', 'accordion-inner', subList));
+      header.onclick = () => {
+        const nowOpen = acc.classList.toggle('open');
+        caret.classList.toggle('open', nowOpen);
+        if (nowOpen) openBundles.add(it.id); else openBundles.delete(it.id);
+      };
+
+      return h('article', 'bg-bgBase border border-borderSubtle rounded-xl overflow-hidden', header, acc);
+    }
+
+    function renderFile(it, me) {
       let lead;
-      if (it.kind === 'note') lead = h('div', 'ico', '📝');
-      else if (it.kind === 'bundle') lead = h('div', 'ico', '📁');
-      else if (it.img) {
-        const a = h('a'); a.href = '/dl/' + it.id + '?inline=1'; a.target = '_blank';
-        const i = h('img', 'thumb'); i.loading = 'lazy'; i.alt = ''; i.src = a.href;
-        i.onerror = () => a.replaceWith(h('div', 'ico', '🖼️'));
-        a.append(i); lead = a;
-      } else lead = h('div', 'ico', icon(it.name));
-      let content;
-      if (it.kind === 'note') {
-        content = it.maxHits ? h('div', 'mute', '🔥 One-time note — hidden until revealed') : h('pre', null, it.text);
-      } else if (it.kind === 'bundle') {
-        const list = h('div', 'bfiles', ...(it.files || []).map(bf => {
-          const a = h('a', null, 'Download');
-          a.href = '/dl/' + it.id + '?file=' + encodeURIComponent(bf.id);
-          return h('div', 'bf', h('span', null, icon(bf.name) + ' ' + bf.name + ' (' + human(bf.size) + ')'), a);
-        }));
-        content = [h('div', 'name', it.name), h('details', 'bundle', h('summary', null, 'Show ' + (it.files ? it.files.length : 0) + ' files'), list)];
+      if (it.img && !it.maxHits) {
+        const img = h('img', 'w-11 h-11 rounded-xl object-cover border border-borderSubtle shrink-0 cursor-pointer');
+        img.loading = 'lazy';
+        img.alt = it.name;
+        img.src = '/dl/' + it.id + '?inline=1';
+        img.onclick = () => openPreview(it.name, img.src, '/dl/' + it.id);
+        lead = img;
       } else {
-        content = h('div', 'name', it.name);
+        const [ic, col, bg] = fileIconInfo(it.name);
+        lead = h('div', 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ' + bg,
+          h('i', 'ph-duotone ' + ic + ' ' + col + ' text-2xl'));
       }
-      const body = h('div', 'body', content, m);
-      const acts = h('div', 'acts');
-      if (it.kind === 'file') {
-        if (!it.maxHits && previewKind(it.name)) {
-          const p = h('button', 'btn', 'Preview');
-          p.onclick = () => openPreview(it.name, '/dl/' + it.id + '?inline=1', '/dl/' + it.id);
-          acts.append(p);
-        }
-        const a = h('a', 'btn primary', 'Download'); a.href = '/dl/' + it.id; acts.append(a);
+
+      const acts = h('div', 'flex items-center gap-2 shrink-0 self-end sm:self-center');
+      if (!it.maxHits && previewKind(it.name)) {
+        const p = h('button', 'px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-borderSubtle text-neutral-200 text-xs font-semibold transition-colors flex items-center gap-1.5',
+          h('i', 'ph-bold ph-eye'), 'Preview');
+        p.onclick = () => openPreview(it.name, '/dl/' + it.id + '?inline=1', '/dl/' + it.id);
+        acts.append(p);
       }
-      else if (it.kind === 'bundle') { const a = h('a', 'btn primary', 'Download .zip'); a.href = '/dl/' + it.id; acts.append(a); }
-      else if (it.maxHits) {
-        const b = h('button', 'btn primary', 'Reveal & Copy');
+      const dl = h('a', 'px-3.5 py-2 rounded-lg bg-brand hover:bg-brandHover text-white text-xs font-bold transition-colors flex items-center gap-1.5',
+        h('i', 'ph-bold ph-download-simple'), 'Download');
+      dl.href = '/dl/' + it.id;
+      acts.append(dl, delBtn(it, me));
+
+      return h('article', 'bg-bgBase border border-borderSubtle hover:border-white/15 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors',
+        h('div', 'flex items-center gap-3.5 min-w-0',
+          lead,
+          h('div', 'min-w-0',
+            h('h3', 'text-sm font-bold text-white mb-1 truncate', it.name),
+            buildMeta(it)
+          )
+        ),
+        acts
+      );
+    }
+
+    function renderNote(it, me) {
+      const isBurn = !!it.maxHits;
+      const lead = h('div', 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ' +
+        (isBurn ? 'bg-red-500/10 border-red-500/20' : 'bg-emerald-500/10 border-emerald-500/20'),
+        h('i', 'ph-duotone ' + (isBurn ? 'ph-fire text-red-400' : 'ph-article text-emerald-400') + ' text-2xl'));
+
+      const body = isBurn
+        ? h('div', 'text-xs sm:text-sm text-neutral-400 italic mb-1.5', 'Hidden one-time secret — burns after reveal')
+        : h('pre', 'bg-bgElevated border border-borderSubtle px-3 py-2 rounded-lg text-xs sm:text-sm font-mono text-neutral-200 whitespace-pre-wrap break-words max-h-36 overflow-y-auto mb-1.5', it.text);
+
+      const acts = h('div', 'flex items-center gap-2 shrink-0 self-end sm:self-center');
+      if (isBurn) {
+        const b = h('button', 'px-3.5 py-2 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/25 text-xs font-bold transition-colors flex items-center gap-1.5',
+          h('i', 'ph-bold ph-eye'), h('span', null, 'Reveal & Copy'));
         b.onclick = async () => {
           const r = await api('POST', '/api/items/' + it.id + '/reveal');
           if (!r.ok) return;
@@ -551,87 +837,122 @@
           refresh();
         };
         acts.append(b);
+      } else {
+        const b = h('button', 'px-3.5 py-2 rounded-lg bg-brand/10 hover:bg-brand/20 text-brand border border-brand/20 text-xs font-bold transition-colors flex items-center gap-1.5',
+          h('i', 'ph-bold ph-copy'), h('span', null, 'Copy'));
+        b.onclick = () => copy(it.text, b);
+        acts.append(b);
       }
-      else { const b = h('button', 'btn', 'Copy'); b.onclick = () => copy(it.text, b); acts.append(b); }
-      if (me.host || me.guestDelete) {
-        const d = h('button', 'btn ghost', 'Remove');
-        d.onclick = async () => { await api('DELETE', '/api/items/' + it.id); refresh(); };
-        acts.append(d);
-      }
-      return h('article', 'item', lead, body, acts);
+      acts.append(delBtn(it, me));
+
+      return h('article', 'bg-bgBase border border-borderSubtle hover:border-white/15 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors',
+        h('div', 'flex items-start gap-3.5 min-w-0 flex-1', lead, h('div', 'min-w-0 flex-1', body, buildMeta(it))),
+        acts
+      );
     }
+
     function render() {
       const { me, items, storage } = S;
       const canAdd = me.host || me.guestUpload;
+
       if (storage && (storage.used > 0 || storage.maxStorage > 0)) {
         $('#usage').hidden = false;
-        $('#usage').textContent = storage.maxStorage > 0 ? human(storage.used) + ' / ' + human(storage.maxStorage) : human(storage.used);
+        $('#usageText').textContent = storage.maxStorage > 0 ? human(storage.used) + ' / ' + human(storage.maxStorage) : human(storage.used);
       } else {
         $('#usage').hidden = true;
       }
+
       $('#role').textContent = me.host ? 'Host · this PC' : 'Guest';
-      $('#share').hidden = !me.host;
+      $('#leftCol').hidden = !me.host;
+      $('#rightCol').className = me.host ? 'lg:col-span-8 space-y-6 flex flex-col' : 'lg:col-span-12 max-w-4xl mx-auto w-full space-y-6 flex flex-col';
       $('#add').hidden = !canAdd;
-      $('#hostbar').hidden = !me.host;
       $('#clear').hidden = !me.host || !items.length;
       $('#auditbtn').hidden = !me.host;
       $('#filterbar').hidden = !items.length;
       $('#zip').hidden = items.filter(i => i.kind === 'file' || i.kind === 'bundle').length < 2;
+
       if (me.host) {
         $('#url').textContent = me.url;
         $('#gu').checked = me.guestUpload;
         $('#gd').checked = me.guestDelete;
-        $('#pinline').textContent = me.pin ? 'PIN for other devices: ' + me.pin : 'No PIN set: anyone on your network can open this.';
+        if (me.pin) {
+          $('#pinBanner').className = 'mt-4 w-full flex items-start gap-3 p-3.5 rounded-xl bg-brand/10 border border-brand/25 text-blue-200 text-xs leading-relaxed';
+          $('#pinIcon').className = 'ph-duotone ph-lock-key text-brand text-lg shrink-0 mt-0.5';
+          $('#pinline').textContent = 'PIN required for other devices: ' + me.pin;
+        } else {
+          $('#pinBanner').className = 'mt-4 w-full flex items-start gap-3 p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-300 text-xs leading-relaxed';
+          $('#pinIcon').className = 'ph-duotone ph-warning-circle text-orange-400 text-lg shrink-0 mt-0.5';
+          $('#pinline').textContent = 'No PIN set. Any device on your local Wi-Fi can access this portal.';
+        }
       }
+
       const q = ($('#q').value || '').trim().toLowerCase();
-      const kf = kindVal;
       const shown = items.filter(it => {
-        if (kf && it.kind !== kf) return false;
+        if (kindVal && it.kind !== kindVal) return false;
         if (!q) return true;
         return ((it.name || '') + ' ' + (it.text || '') + ' ' + (it.from || '')).toLowerCase().includes(q);
       });
-      $('#count').textContent = items.length ? (shown.length === items.length ? items.length + (items.length > 1 ? ' items' : ' item') : shown.length + ' of ' + items.length) : 'Shelf';
+
+      $('#countBadge').textContent = shown.length;
+      $('#countLabel').textContent = items.length ? (shown.length === items.length ? 'Active Items' : 'Showing ' + shown.length + ' of ' + items.length) : 'Active Items';
+
       const L = $('#list');
       L.replaceChildren();
       if (!items.length) {
-        L.append(h('div', 'empty', h('div', 'big', '🗄️'), h('div', null, me.host ? 'Nothing on the shelf yet.' : 'Nothing is shared right now.'), canAdd ? h('div', 'mute', 'Drop a file or paste some text above.') : null));
+        L.append(h('div', 'py-14 text-center text-neutral-500',
+          h('i', 'ph-duotone ph-tray text-4xl mb-2 block text-neutral-600'),
+          h('p', 'text-sm font-semibold text-neutral-400', me.host ? 'Nothing on the shelf yet.' : 'Nothing is shared right now.'),
+          canAdd ? h('p', 'text-xs mt-1', 'Drop files or paste text above to share across devices.') : null
+        ));
       } else if (!shown.length) {
-        L.append(h('div', 'empty', h('div', null, 'No matching items.')));
+        L.append(h('div', 'py-10 text-center text-neutral-500 text-sm', 'No matching items.'));
       }
-      for (const it of shown) L.append(row(it, me));
+      for (const it of shown) {
+        if (it.kind === 'bundle') L.append(renderBundle(it, me));
+        else if (it.kind === 'note') L.append(renderNote(it, me));
+        else L.append(renderFile(it, me));
+      }
     }
+
     function tick() {
       document.querySelectorAll('[data-t]').forEach(s => s.textContent = ago(now() - s.dataset.t));
-      document.querySelectorAll('[data-e]').forEach(s => s.textContent = 'expires in ' + left(s.dataset.e - now()));
+      document.querySelectorAll('[data-e]').forEach(s => s.textContent = 'expires ' + left(s.dataset.e - now()));
     }
     setInterval(tick, 15000);
-    let ttlVal = '0', kindVal = '';
+
+    // Tabs: Drop Files vs Paste Text
+    function switchTab(mode) {
+      const files = mode === 'files';
+      $('#panelFiles').hidden = !files;
+      $('#panelText').hidden = files;
+      $('#tabFiles').className = files
+        ? 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-bgElevated border border-borderSubtle text-white text-sm font-semibold shadow-sm transition-all'
+        : 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 text-sm font-medium transition-all';
+      $('#tabText').className = !files
+        ? 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-bgElevated border border-borderSubtle text-white text-sm font-semibold shadow-sm transition-all'
+        : 'flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 text-sm font-medium transition-all';
+      if (!files) $('#txt').focus();
+    }
+    $('#tabFiles').onclick = () => switchTab('files');
+    $('#tabText').onclick = () => switchTab('text');
+
+    // Custom TTL Dropdown
     $('#ttlBtn').onclick = e => { e.stopPropagation(); $('#ttlMenu').hidden = !$('#ttlMenu').hidden; };
     $('#ttlMenu').onclick = e => {
-      const opt = e.target.closest('.cselect-opt');
+      const opt = e.target.closest('.ttl-opt');
       if (!opt) return;
       ttlVal = opt.dataset.v;
       $('#ttlLabel').textContent = opt.textContent;
-      $('#ttlMenu').querySelectorAll('.cselect-opt').forEach(b => b.classList.toggle('active', b === opt));
+      $('#ttlMenu').querySelectorAll('.ttl-opt').forEach(b => {
+        b.className = b === opt
+          ? 'ttl-opt text-left px-3 py-2 rounded-lg text-xs font-semibold bg-brand/15 text-brand'
+          : 'ttl-opt text-left px-3 py-2 rounded-lg text-xs font-medium text-neutral-300 hover:bg-white/5';
+      });
       $('#ttlMenu').hidden = true;
     };
     addEventListener('click', e => { if (!$('#ttlWrap').contains(e.target)) $('#ttlMenu').hidden = true; });
-    function askConfirm(title, msg, okText) {
-      return new Promise(resolve => {
-        const dlg = $('#confirmModal');
-        $('#cmTitle').textContent = title;
-        $('#cmMsg').textContent = msg;
-        $('#cmOk').textContent = okText || 'Confirm';
-        const done = val => { dlg.close(); resolve(val); };
-        $('#cmCancel').onclick = () => done(false);
-        $('#cmOk').onclick = () => done(true);
-        dlg.oncancel = e => { e.preventDefault(); done(false); };
-        dlg.onclick = e => { if (e.target === dlg) done(false); };
-        dlg.showModal();
-      });
-    }
-    $('#rmClose').onclick = () => $('#revealModal').close();
-    $('#revealModal').addEventListener('click', e => { if (e.target === $('#revealModal')) $('#revealModal').close(); });
+
+    // Pickers & Upload
     $('#drop').onclick = () => $('#pick').click();
     if (!window.showDirectoryPicker && !('webkitdirectory' in $('#pickdir'))) $('#choosefolder').hidden = true;
     $('#choosefolder').onclick = async () => {
@@ -651,6 +972,8 @@
     };
     $('#pick').onchange = e => { handleFiles(e.target.files, false); e.target.value = ''; };
     $('#pickdir').onchange = e => { handleFiles(e.target.files, true); e.target.value = ''; };
+
+    // Notes
     $('#addtxt').onclick = async () => {
       const text = $('#txt').value;
       if (!text.trim()) return;
@@ -659,18 +982,33 @@
       if (r.ok) { $('#txt').value = ''; refresh(); }
     };
     $('#txt').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#addtxt').click(); };
-    $('#copyurl').onclick = e => copy(S.me.url, e.target);
+
+    // Controls
+    $('#copyurl').onclick = () => copy(S.me.url, $('#copyurl'));
     $('#gu').onchange = e => api('POST', '/api/settings', { guestUpload: e.target.checked }).then(refresh);
     $('#gd').onchange = e => api('POST', '/api/settings', { guestDelete: e.target.checked }).then(refresh);
-    $('#clear').onclick = async () => { if (await askConfirm('Clear shelf', 'Remove all items and files from the shelf?', 'Clear all')) { await api('DELETE', '/api/items'); refresh(); } };
+    $('#clear').onclick = async () => {
+      if (await askConfirm('Clear Shelf', 'Remove all items and files from the shelf? This cannot be undone.', 'Clear all')) {
+        await api('DELETE', '/api/items');
+        refresh();
+      }
+    };
+
+    // Filter & Search
     $('#q').oninput = () => { if (S) render(); };
     $('#kindfilter').onclick = e => {
       const btn = e.target.closest('button[data-k]');
       if (!btn) return;
       kindVal = btn.dataset.k;
-      $('#kindfilter').querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+      $('#kindfilter').querySelectorAll('button').forEach(b => {
+        b.className = b === btn
+          ? 'kf-btn px-3 py-1 rounded-lg text-xs font-semibold bg-brand text-white transition-all'
+          : 'kf-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-all';
+      });
       if (S) render();
     };
+
+    // Audit Log
     $('#auditclose').onclick = () => $('#auditbox').hidden = true;
     $('#auditbtn').onclick = async () => {
       const box = $('#auditbox');
@@ -688,13 +1026,16 @@
       }
       box.hidden = false;
     };
+
+    // Global Drag & Drop + Paste
     let dc = 0;
     const veil = $('#veil');
-    addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; veil.classList.add('on'); } });
-    addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; veil.classList.remove('on'); } });
+    const showVeil = on => { veil.classList.toggle('hidden', !on); veil.classList.toggle('flex', on); };
+    addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dc++; showVeil(true); } });
+    addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; showVeil(false); } });
     addEventListener('dragover', e => e.preventDefault());
     addEventListener('drop', async e => {
-      e.preventDefault(); dc = 0; veil.classList.remove('on');
+      e.preventDefault(); dc = 0; showVeil(false);
       const items = [...(e.dataTransfer?.items || [])];
       const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
       if (entries.some(en => en.isDirectory)) {
@@ -709,13 +1050,24 @@
       const fs = [...(e.clipboardData?.files || [])];
       if (fs.length) { e.preventDefault(); handleFiles(fs, false); }
     });
-    function live(on) { $('#live').classList.toggle('off', !on); $('#live span').textContent = on ? 'live' : 'offline'; }
+
+    // Live SSE
+    function live(on) {
+      const el = $('#live');
+      el.className = on
+        ? 'flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+        : 'flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400';
+      el.innerHTML = (on
+        ? '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span><span>Live</span>'
+        : '<span class="w-2 h-2 rounded-full bg-red-400"></span><span>Offline</span>');
+    }
     function connect() {
       const es = new EventSource('/api/events');
       es.onopen = () => { live(true); refresh(); };
       es.onmessage = refresh;
       es.onerror = () => live(false);
     }
+
     refresh();
     connect();
   </script>
