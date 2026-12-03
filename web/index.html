@@ -88,6 +88,19 @@
     #toasts { position: fixed; left: 0; right: 0; bottom: 18px; display: grid; gap: 8px; justify-items: center; pointer-events: none; z-index: 30; }
     .toast { background: #14161c; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: var(--sh); }
     .toast.bad { background: var(--bad); }
+    dialog#preview { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--fg); padding: 0; width: min(920px, 94vw); max-height: 90vh; box-shadow: 0 24px 60px #0006; }
+    dialog#preview::backdrop { background: #0008; backdrop-filter: blur(4px); }
+    .pvhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    .pvhead strong { word-break: break-all; }
+    .pvbody { padding: 16px; overflow: auto; max-height: calc(90vh - 64px); display: grid; place-items: center; }
+    .pvbody img, .pvbody video { max-width: 100%; max-height: 74vh; border-radius: 10px; }
+    .pvbody audio { width: 100%; }
+    .pvbody iframe { width: 100%; height: 74vh; border: 0; border-radius: 10px; background: #fff; }
+    .pvbody pre { width: 100%; margin: 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: auto; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+    .tok-k { color: #5b6cff; font-weight: 600; }
+    .tok-s { color: #2fb344; }
+    .tok-c { color: var(--mute); font-style: italic; }
+    .tok-n { color: #e67700; }
     @media (max-width: 560px) {
       .item { flex-wrap: wrap; }
       .acts { width: 100%; justify-content: flex-start; }
@@ -158,6 +171,16 @@
     <div id="list"></div>
   </main>
   <div id="toasts"></div>
+  <dialog id="preview">
+    <div class="pvhead">
+      <strong id="pvtitle">Preview</strong>
+      <div class="row">
+        <a id="pvdl" class="btn primary" href="#">Download</a>
+        <button id="pvclose" type="button" class="btn">Close</button>
+      </div>
+    </div>
+    <div id="pvbody" class="pvbody"></div>
+  </dialog>
   <script>
     const $ = s => document.querySelector(s);
     const h = (t, c, ...k) => {
@@ -202,6 +225,57 @@
       if (/^(apk|exe|msi|dmg)$/.test(e)) return '📦';
       return '📄';
     };
+    const previewKind = n => {
+      const e = (n.split('.').pop() || '').toLowerCase();
+      if (/^(png|jpe?g|gif|webp|avif|bmp)$/.test(e)) return 'image';
+      if (/^(mp4|m4v|webm|mov|mkv)$/.test(e)) return 'video';
+      if (/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e)) return 'audio';
+      if (e === 'pdf') return 'pdf';
+      if (/^(txt|md|json|ya?ml|toml|xml|csv|log|go|jsx?|tsx?|py|rs|c|cpp|h|java|sh|ps1|css|html|sql|env|ini|conf|gitignore)$/.test(e)) return 'text';
+      return '';
+    };
+    function highlightCode(text) {
+      const frag = document.createDocumentFragment();
+      const re = /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:func|return|if|else|for|range|switch|case|default|type|struct|interface|package|import|const|var|let|function|async|await|class|export|from|def|try|catch|true|false|null|nil)\b|\b\d+(?:\.\d+)?\b)/gm;
+      let last = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) frag.append(document.createTextNode(text.slice(last, m.index)));
+        const tok = m[0];
+        let cls = 'tok-k';
+        if (tok.startsWith('//') || tok.startsWith('#')) cls = 'tok-c';
+        else if (tok.startsWith('"') || tok.startsWith("'")) cls = 'tok-s';
+        else if (/^\d/.test(tok)) cls = 'tok-n';
+        frag.append(h('span', cls, tok));
+        last = re.lastIndex;
+      }
+      if (last < text.length) frag.append(document.createTextNode(text.slice(last)));
+      return frag;
+    }
+    async function openPreview(name, inlineURL, dlURL) {
+      const kind = previewKind(name);
+      if (!kind) return;
+      $('#pvtitle').textContent = name;
+      $('#pvdl').href = dlURL;
+      const body = $('#pvbody');
+      body.replaceChildren();
+      if (kind === 'image') { const i = h('img'); i.src = inlineURL; i.alt = name; body.append(i); }
+      else if (kind === 'video') { const v = h('video'); v.controls = true; v.autoplay = true; v.playsInline = true; v.src = inlineURL; body.append(v); }
+      else if (kind === 'audio') { const a = h('audio'); a.controls = true; a.autoplay = true; a.src = inlineURL; body.append(a); }
+      else if (kind === 'pdf') { const f = h('iframe'); f.src = inlineURL; body.append(f); }
+      else if (kind === 'text') {
+        const pre = h('pre', null, 'Loading…');
+        body.append(pre);
+        try {
+          const r = await fetch(inlineURL);
+          const txt = await r.text();
+          pre.replaceChildren(highlightCode(txt.length > 250000 ? txt.slice(0, 250000) + '\n\n… (truncated for preview)' : txt));
+        } catch (e) { pre.textContent = 'Failed to load preview'; }
+      }
+      $('#preview').showModal();
+    }
+    $('#pvclose').onclick = () => { $('#pvbody').replaceChildren(); $('#preview').close(); };
+    $('#preview').addEventListener('close', () => $('#pvbody').replaceChildren());
+    $('#preview').addEventListener('click', e => { if (e.target === $('#preview')) $('#preview').close(); });
     function toast(m, bad) {
       const t = h('div', 'toast' + (bad ? ' bad' : ''), m);
       $('#toasts').append(t);
@@ -320,7 +394,14 @@
       }
       const body = h('div', 'body', content, m);
       const acts = h('div', 'acts');
-      if (it.kind === 'file') { const a = h('a', 'btn primary', 'Download'); a.href = '/dl/' + it.id; acts.append(a); }
+      if (it.kind === 'file') {
+        if (!it.maxHits && previewKind(it.name)) {
+          const p = h('button', 'btn', 'Preview');
+          p.onclick = () => openPreview(it.name, '/dl/' + it.id + '?inline=1', '/dl/' + it.id);
+          acts.append(p);
+        }
+        const a = h('a', 'btn primary', 'Download'); a.href = '/dl/' + it.id; acts.append(a);
+      }
       else if (it.kind === 'bundle') { const a = h('a', 'btn primary', 'Download .zip'); a.href = '/dl/' + it.id; acts.append(a); }
       else if (it.maxHits) {
         const b = h('button', 'btn primary', 'Reveal & Copy');

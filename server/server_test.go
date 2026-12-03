@@ -277,3 +277,27 @@ func TestServerClipboardSync(t *testing.T) {
 		t.Fatalf("expected clip SSE signal")
 	}
 }
+
+func TestServerInlinePreview(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	it, err := srv.cfg.Store.SaveFile("app.go", strings.NewReader("package main\n"), "PC", 0, 0)
+	if err != nil {
+		t.Fatalf("SaveFile: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/dl/"+it.ID+"?inline=1", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET inline = %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("expected text/plain Content-Type, got %q", ct)
+	}
+	if disp := rec.Header().Get("Content-Disposition"); !strings.HasPrefix(disp, "inline") {
+		t.Fatalf("expected inline Content-Disposition, got %q", disp)
+	}
+}

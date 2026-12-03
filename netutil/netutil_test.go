@@ -37,3 +37,22 @@ func TestImageMIME(t *testing.T) {
 		t.Fatalf("expected false for pdf")
 	}
 }
+
+func TestInlineMIME(t *testing.T) {
+	cases := []struct {
+		file, wantCat string
+		wantOK        bool
+	}{
+		{"clip.mp4", "video", true},
+		{"song.mp3", "audio", true},
+		{"doc.pdf", "pdf", true},
+		{"main.go", "text", true},
+		{"archive.zip", "", false},
+	}
+	for _, tc := range cases {
+		_, cat, ok := InlineMIME(tc.file)
+		if ok != tc.wantOK || cat != tc.wantCat {
+			t.Errorf("InlineMIME(%q) = (%q, %v), want (%q, %v)", tc.file, cat, ok, tc.wantCat, tc.wantOK)
+		}
+	}
+}

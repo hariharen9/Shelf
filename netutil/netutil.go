@@ -20,10 +20,58 @@ var imgTypes = map[string]string{
 	".bmp":  "image/bmp",
 }
 
+var videoTypes = map[string]string{
+	".mp4":  "video/mp4",
+	".m4v":  "video/mp4",
+	".webm": "video/webm",
+	".mov":  "video/quicktime",
+	".mkv":  "video/x-matroska",
+}
+
+var audioTypes = map[string]string{
+	".mp3":  "audio/mpeg",
+	".wav":  "audio/wav",
+	".flac": "audio/flac",
+	".m4a":  "audio/mp4",
+	".ogg":  "audio/ogg",
+	".aac":  "audio/aac",
+}
+
+var textExts = map[string]bool{
+	".txt": true, ".md": true, ".json": true, ".yaml": true, ".yml": true,
+	".toml": true, ".xml": true, ".csv": true, ".log": true, ".go": true,
+	".js": true, ".ts": true, ".jsx": true, ".tsx": true, ".py": true,
+	".rs": true, ".c": true, ".cpp": true, ".h": true, ".java": true,
+	".sh": true, ".ps1": true, ".css": true, ".html": true, ".sql": true,
+	".env": true, ".ini": true, ".conf": true, ".gitignore": true,
+}
+
 // ImageMIME returns the MIME type and true if filename has a supported image extension.
 func ImageMIME(filename string) (string, bool) {
 	ct, ok := imgTypes[strings.ToLower(filepath.Ext(filename))]
 	return ct, ok
+}
+
+// InlineMIME returns the MIME type and category ("image", "video", "audio", "pdf", "text")
+// for files that can be safely previewed inline in the browser.
+func InlineMIME(filename string) (mimeType, category string, ok bool) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ct, found := imgTypes[ext]; found {
+		return ct, "image", true
+	}
+	if ct, found := videoTypes[ext]; found {
+		return ct, "video", true
+	}
+	if ct, found := audioTypes[ext]; found {
+		return ct, "audio", true
+	}
+	if ext == ".pdf" {
+		return "application/pdf", "pdf", true
+	}
+	if textExts[ext] {
+		return "text/plain; charset=utf-8", "text", true
+	}
+	return "", "", false
 }
 
 // RandomHex returns a cryptographically random hex string of nBytes bytes (2*nBytes characters).

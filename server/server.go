@@ -379,9 +379,9 @@ func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.R
 			modTime = info.ModTime()
 		}
 	}
-	ct, isImg := netutil.ImageMIME(name)
-	if isImg && r.URL.Query().Get("inline") == "1" {
+	if ct, _, ok := netutil.InlineMIME(name); ok && r.URL.Query().Get("inline") == "1" {
 		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
 	} else {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
