@@ -1,0 +1,89 @@
+//go:build windows
+
+package main
+
+import (
+	"path/filepath"
+	"runtime"
+	"sync"
+
+	webview2 "github.com/jchv/go-webview2"
+)
+
+type appWindow struct {
+	mu      sync.Mutex
+	open    bool
+	hwnd    uintptr
+	view    webview2.WebView
+	url     string
+	dataDir string
+}
+
+func newAppWindow(url, dataDir string) *appWindow {
+	return &appWindow{url: url, dataDir: dataDir}
+}
+
+// Show opens the native WebView2 window, or focuses it if already open.
+// When closed by the user, WebView2 is destroyed so background memory stays minimal.
+func (a *appWindow) Show() {
+	a.mu.Lock()
+	if a.open {
+		hwnd := a.hwnd
+		a.mu.Unlock()
+		focusWindow(hwnd)
+		return
+	}
+	a.open = true
+	a.mu.Unlock()
+
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		w := webview2.NewWithOptions(webview2.WebViewOptions{
+			AutoFocus: true,
+			DataPath:  filepath.Join(a.dataDir, "webview2"),
+			WindowOptions: webview2.WindowOptions{
+				Title:  "Shelf",
+				Width:  1160,
+				Height: 780,
+				Center: true,
+			},
+		})
+		if w == nil {
+			a.mu.Lock()
+			a.open = false
+			a.mu.Unlock()
+			openBrowser(a.url)
+			return
+		}
+
+		hwnd := uintptr(w.Window())
+		setDarkTitleBar(hwnd)
+
+		a.mu.Lock()
+		a.view = w
+		a.hwnd = hwnd
+		a.mu.Unlock()
+
+		w.Navigate(a.url)
+		w.Run()
+		w.Destroy()
+
+		a.mu.Lock()
+		a.view = nil
+		a.hwnd = 0
+		a.open = false
+		a.mu.Unlock()
+	}()
+}
+
+// Close terminates the active WebView2 window if open.
+func (a *appWindow) Close() {
+	a.mu.Lock()
+	v := a.view
+	a.mu.Unlock()
+	if v != nil {
+		v.Terminate()
+	}
+}

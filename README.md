@@ -32,8 +32,13 @@ go run ./cmd/shelf
 
 ### Build a standalone binary
 ```powershell
+# CLI / TUI
 go build -o shelf.exe ./cmd/shelf
 ./shelf.exe
+
+# Windows System Tray + Native Desktop App (no console window)
+go build -ldflags="-H windowsgui" -o shelf-desktop.exe ./cmd/shelf-desktop
+./shelf-desktop.exe
 ```
 
 Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code from any phone or tablet on the same Wi-Fi network.
@@ -78,8 +83,9 @@ Shelf is structured as a modular Go core so it can power the CLI today and futur
 
 ```text
 shelf/
-├── cmd/shelf/       # CLI entrypoint, flag parsing, signal handling, terminal UI
-├── server/          # Decoupled HTTP/SSE server, REST handlers, Range/ZIP streaming
+├── cmd/shelf/         # CLI entrypoint, flag parsing, signal handling, interactive TUI
+├── cmd/shelf-desktop/ # Windows system tray + native Edge WebView2 desktop app
+├── server/            # Decoupled HTTP/SSE server, REST handlers, Range/ZIP streaming
 ├── store/           # Disk-backed item store, chunked upload sessions, audit log
 ├── auth/            # Host IP detection, guest permission gates, persistent PIN sessions
 ├── hub/             # Pub/sub event bus for SSE pings and in-process subscribers
