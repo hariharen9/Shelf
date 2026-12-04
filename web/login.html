@@ -14,7 +14,7 @@
 body{background:var(--bg);color:var(--tx);font:14px/1.5 "Geist",ui-sans-serif,system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(var(--dot) 1px,transparent 1px) 0 0/22px 22px;-webkit-mask-image:linear-gradient(#000,transparent 65%);mask-image:linear-gradient(#000,transparent 65%)}
 form{background:var(--p);border:1px solid var(--ln);border-radius:18px;padding:28px;width:min(330px,90vw);text-align:center;box-shadow:var(--sh)}
-.mark{width:40px;height:40px;border-radius:11px;background:var(--tx);color:var(--bg);display:grid;place-items:center;margin:0 auto 14px}
+.mark{width:40px;height:40px;border-radius:11px;background:#121211;border:1px solid #33332e;display:grid;place-items:center;margin:0 auto 14px}
 .mark svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 h1{font-size:18px;font-weight:650;letter-spacing:-.02em}
 p{color:var(--mu);font-size:13px;margin:4px 0 18px}
@@ -27,7 +27,7 @@ button:hover{opacity:.88}
 </head>
 <body>
 <form id="f">
-  <div class="mark"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+  <div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="3" rx="1" fill="#ff6a2c"/><rect x="4" y="10.5" width="16" height="3" rx="1" fill="#eceae4"/><rect x="4" y="16" width="16" height="3" rx="1" fill="#eceae4"/></svg></div>
   <h1>Shelf</h1>
   <p>Enter the PIN shown on the host PC</p>
   <input id="p" inputmode="numeric" autocomplete="off" autofocus>

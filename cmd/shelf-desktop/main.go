@@ -38,7 +38,15 @@ func main() {
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full")
 	minimized := flag.Bool("minimized", false, "start silently in the system tray")
 	sendMode := flag.Bool("send", false, "upload the given files/folders to Shelf")
+	dumpIcon := flag.String("dump-icon", "", "write Shelf.ico to path and exit")
 	flag.Parse()
+
+	if *dumpIcon != "" {
+		if err := os.WriteFile(*dumpIcon, shelfIconICO(), 0o644); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 
 	localURL := fmt.Sprintf("http://127.0.0.1:%d", *port)
 

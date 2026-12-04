@@ -185,6 +185,12 @@ func setSendToEnabled(enable bool) error {
 	if err != nil {
 		return err
 	}
-	script := `$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($args[0]); $s.TargetPath = $args[1]; $s.Arguments = '-send'; $s.IconLocation = $args[1]; $s.Save()`
-	return exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script, p, exe).Run()
+	icoPath := filepath.Join(filepath.Dir(p), "..", "..", "Shelf", "Shelf.ico")
+	if appData := os.Getenv("APPDATA"); appData != "" {
+		icoPath = filepath.Join(appData, "Shelf", "Shelf.ico")
+	}
+	_ = os.MkdirAll(filepath.Dir(icoPath), 0o755)
+	_ = os.WriteFile(icoPath, shelfIconICO(), 0o644)
+	script := `$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($args[0]); $s.TargetPath = $args[1]; $s.Arguments = '-send'; $s.IconLocation = $args[2]; $s.Save()`
+	return exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script, p, exe, icoPath).Run()
 }

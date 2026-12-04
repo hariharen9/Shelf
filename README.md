@@ -30,15 +30,18 @@ Run Shelf on your PC, scan the terminal QR code with your phone, and immediately
 go run ./cmd/shelf
 ```
 
-### Build a standalone binary
+### Build & Install on Windows
 ```powershell
-# CLI / TUI
-go build -o shelf.exe ./cmd/shelf
-./shelf.exe
+# Build Shelf.exe (Windows tray/desktop app) and shelf-cli.exe into .\dist\
+.\build.ps1
 
-# Windows System Tray + Native Desktop App (no console window)
-go build -ldflags="-H windowsgui" -o shelf-desktop.exe ./cmd/shelf-desktop
-./shelf-desktop.exe
+# Install Shelf as a dedicated Windows app (Start Menu, Installed Apps, optional -Desktop / -Startup)
+.\install.ps1 -Startup
+```
+
+Or run the CLI directly from source:
+```powershell
+go run ./cmd/shelf
 ```
 
 Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code from any phone or tablet on the same Wi-Fi network.
