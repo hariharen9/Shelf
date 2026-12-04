@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -12,16 +13,24 @@ import (
 )
 
 var (
-	user32                  = windows.NewLazySystemDLL("user32.dll")
-	dwmapi                  = windows.NewLazySystemDLL("dwmapi.dll")
-	procShowWindow          = user32.NewProc("ShowWindow")
-	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
-	procDwmSetWindowAttr    = dwmapi.NewProc("DwmSetWindowAttribute")
+	user32                     = windows.NewLazySystemDLL("user32.dll")
+	dwmapi                     = windows.NewLazySystemDLL("dwmapi.dll")
+	procShowWindow             = user32.NewProc("ShowWindow")
+	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
+	procSendMessageW           = user32.NewProc("SendMessageW")
+	procCreateIconFromResEx    = user32.NewProc("CreateIconFromResourceEx")
+	procMessageBoxW            = user32.NewProc("MessageBoxW")
+	procDwmSetWindowAttr       = dwmapi.NewProc("DwmSetWindowAttribute")
 )
 
 const (
 	swRestore                 = 9
 	dwmwaUseImmersiveDarkMode = 20
+	wmSetIcon                 = 0x0080
+	iconSmall                 = 0
+	iconBig                   = 1
+	mbOK                      = 0x00000000
+	mbIconError               = 0x00000010
 	startupRegPath            = `Software\Microsoft\Windows\CurrentVersion\Run`
 	startupRegName            = "Shelf"
 )
@@ -63,6 +72,45 @@ func setDarkTitleBar(hwnd uintptr) {
 	)
 }
 
+// setWindowIcon sets both small (titlebar) and big (Alt+Tab/taskbar) icons from PNG-wrapped .ico bytes.
+func setWindowIcon(hwnd uintptr, ico []byte) {
+	if hwnd == 0 || len(ico) <= 22 {
+		return
+	}
+	pngData := ico[22:] // skip 6-byte ICONDIR + 16-byte ICONDIRENTRY
+	hicon, _, _ := procCreateIconFromResEx.Call(
+		uintptr(unsafe.Pointer(&pngData[0])),
+		uintptr(len(pngData)),
+		1,          // fIcon = TRUE
+		0x00030000, // dwVer
+		32, 32, 0,
+	)
+	if hicon != 0 {
+		_, _, _ = procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, hicon)
+		_, _, _ = procSendMessageW.Call(hwnd, wmSetIcon, iconBig, hicon)
+	}
+}
+
+func showErrorBox(title, msg string) {
+	t, _ := windows.UTF16PtrFromString(title)
+	m, _ := windows.UTF16PtrFromString(msg)
+	_, _, _ = procMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbOK|mbIconError)
+}
+
+func showNotification(title, body string) {
+	script := `
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$t = [System.Security.SecurityElement]::Escape($args[0])
+$b = [System.Security.SecurityElement]::Escape($args[1])
+$xml.LoadXml("<toast><visual><binding template='ToastText02'><text id='1'>$t</text><text id='2'>$b</text></binding></visual></toast>")
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Microsoft.Windows.Explorer').Show($toast)
+`
+	_ = exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script, title, body).Start()
+}
+
 func copyToClipboard(text string) {
 	_ = exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Set-Clipboard -Value $args[0]", text).Start()
 }
@@ -99,4 +147,44 @@ func setStartupEnabled(enable bool) error {
 		return err
 	}
 	return k.SetStringValue(startupRegName, `"`+exe+`" -minimized`)
+}
+
+func sendToLinkPath() (string, error) {
+	appData := os.Getenv("APPDATA")
+	if appData == "" {
+		cfg, err := os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+		appData = cfg
+	}
+	return filepath.Join(appData, "Microsoft", "Windows", "SendTo", "Shelf.lnk"), nil
+}
+
+func isSendToEnabled() bool {
+	p, err := sendToLinkPath()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(p)
+	return err == nil
+}
+
+func setSendToEnabled(enable bool) error {
+	p, err := sendToLinkPath()
+	if err != nil {
+		return err
+	}
+	if !enable {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	script := `$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($args[0]); $s.TargetPath = $args[1]; $s.Arguments = '-send'; $s.IconLocation = $args[1]; $s.Save()`
+	return exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script, p, exe).Run()
 }

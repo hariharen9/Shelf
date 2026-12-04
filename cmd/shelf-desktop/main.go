@@ -5,9 +5,15 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"flag"
 	"fmt"
+	"io"
+	"io/fs"
+	"mime/multipart"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -31,12 +37,22 @@ func main() {
 	maxStorageFlag := flag.String("max-storage", "", `max total storage budget (e.g. "5GB")`)
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full")
 	minimized := flag.Bool("minimized", false, "start silently in the system tray")
+	sendMode := flag.Bool("send", false, "upload the given files/folders to Shelf")
 	flag.Parse()
+
+	localURL := fmt.Sprintf("http://127.0.0.1:%d", *port)
 
 	mtx, ok := acquireSingleInstance()
 	if !ok {
-		// Another instance is already running; open its local UI in browser and exit.
-		openBrowser(fmt.Sprintf("http://127.0.0.1:%d", *port))
+		if *sendMode && flag.NArg() > 0 {
+			if err := sendPaths(localURL, flag.Args()); err != nil {
+				showErrorBox("Shelf", "Could not send files to Shelf: "+err.Error())
+			} else {
+				showNotification("Sent to Shelf", fmt.Sprintf("Added %d item(s) to your shelf", flag.NArg()))
+			}
+			return
+		}
+		openBrowser(localURL)
 		return
 	}
 	if mtx != 0 {
@@ -48,6 +64,7 @@ func main() {
 
 	st, err := store.New(*dir)
 	if err != nil {
+		showErrorBox("Shelf", fmt.Sprintf("Cannot open data folder %q:\n%v", *dir, err))
 		os.Exit(1)
 	}
 	st.SetLimits(store.Limits{
@@ -59,10 +76,10 @@ func main() {
 	au := auth.NewManagerWithStore(*pinFlag, *guest, *gdel, filepath.Join(*dir, "sessions.json"))
 	evHub := hub.New()
 	shareURL := fmt.Sprintf("http://%s:%d", netutil.PrimaryIP(), *port)
-	localURL := fmt.Sprintf("http://127.0.0.1:%d", *port)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", *port))
 	if err != nil {
+		showErrorBox("Shelf", fmt.Sprintf("Port %d is already in use.\nClose the other Shelf instance or launch with -port <number>.", *port))
 		os.Exit(1)
 	}
 
@@ -77,6 +94,14 @@ func main() {
 		_ = srv.Serve(ctx, ln)
 	}()
 
+	if *sendMode && flag.NArg() > 0 {
+		go func() {
+			if err := sendPaths(localURL, flag.Args()); err == nil {
+				showNotification("Sent to Shelf", fmt.Sprintf("Added %d item(s) to your shelf", flag.NArg()))
+			}
+		}()
+	}
+
 	win := newAppWindow(localURL, *dir)
 
 	onReady := func() {
@@ -88,8 +113,11 @@ func main() {
 		mBrowser := systray.AddMenuItem("Open in Browser", "Open "+localURL+" in default browser")
 		mCopy := systray.AddMenuItem("Copy Share URL", "Copy "+shareURL)
 		systray.AddSeparator()
+		mPIN := systray.AddMenuItemCheckbox(pinMenuTitle(au.PIN()), "Require a PIN on other devices", au.PIN() != "")
 		mGuestUp := systray.AddMenuItemCheckbox("Guests can upload", "Allow other devices to upload", au.GuestUpload())
 		mGuestDel := systray.AddMenuItemCheckbox("Guests can delete", "Allow other devices to delete", au.GuestDelete())
+		systray.AddSeparator()
+		mSendTo := systray.AddMenuItemCheckbox("Send to Shelf (Explorer)", "Add Shelf to Windows Explorer's Send to menu", isSendToEnabled())
 		mStartup := systray.AddMenuItemCheckbox("Start with Windows", "Launch Shelf in tray at login", isStartupEnabled())
 		systray.AddSeparator()
 		mQuit := systray.AddMenuItem("Quit", "Stop Shelf and exit")
@@ -102,14 +130,15 @@ func main() {
 			win.Show()
 		}
 
-		// Sync tray menu state when settings change from the Web UI.
+		// Sync tray menu state and pop native notifications on guest uploads when minimized.
 		events := evHub.SubscribeEvents()
 		go func() {
 			defer evHub.UnsubscribeEvents(events)
 			for {
 				select {
 				case ev := <-events:
-					if ev.Type == hub.EventSettings {
+					switch ev.Type {
+					case hub.EventSettings:
 						if au.GuestUpload() {
 							mGuestUp.Check()
 						} else {
@@ -119,6 +148,14 @@ func main() {
 							mGuestDel.Check()
 						} else {
 							mGuestDel.Uncheck()
+						}
+					case hub.EventUpload:
+						if !win.IsOpen() && ev.Actor != "Windows PC" {
+							showNotification("New file on Shelf", fmt.Sprintf("%s uploaded %s (%s)", ev.Actor, ev.ItemName, netutil.HumanSize(ev.Size)))
+						}
+					case hub.EventNote:
+						if !win.IsOpen() && ev.Actor != "Windows PC" {
+							showNotification("New note on Shelf", fmt.Sprintf("%s added a note (%d chars)", ev.Actor, ev.Count))
 						}
 					}
 				case <-ctx.Done():
@@ -130,6 +167,21 @@ func main() {
 		mOpen.Click(func() { win.Show() })
 		mBrowser.Click(func() { openBrowser(localURL) })
 		mCopy.Click(func() { copyToClipboard(shareURL) })
+		mPIN.Click(func() {
+			if au.PIN() == "" {
+				pin := randomPIN()
+				au.SetPIN(pin)
+				mPIN.SetTitle(pinMenuTitle(pin))
+				mPIN.Check()
+				evHub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN enabled: " + pin})
+				showNotification("Shelf PIN Enabled", "PIN for other devices: "+pin)
+			} else {
+				au.SetPIN("")
+				mPIN.SetTitle(pinMenuTitle(""))
+				mPIN.Uncheck()
+				evHub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN disabled"})
+			}
+		})
 		mGuestUp.Click(func() {
 			next := !au.GuestUpload()
 			au.SetGuestUpload(next)
@@ -149,6 +201,16 @@ func main() {
 				mGuestDel.Uncheck()
 			}
 			evHub.Emit(hub.Event{Type: hub.EventSettings, Message: fmt.Sprintf("guests can remove: %v", next)})
+		})
+		mSendTo.Click(func() {
+			next := !isSendToEnabled()
+			if setSendToEnabled(next) == nil {
+				if next {
+					mSendTo.Check()
+				} else {
+					mSendTo.Uncheck()
+				}
+			}
 		})
 		mStartup.Click(func() {
 			next := !isStartupEnabled()
@@ -175,9 +237,117 @@ func main() {
 	systray.Run(onReady, onExit)
 }
 
+func pinMenuTitle(pin string) string {
+	if pin == "" {
+		return "Require PIN"
+	}
+	return "Require PIN (" + pin + ")"
+}
+
+func randomPIN() string {
+	b := make([]byte, 2)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
+}
+
 func defaultDataDir() string {
 	if cfg, err := os.UserConfigDir(); err == nil {
 		return filepath.Join(cfg, "Shelf")
 	}
 	return "./shelf-data"
+}
+
+// sendPaths uploads files or folders to a running Shelf instance on baseURL.
+func sendPaths(baseURL string, paths []string) error {
+	for _, p := range paths {
+		info, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if info.IsDir() {
+			if err := uploadFolder(baseURL, p); err != nil {
+				return err
+			}
+		} else {
+			if err := uploadSingleFile(baseURL, p); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func uploadSingleFile(baseURL, path string) error {
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	go func() {
+		defer pw.Close()
+		defer mw.Close()
+		f, err := os.Open(path)
+		if err != nil {
+			_ = pw.CloseWithError(err)
+			return
+		}
+		defer f.Close()
+		part, err := mw.CreateFormFile("file", filepath.Base(path))
+		if err != nil {
+			_ = pw.CloseWithError(err)
+			return
+		}
+		if _, err := io.Copy(part, f); err != nil {
+			_ = pw.CloseWithError(err)
+		}
+	}()
+	resp, err := http.Post(baseURL+"/api/upload", mw.FormDataContentType(), pr)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("upload failed (%s)", resp.Status)
+	}
+	return nil
+}
+
+func uploadFolder(baseURL, root string) error {
+	folderName := filepath.Base(root)
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	go func() {
+		defer pw.Close()
+		defer mw.Close()
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			_ = mw.WriteField("path", folderName+"/"+filepath.ToSlash(rel))
+			f, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			part, err := mw.CreateFormFile("file", filepath.Base(path))
+			if err == nil {
+				_, err = io.Copy(part, f)
+			}
+			_ = f.Close()
+			return err
+		})
+		if err != nil {
+			_ = pw.CloseWithError(err)
+		}
+	}()
+	u := baseURL + "/api/upload?bundle=1&name=" + url.QueryEscape(folderName)
+	resp, err := http.Post(u, mw.FormDataContentType(), pr)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("bundle upload failed (%s)", resp.Status)
+	}
+	return nil
 }

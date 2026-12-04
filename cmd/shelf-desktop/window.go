@@ -23,6 +23,13 @@ func newAppWindow(url, dataDir string) *appWindow {
 	return &appWindow{url: url, dataDir: dataDir}
 }
 
+// IsOpen reports whether the desktop window is currently open.
+func (a *appWindow) IsOpen() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.open
+}
+
 // Show opens the native WebView2 window, or focuses it if already open.
 // When closed by the user, WebView2 is destroyed so background memory stays minimal.
 func (a *appWindow) Show() {
@@ -60,6 +67,7 @@ func (a *appWindow) Show() {
 
 		hwnd := uintptr(w.Window())
 		setDarkTitleBar(hwnd)
+		setWindowIcon(hwnd, shelfIconICO())
 
 		a.mu.Lock()
 		a.view = w
