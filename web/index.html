@@ -186,16 +186,16 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 @media(min-width:901px){
   :root[data-app="1"] body{height:100vh;overflow:hidden}
   :root[data-app="1"] .bar{max-width:none;padding:0 20px}
-  :root[data-app="1"] .grid{max-width:none;flex:1;min-height:0;padding:0;gap:0;grid-template-columns:340px 1fr;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  :root[data-app="1"] .grid{max-width:none;height:calc(100vh - 61px);flex:none;overflow:hidden;padding:0;gap:0;grid-template-columns:340px 1fr;grid-template-rows:100%;align-items:stretch}
   :root[data-app="1"] .side{position:static;height:100%;min-height:0;overflow-y:auto;padding:14px 16px;border-right:1px solid var(--ln);background:color-mix(in srgb,var(--p) 72%,var(--bg));display:flex;flex-direction:column;gap:12px}
   :root[data-app="1"] .side .card{box-shadow:none}
   :root[data-app="1"] .side .qr{width:152px;height:152px;padding:10px;margin:4px auto 12px}
   :root[data-app="1"] .side .row{padding:10px 16px}
   :root[data-app="1"] .side .stats div{padding:10px 16px}
-  :root[data-app="1"] main{height:100%;min-height:0;overflow-y:auto;padding:20px 24px 36px;align-content:start}
+  :root[data-app="1"] main{display:block!important;height:100%;min-height:0;overflow-y:auto;overflow-x:hidden;padding:20px 24px 36px}
+  :root[data-app="1"] main>section+section{margin-top:20px}
   :root[data-app="1"] .ft{max-width:none;margin-top:auto;padding:12px 2px 2px;border-top:1px solid var(--ln)}
 }
-*{scrollbar-width:thin;scrollbar-color:var(--ln2) transparent}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--ln2);border-radius:99px}
