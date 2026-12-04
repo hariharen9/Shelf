@@ -74,7 +74,7 @@ func (a *appWindow) Show() {
 		a.hwnd = hwnd
 		a.mu.Unlock()
 
-		w.Navigate(a.url)
+		w.Navigate(a.url + "/?app=1")
 		w.Run()
 		w.Destroy()
 

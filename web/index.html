@@ -182,6 +182,17 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .ft{max-width:1180px;width:100%;margin:0 auto;padding:14px 24px 20px;border-top:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mu)}
 .ft a,.ft button{color:var(--tx);font-weight:500;text-decoration:underline;text-decoration-color:var(--ln2);text-underline-offset:3px;transition:.15s}
 .ft a:hover,.ft button:hover{color:var(--ac);text-decoration-color:var(--ac)}
+/* desktop app split-pane mode (?app=1) */
+@media(min-width:901px){
+  :root[data-app="1"] body{height:100vh;overflow:hidden}
+  :root[data-app="1"] .bar{max-width:none;padding:0 20px}
+  :root[data-app="1"] .grid{max-width:none;flex:1;min-height:0;padding:0;gap:0;grid-template-columns:340px 1fr;align-items:stretch}
+  :root[data-app="1"] .side{position:static;height:100%;overflow-y:auto;padding:18px;border-right:1px solid var(--ln);background:color-mix(in srgb,var(--p) 72%,var(--bg));display:flex;flex-direction:column;gap:14px}
+  :root[data-app="1"] .side .card{box-shadow:none}
+  :root[data-app="1"] .side .qr{width:176px;height:176px;padding:12px;margin:8px auto 14px}
+  :root[data-app="1"] main{height:100%;overflow-y:auto;padding:20px 24px 36px;align-content:start}
+  :root[data-app="1"] .ft{max-width:none;margin-top:auto;padding:14px 2px 2px;border-top:1px solid var(--ln)}
+}
 .pgrid{display:grid;gap:10px;margin-top:14px}
 .pitem{padding:11px 13px;border-radius:10px;border:1px solid var(--ln);background:var(--p2)}
 .pitem strong{display:block;font-size:13px;font-weight:600;color:var(--tx);margin-bottom:2px}
@@ -376,6 +387,12 @@ const now=()=>Date.now()+skew;
 
 const savedTheme=localStorage.getItem("shelf_theme");
 if(savedTheme)document.documentElement.dataset.theme=savedTheme;
+if(new URLSearchParams(location.search).has("app")||sessionStorage.getItem("shelf_app")==="1"){
+  sessionStorage.setItem("shelf_app","1");
+  document.documentElement.dataset.app="1";
+  const ft=document.querySelector("footer.ft"),side=document.getElementById("side");
+  if(ft&&side)side.append(ft);
+}
 
 const human=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
 const ago=ms=>{const s=Math.max(0,Math.round(ms/1000));if(s<10)return"just now";if(s<60)return s+"s ago";const m=Math.round(s/60);if(m<60)return m+"m ago";const hr=Math.round(m/60);return hr<24?hr+"h ago":Math.round(hr/24)+"d ago"};
