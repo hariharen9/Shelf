@@ -241,8 +241,8 @@ func (m tuiModel) View() string {
 		bodyH = 10
 	}
 
-	// Left box must be wide enough to NEVER wrap the QR code.
-	leftW := maxInt(36, m.qrWidth+6)
+	// Left box must be wide enough to NEVER wrap the QR code or truncate URLs.
+	leftW := maxInt(40, m.qrWidth+6)
 	if leftW > innerW-38 {
 		leftW = maxInt(32, innerW/2-1)
 	}
@@ -360,8 +360,8 @@ func (m tuiModel) renderConnectBox(w, h int) string {
 	}
 	urlStyle := lipgloss.NewStyle().Foreground(colAccent).Underline(true)
 	rows = append(rows,
-		kv("phone", strings.TrimPrefix(m.cfg.shareURL, "http://"), urlStyle),
-		kv("this pc", fmt.Sprintf("localhost:%d", m.cfg.port), urlStyle),
+		kv("phone", m.cfg.shareURL, urlStyle),
+		kv("this pc", fmt.Sprintf("http://localhost:%d", m.cfg.port), urlStyle),
 		kv("data", m.cfg.dir, lipgloss.NewStyle().Foreground(colText)),
 	)
 
@@ -595,14 +595,28 @@ func (m tuiModel) renderFooter(w int) string {
 		return lipgloss.NewStyle().Background(colElev).Foreground(colText).Padding(0, 1).Render(key) +
 			lipgloss.NewStyle().Foreground(colMuted).Render(" "+label+"  ")
 	}
-	bar := k("↑↓", "select") + k("c", "copy") + k("o", "open") +
-		k("a", "add") + k("r", "remove") + k("d", "delete") +
-		k("p", "pin") + k("x", "clear") + k("?", "help") + k("q", "quit")
-
-	if m.status != "" {
-		return trunc(bar, w-len(m.status)-3) + "  " + lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render(m.status)
+	items := []string{
+		k("↑↓", "select"), k("c", "copy"), k("o", "open"),
+		k("a", "add"), k("r", "remove"), k("d", "delete"),
+		k("p", "pin"), k("x", "clear"), k("?", "help"), k("q", "quit"),
 	}
-	return trunc(bar, w)
+	var statusStr string
+	statusW := 0
+	if m.status != "" {
+		statusStr = lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render("  " + m.status)
+		statusW = lipgloss.Width(statusStr)
+	}
+	var out strings.Builder
+	curW := 0
+	for _, it := range items {
+		iw := lipgloss.Width(it)
+		if curW+iw+statusW > w {
+			break
+		}
+		out.WriteString(it)
+		curW += iw
+	}
+	return out.String() + statusStr
 }
 
 func (m tuiModel) renderHelp() string {

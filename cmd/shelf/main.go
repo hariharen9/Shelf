@@ -30,6 +30,7 @@ func main() {
 	maxFileFlag := flag.String("max-file", "", `max single file upload size (e.g. "500MB", "2GB")`)
 	maxStorageFlag := flag.String("max-storage", "", `max total storage budget (e.g. "5GB")`)
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full (false rejects uploads)")
+	openOnStart := flag.Bool("open", true, "automatically open http://localhost:<port> in your browser on startup")
 	plain := flag.Bool("plain", false, "use plain scrolling log output instead of the interactive TUI")
 	flag.Parse()
 
@@ -74,6 +75,10 @@ func main() {
 		Hub:      evHub,
 		Auth:     au,
 	})
+
+	if *openOnStart {
+		openBrowser(fmt.Sprintf("http://localhost:%d", *port))
+	}
 
 	isTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	if *plain || !isTTY {
