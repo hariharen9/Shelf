@@ -10,6 +10,9 @@ import (
 	"os/signal"
 	"path/filepath"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/mattn/go-isatty"
+
 	"shelf/auth"
 	"shelf/hub"
 	"shelf/netutil"
@@ -27,9 +30,8 @@ func main() {
 	maxFileFlag := flag.String("max-file", "", `max single file upload size (e.g. "500MB", "2GB")`)
 	maxStorageFlag := flag.String("max-storage", "", `max total storage budget (e.g. "5GB")`)
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full (false rejects uploads)")
+	plain := flag.Bool("plain", false, "use plain scrolling log output instead of the interactive TUI")
 	flag.Parse()
-
-	ui := tui{noColor: os.Getenv("NO_COLOR") != ""}
 
 	maxFile, err := netutil.ParseBytes(*maxFileFlag)
 	if err != nil {
@@ -66,40 +68,74 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	sigCh := make(chan os.Signal, 2)
-	signal.Notify(sigCh, os.Interrupt)
-	go func() {
-		<-sigCh
-		fmt.Println("\n  " + ui.dim("Stopping Shelf… (press Ctrl+C again to force quit)"))
-		cancel()
-		<-sigCh
-		os.Exit(1)
-	}()
-
-	ui.banner(*port, *dir, shareURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
-
-	events := evHub.SubscribeEvents()
-	go func() {
-		defer evHub.UnsubscribeEvents(events)
-		for {
-			select {
-			case ev := <-events:
-				ui.logEvent(ev)
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
 	srv := server.New(server.Config{
 		ShareURL: shareURL,
 		Store:    st,
 		Hub:      evHub,
 		Auth:     au,
 	})
-	if err := srv.Serve(ctx, ln); err != nil {
+
+	isTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
+	if *plain || !isTTY {
+		ui := plainUI{noColor: os.Getenv("NO_COLOR") != ""}
+		ui.banner(*port, *dir, shareURL, au.PIN(), au.GuestUpload(), au.GuestDelete(), *invert)
+
+		sigCh := make(chan os.Signal, 2)
+		signal.Notify(sigCh, os.Interrupt)
+		go func() {
+			<-sigCh
+			fmt.Println("\n  " + ui.dim("Stopping Shelf… (press Ctrl+C again to force quit)"))
+			cancel()
+			<-sigCh
+			os.Exit(1)
+		}()
+
+		events := evHub.SubscribeEvents()
+		go func() {
+			defer evHub.UnsubscribeEvents(events)
+			for {
+				select {
+				case ev := <-events:
+					ui.logEvent(ev)
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+
+		if err := srv.Serve(ctx, ln); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		fmt.Println("\n  " + ui.dim("Shelf stopped. Your items stay in "+*dir))
+		return
+	}
+
+	srvErr := make(chan error, 1)
+	go func() {
+		srvErr <- srv.Serve(ctx, ln)
+	}()
+
+	m := newTUIModel(tuiConfig{
+		port:     *port,
+		dir:      *dir,
+		shareURL: shareURL,
+		invertQR: *invert,
+		store:    st,
+		auth:     au,
+		hub:      evHub,
+		cancel:   cancel,
+	})
+	defer evHub.UnsubscribeEvents(m.eventsCh)
+
+	p := tea.NewProgram(m, tea.WithAltScreen())
+	if _, err := p.Run(); err != nil {
+		fmt.Println("TUI error:", err)
+	}
+	cancel()
+	if err := <-srvErr; err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	fmt.Println("\n  " + ui.dim("Shelf stopped. Your items stay in "+*dir))
+	fmt.Println("  Shelf stopped. Your items stay in " + *dir)
 }

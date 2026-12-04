@@ -28,6 +28,7 @@ type Session struct {
 
 // Manager encapsulates Shelf's host/guest access control and PIN sessions.
 type Manager struct {
+	pinMu       sync.RWMutex
 	pin         string
 	localIPs    map[string]bool
 	guestUpload atomic.Bool
@@ -104,7 +105,18 @@ func (m *Manager) saveSessionsLocked() {
 }
 
 // PIN returns the active PIN (empty if disabled).
-func (m *Manager) PIN() string { return m.pin }
+func (m *Manager) PIN() string {
+	m.pinMu.RLock()
+	defer m.pinMu.RUnlock()
+	return m.pin
+}
+
+// SetPIN updates the active PIN at runtime (empty disables PIN auth).
+func (m *Manager) SetPIN(pin string) {
+	m.pinMu.Lock()
+	m.pin = pin
+	m.pinMu.Unlock()
+}
 
 // GuestUpload reports whether non-host devices may add items.
 func (m *Manager) GuestUpload() bool { return m.guestUpload.Load() }
@@ -130,7 +142,7 @@ func (m *Manager) IsHost(r *http.Request) bool {
 
 // Authed reports whether r is authorized to access Shelf.
 func (m *Manager) Authed(r *http.Request) bool {
-	if m.pin == "" || m.IsHost(r) {
+	if m.PIN() == "" || m.IsHost(r) {
 		return true
 	}
 	c, err := r.Cookie(sessionCookieName)
@@ -199,7 +211,7 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 		PIN string `json:"pin"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in)
-	if subtle.ConstantTimeCompare([]byte(in.PIN), []byte(m.pin)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(in.PIN), []byte(m.PIN())) != 1 {
 		time.Sleep(time.Second)
 		http.Error(w, "wrong PIN", http.StatusForbidden)
 		return
