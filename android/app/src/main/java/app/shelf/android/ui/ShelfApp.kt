@@ -41,8 +41,6 @@ import app.shelf.android.R
 import app.shelf.android.model.BundleFile
 import app.shelf.android.model.ItemFilter
 import app.shelf.android.model.ShelfItem
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
@@ -53,19 +51,13 @@ fun ShelfApp(vm: ShelfViewModel) {
     val ui by vm.ui.collectAsState()
     val context = LocalContext.current
     var showNoteDialog by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
     var inspectNote by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) vm.uploadPickedUris(uris)
-    }
-
-    val qrLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val contents = result.contents?.trim()
-        if (!contents.isNullOrEmpty()) {
-            vm.pairAndConnect(contents)
-        }
     }
 
     LaunchedEffect(ui.toastMessage) {
@@ -338,17 +330,19 @@ fun ShelfApp(vm: ShelfViewModel) {
             ui = ui,
             onDismiss = { vm.setShowPairSheet(false) },
             onScanLan = { vm.scanLan() },
-            onScanQr = {
-                val opts = ScanOptions().apply {
-                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    setPrompt("Scan the QR code in Shelf on your PC")
-                    setBeepEnabled(false)
-                    setOrientationLocked(true)
-                }
-                qrLauncher.launch(opts)
-            },
+            onScanQr = { showQrScanner = true },
             onConnectUrl = { url, name -> vm.pairAndConnect(url, name) },
             onUnpair = { vm.unpair() }
+        )
+    }
+
+    if (showQrScanner) {
+        QrScannerDialog(
+            onResult = { code ->
+                showQrScanner = false
+                vm.pairAndConnect(code)
+            },
+            onDismiss = { showQrScanner = false }
         )
     }
 
