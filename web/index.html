@@ -186,8 +186,38 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .pitem{padding:11px 13px;border-radius:10px;border:1px solid var(--ln);background:var(--p2)}
 .pitem strong{display:block;font-size:13px;font-weight:600;color:var(--tx);margin-bottom:2px}
 .pitem span{font-size:12.5px;color:var(--mu);line-height:1.45;display:block}
-@media(max-width:900px){.grid{grid-template-columns:1fr}.side{position:static}.hd{display:none}.sub ul,.nt{margin-left:18px}}
-@media(max-width:640px){.bar{padding:0 14px}.grid{padding:16px 14px 64px}.main-r{flex-wrap:wrap;align-items:flex-start;padding:14px}.inf{flex:1 1 calc(100% - 60px)}.acts{width:100%;justify-content:flex-end;flex-wrap:wrap;padding-top:4px}.seg{width:100%}.seg button{flex:1;justify-content:center;padding:0 8px}.ft{padding:16px 14px 28px}}
+.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .28s cubic-bezier(.4,0,.2,1)}.fold>div{overflow:hidden}
+.mchev{display:none;align-items:center;gap:6px;color:var(--mu);font-size:11px;transition:transform .25s}
+@media(max-width:900px){
+  .grid{grid-template-columns:1fr}
+  main{order:-1}
+  .side{position:static}
+  .hd{display:none}
+  .sub ul,.nt{margin-left:18px}
+  .ch{cursor:pointer;padding:14px 18px}
+  .mchev{display:inline-flex}
+  .mfold .fold{grid-template-rows:0fr}
+  .mfold.open .fold{grid-template-rows:1fr}
+  .mfold.open .mchev .i{transform:rotate(180deg)}
+  .qr{width:152px;height:152px;padding:10px;margin:8px auto 14px}
+}
+@media(max-width:640px){
+  .bar{padding:0 14px;height:52px}
+  .grid{padding:14px 14px 56px;gap:14px}
+  main{gap:14px!important}
+  .tabs button{height:44px;font-size:13.5px}
+  .pane{padding:14px}
+  .opts{padding:8px 10px;gap:8px;margin-bottom:10px}
+  .zone{min-height:122px;padding:16px}
+  .zone .up{width:40px;height:40px;margin-bottom:10px}
+  .zone b{font-size:14.5px}
+  .search kbd{display:none}
+  .main-r{flex-wrap:wrap;align-items:flex-start;padding:13px 14px}
+  .inf{flex:1 1 calc(100% - 60px)}
+  .acts{width:100%;justify-content:flex-end;flex-wrap:wrap;padding-top:4px}
+  .seg{width:100%}.seg button{flex:1;justify-content:center;padding:0 8px}
+  .ft{padding:16px 14px 28px}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -231,21 +261,23 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 
 <div class="grid" id="grid">
 <aside class="side" id="side" hidden>
-  <section class="card" id="share">
-    <div class="ch"><span><svg class="i"><use href="#qr"/></svg>Connect device</span><svg class="i" style="color:var(--ok)"><use href="#wf"/></svg></div>
-    <div class="cb">
+  <section class="card mfold" id="share">
+    <div class="ch" data-fold="share"><span><svg class="i"><use href="#qr"/></svg>Connect device</span><span class="mchev"><span class="mono" id="mUrlHint"></span><svg class="i"><use href="#ch"/></svg></span><svg class="i hd" style="color:var(--ok)"><use href="#wf"/></svg></div>
+    <div class="fold"><div><div class="cb">
       <div class="qr"><u></u><u></u><u></u><u></u><img src="/qr.png" alt="QR Code"></div>
       <div class="lbl"><span>Network address</span><span class="mono" id="portLbl"></span></div>
       <div class="addr"><code id="url"></code><button class="btn" id="copyurl"><svg class="i"><use href="#cp"/></svg><span>Copy</span></button></div>
       <div class="alert" id="pinBox"><svg class="i" id="pinIco"><use href="#al"/></svg><div id="pinline"></div></div>
-    </div>
+    </div></div></div>
   </section>
-  <section class="card" id="hostbar">
-    <div class="ch"><span><svg class="i"><use href="#sl"/></svg>Host controls</span></div>
-    <div style="height:10px"></div>
-    <div class="row"><svg class="i"><use href="#up"/></svg><div><strong>Guests can upload</strong><small>Phones may add files and notes</small></div><label class="sw"><input type="checkbox" id="gu"><s></s></label></div>
-    <div class="row"><svg class="i"><use href="#tr"/></svg><div><strong>Guests can delete</strong><small>Phones may remove items</small></div><label class="sw"><input type="checkbox" id="gd"><s></s></label></div>
-    <div class="stats"><div><b id="stFiles">0</b><span>Files &amp; bundles</span></div><div><b id="st">0</b><span>Total items</span></div></div>
+  <section class="card mfold" id="hostbar">
+    <div class="ch" data-fold="hostbar"><span><svg class="i"><use href="#sl"/></svg>Host controls</span><span class="mchev"><svg class="i"><use href="#ch"/></svg></span></div>
+    <div class="fold"><div>
+      <div style="height:10px"></div>
+      <div class="row"><svg class="i"><use href="#up"/></svg><div><strong>Guests can upload</strong><small>Phones may add files and notes</small></div><label class="sw"><input type="checkbox" id="gu"><s></s></label></div>
+      <div class="row"><svg class="i"><use href="#tr"/></svg><div><strong>Guests can delete</strong><small>Phones may remove items</small></div><label class="sw"><input type="checkbox" id="gd"><s></s></label></div>
+      <div class="stats"><div><b id="stFiles">0</b><span>Files &amp; bundles</span></div><div><b id="st">0</b><span>Total items</span></div></div>
+    </div></div>
   </section>
 </aside>
 
@@ -637,6 +669,7 @@ function render(){
 
   if(me.host){
     $("#url").textContent=me.url;
+    $("#mUrlHint").textContent=me.url.replace(/^https?:\/\//,"");
     try{$("#portLbl").textContent=":"+new URL(me.url).port}catch(e){}
     $("#gu").checked=me.guestUpload;$("#gd").checked=me.guestDelete;
     const pb=$("#pinBox"),pi=$("#pinIco"),pl=$("#pinline");
@@ -662,6 +695,10 @@ function render(){
   else if(!shown.length)L.append(h("div","empty","No matching items."));
   else for(const it of shown)L.append(buildRow(it,me));
 }
+
+document.querySelectorAll("[data-fold]").forEach(ch=>{
+  ch.onclick=()=>{if(matchMedia("(max-width:900px)").matches)document.getElementById(ch.dataset.fold).classList.toggle("open")};
+});
 
 function tick(){
   document.querySelectorAll("[data-t]").forEach(s=>s.textContent=ago(now()-s.dataset.t));
