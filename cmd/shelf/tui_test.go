@@ -22,9 +22,9 @@ func TestTUIRenderFitsViewportAndUnwrappedQR(t *testing.T) {
 	defer cancel()
 
 	m := newTUIModel(tuiConfig{
-		port:     8080,
+		port:     7373,
 		dir:      "./shelf-data",
-		shareURL: "http://192.168.0.100:8080",
+		shareURL: "http://192.168.0.100:7373",
 		store:    st,
 		auth:     auth.NewManager("", true, false),
 		hub:      hub.New(),

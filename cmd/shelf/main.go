@@ -21,7 +21,7 @@ import (
 )
 
 func main() {
-	port := flag.Int("port", 8080, "port to listen on")
+	port := flag.Int("port", 7373, "port to listen on")
 	dir := flag.String("dir", "./shelf-data", "where shelf data is stored")
 	guest := flag.Bool("guest-upload", true, "let other devices add files/text (=false for pull-only)")
 	gdel := flag.Bool("guest-delete", false, "let other devices remove single items")

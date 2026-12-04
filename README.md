@@ -36,7 +36,7 @@ go build -o shelf.exe ./cmd/shelf
 ./shelf.exe
 ```
 
-Then open **`http://localhost:8080`** on your PC, or scan the terminal QR code from any phone or tablet on the same Wi-Fi network.
+Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code from any phone or tablet on the same Wi-Fi network.
 
 > **Windows Firewall tip:** If your phone can't connect, allow `shelf` through Windows Defender Firewall for **Private networks**.
 
@@ -46,7 +46,7 @@ Then open **`http://localhost:8080`** on your PC, or scan the terminal QR code f
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `-port` | `8080` | TCP port to listen on (`0.0.0.0`) |
+| `-port` | `7373` | TCP port to listen on (`0.0.0.0`) |
 | `-dir` | `./shelf-data` | Directory for `index.json`, `files/`, `tmp/`, `sessions.json`, and `audit.json` |
 | `-guest-upload` | `true` | Allow other devices to upload files/notes (`false` for pull-only mode) |
 | `-guest-delete` | `false` | Allow other devices to remove individual items |
