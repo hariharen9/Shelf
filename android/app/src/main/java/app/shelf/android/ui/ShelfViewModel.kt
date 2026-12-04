@@ -1,0 +1,378 @@
+package app.shelf.android.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.shelf.android.data.LanDiscovery
+import app.shelf.android.data.PinRequiredException
+import app.shelf.android.data.PrefsStore
+import app.shelf.android.data.ShelfApiClient
+import app.shelf.android.model.DiscoveredServer
+import app.shelf.android.model.ItemFilter
+import app.shelf.android.model.PairedServer
+import app.shelf.android.model.SharePayload
+import app.shelf.android.model.ShelfItem
+import app.shelf.android.model.ShelfState
+import app.shelf.android.model.UploadProgress
+import app.shelf.android.model.BundleFile
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.Closeable
+
+enum class ConnStatus {
+    CONNECTING,
+    CONNECTED,
+    PIN_REQUIRED,
+    DISCONNECTED,
+    UNPAIRED
+}
+
+data class ShelfUiState(
+    val status: ConnStatus = ConnStatus.CONNECTING,
+    val paired: PairedServer? = null,
+    val state: ShelfState? = null,
+    val discovered: List<DiscoveredServer> = emptyList(),
+    val isScanning: Boolean = false,
+    val showPairSheet: Boolean = false,
+    val pinError: String? = null,
+    val filter: ItemFilter = ItemFilter.ALL,
+    val query: String = "",
+    val uploadProgress: UploadProgress? = null,
+    val pendingShare: SharePayload? = null,
+    val toastMessage: String? = null,
+    val revealedNotes: Map<String, String> = emptyMap()
+)
+
+class ShelfViewModel(application: Application) : AndroidViewModel(application) {
+    val prefs = PrefsStore(application)
+    val api = ShelfApiClient(prefs)
+
+    private val _ui = MutableStateFlow(ShelfUiState(paired = prefs.getPairedServer()))
+    val ui: StateFlow<ShelfUiState> = _ui.asStateFlow()
+
+    private var sseHandle: Closeable? = null
+    private var connectJob: Job? = null
+
+    init {
+        autoConnect()
+    }
+
+    fun autoConnect() {
+        connectJob?.cancel()
+        connectJob = viewModelScope.launch {
+            val saved = prefs.getPairedServer()
+            _ui.update { it.copy(paired = saved, isScanning = true) }
+
+            if (saved == null) {
+                _ui.update { it.copy(status = ConnStatus.UNPAIRED, showPairSheet = true) }
+                val found = LanDiscovery.discover()
+                _ui.update { it.copy(discovered = found, isScanning = false) }
+                return@launch
+            }
+
+            _ui.update { it.copy(status = ConnStatus.CONNECTING) }
+            val probeDeferred = async { api.fetchState(saved.url, fastProbe = true) }
+            val discDeferred = async { LanDiscovery.discover(1000) }
+
+            val probeRes = probeDeferred.await()
+            val found = discDeferred.await()
+            _ui.update { it.copy(discovered = found, isScanning = false) }
+
+            if (probeRes.isSuccess) {
+                onConnected(saved, probeRes.getOrThrow())
+                return@launch
+            }
+            if (probeRes.exceptionOrNull() is PinRequiredException) {
+                _ui.update { it.copy(status = ConnStatus.PIN_REQUIRED, pinError = null) }
+                return@launch
+            }
+
+            // If saved IP didn't answer (e.g. DHCP change), match by PC hostname on LAN.
+            val matched = found.firstOrNull { it.name.equals(saved.name, ignoreCase = true) }
+                ?: if (found.size == 1 && saved.name == "Shelf PC") found.first() else null
+
+            if (matched != null) {
+                val updated = PairedServer(name = matched.name, url = matched.url)
+                prefs.savePairedServer(updated)
+                connectTo(updated)
+            } else {
+                _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+            }
+        }
+    }
+
+    fun scanLan() {
+        viewModelScope.launch {
+            _ui.update { it.copy(isScanning = true) }
+            val found = LanDiscovery.discover(1300)
+            _ui.update { it.copy(discovered = found, isScanning = false) }
+        }
+    }
+
+    fun pairAndConnect(url: String, name: String? = null) {
+        val clean = normalizeUrl(url) ?: run {
+            showToast("Invalid URL")
+            return
+        }
+        val pcName = name?.takeIf { it.isNotBlank() }
+            ?: _ui.value.discovered.firstOrNull { it.url == clean }?.name
+            ?: clean.removePrefix("http://").removePrefix("https://")
+        val target = PairedServer(name = pcName, url = clean)
+        prefs.savePairedServer(target)
+        _ui.update { it.copy(paired = target, showPairSheet = false) }
+        connectTo(target)
+    }
+
+    fun unpair() {
+        closeSse()
+        prefs.clearPairedServer()
+        _ui.update {
+            it.copy(
+                paired = null,
+                state = null,
+                status = ConnStatus.UNPAIRED,
+                showPairSheet = true
+            )
+        }
+        scanLan()
+    }
+
+    private fun connectTo(target: PairedServer) {
+        closeSse()
+        viewModelScope.launch {
+            _ui.update { it.copy(status = ConnStatus.CONNECTING, paired = target) }
+            val res = api.fetchState(target.url, fastProbe = false)
+            res.onSuccess { st ->
+                onConnected(target, st)
+            }.onFailure { err ->
+                if (err is PinRequiredException) {
+                    _ui.update { it.copy(status = ConnStatus.PIN_REQUIRED, pinError = null) }
+                } else {
+                    _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+                }
+            }
+        }
+    }
+
+    private fun onConnected(target: PairedServer, st: ShelfState) {
+        _ui.update {
+            it.copy(
+                status = ConnStatus.CONNECTED,
+                paired = target,
+                state = st,
+                pinError = null,
+                showPairSheet = false
+            )
+        }
+        startSse(target.url)
+        processPendingShareIfReady()
+    }
+
+    private fun startSse(url: String) {
+        closeSse()
+        sseHandle = api.subscribeEvents(
+            baseUrl = url,
+            onUpdate = { refreshState() },
+            onError = {
+                viewModelScope.launch {
+                    delay(1500)
+                    if (_ui.value.paired?.url == url && _ui.value.status == ConnStatus.CONNECTED) {
+                        refreshState()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun closeSse() {
+        runCatching { sseHandle?.close() }
+        sseHandle = null
+    }
+
+    fun refreshState() {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            api.fetchState(target.url, fastProbe = false).onSuccess { st ->
+                _ui.update { it.copy(status = ConnStatus.CONNECTED, state = st) }
+            }.onFailure { err ->
+                if (err is PinRequiredException) {
+                    closeSse()
+                    _ui.update { it.copy(status = ConnStatus.PIN_REQUIRED) }
+                } else {
+                    _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+                }
+            }
+        }
+    }
+
+    fun submitPin(pin: String) {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            api.login(target.url, pin.trim()).onSuccess {
+                connectTo(target)
+            }.onFailure { err ->
+                _ui.update { it.copy(pinError = err.message ?: "Wrong PIN") }
+            }
+        }
+    }
+
+    fun setFilter(f: ItemFilter) {
+        _ui.update { it.copy(filter = f) }
+    }
+
+    fun setQuery(q: String) {
+        _ui.update { it.copy(query = q) }
+    }
+
+    fun setShowPairSheet(show: Boolean) {
+        _ui.update { it.copy(showPairSheet = show) }
+        if (show) scanLan()
+    }
+
+    fun handleIncomingShare(payload: SharePayload) {
+        if (payload.isEmpty) return
+        _ui.update { it.copy(pendingShare = payload) }
+        processPendingShareIfReady()
+    }
+
+    fun clearPendingShare() {
+        _ui.update { it.copy(pendingShare = null) }
+    }
+
+    private fun processPendingShareIfReady() {
+        val payload = _ui.value.pendingShare ?: return
+        if (_ui.value.status != ConnStatus.CONNECTED) return
+        val target = _ui.value.paired ?: return
+        _ui.update { it.copy(pendingShare = null) }
+
+        viewModelScope.launch {
+            if (payload.uris.isNotEmpty()) {
+                uploadUris(target.url, payload.uris)
+            } else if (!payload.text.isNullOrBlank()) {
+                api.addNote(target.url, payload.text.trim()).onSuccess {
+                    showToast("Shared note to ${target.name}")
+                    refreshState()
+                }.onFailure {
+                    showToast(it.message ?: "Failed to share note")
+                }
+            }
+        }
+    }
+
+    fun uploadPickedUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            uploadUris(target.url, uris)
+        }
+    }
+
+    private suspend fun uploadUris(baseUrl: String, uris: List<Uri>) {
+        val resolver = getApplication<Application>().contentResolver
+        var okCount = 0
+        for ((idx, uri) in uris.withIndex()) {
+            val res = api.uploadUri(baseUrl, resolver, uri) { sent, total, name ->
+                _ui.update {
+                    it.copy(
+                        uploadProgress = UploadProgress(
+                            totalFiles = uris.size,
+                            currentIndex = idx + 1,
+                            currentName = name,
+                            bytesSent = sent,
+                            totalBytes = total
+                        )
+                    )
+                }
+            }
+            if (res.isSuccess) {
+                okCount++
+            } else {
+                showToast(res.exceptionOrNull()?.message ?: "Upload failed")
+            }
+        }
+        _ui.update { it.copy(uploadProgress = null) }
+        if (okCount > 0) {
+            showToast(if (okCount == 1) "Uploaded 1 file" else "Uploaded $okCount files")
+            refreshState()
+        }
+    }
+
+    fun addNote(text: String) {
+        val target = _ui.value.paired ?: return
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            api.addNote(target.url, text.trim()).onSuccess {
+                showToast("Note added")
+                refreshState()
+            }.onFailure {
+                showToast(it.message ?: "Failed to add note")
+            }
+        }
+    }
+
+    fun revealNote(item: ShelfItem) {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            api.revealNote(target.url, item.id).onSuccess { (text, burned) ->
+                _ui.update { it.copy(revealedNotes = it.revealedNotes + (item.id to text)) }
+                if (burned) refreshState()
+            }.onFailure {
+                showToast(it.message ?: "Could not reveal note")
+            }
+        }
+    }
+
+    fun downloadItem(item: ShelfItem, bundleFile: BundleFile? = null) {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            showToast("Downloading ${bundleFile?.name ?: item.name}...")
+            api.downloadToDownloads(getApplication(), target.url, item, bundleFile)
+                .onSuccess { savedName ->
+                    showToast("Saved to Downloads/Shelf/$savedName")
+                }
+                .onFailure {
+                    showToast(it.message ?: "Download failed")
+                }
+        }
+    }
+
+    fun deleteItem(item: ShelfItem) {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            api.deleteItem(target.url, item.id).onSuccess {
+                refreshState()
+            }.onFailure {
+                showToast(it.message ?: "Delete failed")
+            }
+        }
+    }
+
+    fun showToast(msg: String) {
+        _ui.update { it.copy(toastMessage = msg) }
+    }
+
+    fun clearToast() {
+        _ui.update { it.copy(toastMessage = null) }
+    }
+
+    private fun normalizeUrl(raw: String): String? {
+        var s = raw.trim()
+        if (s.isEmpty()) return null
+        if (!s.startsWith("http://") && !s.startsWith("https://")) {
+            s = "http://$s"
+        }
+        return s.trimEnd('/')
+    }
+
+    override fun onCleared() {
+        closeSse()
+        super.onCleared()
+    }
+}

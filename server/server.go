@@ -68,6 +68,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	defer cancelBg()
 	go s.runSweeper(bgCtx)
 	go s.runAuditRecorder(bgCtx)
+	go s.runDiscovery(bgCtx)
 
 	httpSrv := &http.Server{
 		Handler:           s.handler,

@@ -34,3 +34,8 @@ go.work.sum
 .vscode/
 shelf-data/
 dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/

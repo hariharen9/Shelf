@@ -1,0 +1,439 @@
+package app.shelf.android.data
+
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import app.shelf.android.model.BundleFile
+import app.shelf.android.model.ShelfItem
+import app.shelf.android.model.ShelfMe
+import app.shelf.android.model.ShelfState
+import app.shelf.android.model.ShelfStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.Closeable
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+class PinRequiredException : Exception("PIN required")
+
+class ShelfApiClient(private val prefs: PrefsStore) {
+
+    private val cookieJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            for (c in cookies) {
+                prefs.saveCookie(url.host, c.name, c.value)
+            }
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            return prefs.getCookiesForHost(url.host).mapNotNull { (k, v) ->
+                if (v.isEmpty()) null
+                else Cookie.Builder().domain(url.host).path("/").name(k).value(v).build()
+            }
+        }
+    }
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .cookieJar(cookieJar)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private val probeHttp: OkHttpClient = http.newBuilder()
+        .connectTimeout(1500, TimeUnit.MILLISECONDS)
+        .readTimeout(2000, TimeUnit.MILLISECONDS)
+        .build()
+
+    private val sseHttp: OkHttpClient = http.newBuilder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    suspend fun fetchState(baseUrl: String, fastProbe: Boolean = false): Result<ShelfState> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val client = if (fastProbe) probeHttp else http
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/state")
+                    .header("Accept", "application/json")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) throw PinRequiredException()
+                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                    val body = resp.body?.string() ?: error("Empty response")
+                    parseState(body)
+                }
+            }
+        }
+
+    suspend fun login(baseUrl: String, pin: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().put("pin", pin).toString()
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/login")
+                .post(payload.toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error(if (resp.code == 403) "Wrong PIN" else "Login failed (${resp.code})")
+                }
+            }
+        }
+    }
+
+    suspend fun addNote(baseUrl: String, text: String, ttl: Int = 0): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val payload = JSONObject()
+                    .put("text", text)
+                    .put("ttl", ttl)
+                    .toString()
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/note")
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) throw PinRequiredException()
+                    if (!resp.isSuccessful) error("Failed (${resp.code})")
+                }
+            }
+        }
+
+    suspend fun revealNote(baseUrl: String, id: String): Result<Pair<String, Boolean>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/items/$id/reveal")
+                    .post("".toRequestBody(null))
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) throw PinRequiredException()
+                    if (!resp.isSuccessful) error("Failed (${resp.code})")
+                    val json = JSONObject(resp.body?.string() ?: "{}")
+                    json.optString("text") to json.optBoolean("burned", false)
+                }
+            }
+        }
+
+    suspend fun deleteItem(baseUrl: String, id: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/items/$id")
+                    .delete()
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) throw PinRequiredException()
+                    if (!resp.isSuccessful) error("Delete failed (${resp.code})")
+                }
+            }
+        }
+
+    suspend fun uploadUri(
+        baseUrl: String,
+        resolver: ContentResolver,
+        uri: Uri,
+        ttl: Int = 0,
+        onProgress: (bytesSent: Long, totalBytes: Long, fileName: String) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (name, size) = queryFileMeta(resolver, uri)
+            val chunkThreshold = 8L * 1024L * 1024L
+            if (size > chunkThreshold) {
+                uploadChunked(baseUrl, resolver, uri, name, size, ttl, onProgress)
+            } else {
+                uploadMultipart(baseUrl, resolver, uri, name, size, ttl, onProgress)
+            }
+        }
+    }
+
+    private fun uploadMultipart(
+        baseUrl: String,
+        resolver: ContentResolver,
+        uri: Uri,
+        name: String,
+        size: Long,
+        ttl: Int,
+        onProgress: (Long, Long, String) -> Unit
+    ) {
+        val mime = (resolver.getType(uri) ?: "application/octet-stream").toMediaTypeOrNull()
+        val fileBody = object : RequestBody() {
+            override fun contentType() = mime
+            override fun contentLength() = if (size > 0) size else -1L
+            override fun writeTo(sink: BufferedSink) {
+                resolver.openInputStream(uri)?.use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        sink.write(buf, 0, read)
+                        sent += read
+                        onProgress(sent, size.coerceAtLeast(sent), name)
+                    }
+                } ?: error("Cannot open file $name")
+            }
+        }
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("files", name, fileBody)
+            .build()
+
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/upload?ttl=$ttl")
+            .post(body)
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (resp.code == 401) throw PinRequiredException()
+            if (!resp.isSuccessful) error("Upload failed (${resp.code})")
+        }
+    }
+
+    private fun uploadChunked(
+        baseUrl: String,
+        resolver: ContentResolver,
+        uri: Uri,
+        name: String,
+        size: Long,
+        ttl: Int,
+        onProgress: (Long, Long, String) -> Unit
+    ) {
+        val initJson = JSONObject()
+            .put("name", name)
+            .put("size", size)
+            .put("ttl", ttl)
+            .toString()
+        val initReq = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/upload/init")
+            .post(initJson.toRequestBody("application/json".toMediaType()))
+            .build()
+        val (uploadId, chunkSize) = http.newCall(initReq).execute().use { resp ->
+            if (resp.code == 401) throw PinRequiredException()
+            if (!resp.isSuccessful) error("Upload init failed (${resp.code})")
+            val j = JSONObject(resp.body?.string() ?: "{}")
+            j.getString("uploadId") to j.optInt("chunkSize", 4 * 1024 * 1024)
+        }
+
+        resolver.openInputStream(uri)?.use { input ->
+            val buf = ByteArray(chunkSize)
+            var offset = 0L
+            while (true) {
+                var filled = 0
+                while (filled < chunkSize) {
+                    val n = input.read(buf, filled, chunkSize - filled)
+                    if (n <= 0) break
+                    filled += n
+                }
+                if (filled == 0) break
+                val chunkBody = buf.toRequestBody("application/octet-stream".toMediaType(), 0, filled)
+                val putReq = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/upload/chunk/$uploadId?offset=$offset")
+                    .put(chunkBody)
+                    .build()
+                http.newCall(putReq).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Chunk failed (${resp.code})")
+                }
+                offset += filled
+                onProgress(offset, size, name)
+            }
+        } ?: error("Cannot open file $name")
+
+        val finReq = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/upload/finish/$uploadId")
+            .post("".toRequestBody(null))
+            .build()
+        http.newCall(finReq).execute().use { resp ->
+            if (!resp.isSuccessful) error("Upload finish failed (${resp.code})")
+        }
+    }
+
+    suspend fun downloadToDownloads(
+        context: Context,
+        baseUrl: String,
+        item: ShelfItem,
+        bundleFile: BundleFile? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = baseUrl.trimEnd('/')
+            val url = if (bundleFile != null) {
+                "$cleanBase/dl/${item.id}?file=${URLEncoder.encode(bundleFile.id, "UTF-8")}&dl=1"
+            } else {
+                "$cleanBase/dl/${item.id}?dl=1"
+            }
+            val fileName = when {
+                bundleFile != null -> File(bundleFile.name).name
+                item.kind == "bundle" -> "${item.name.ifBlank { "bundle" }}.zip"
+                else -> item.name.ifBlank { "shelf-${item.id}" }
+            }
+
+            val req = Request.Builder().url(url).build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Download failed (${resp.code})")
+                val body = resp.body ?: error("Empty download")
+                val mime = resp.header("Content-Type") ?: "application/octet-stream"
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, mime)
+                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Shelf")
+                    }
+                    val destUri = context.contentResolver.insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        values
+                    ) ?: error("Could not create download entry")
+                    context.contentResolver.openOutputStream(destUri)?.use { out ->
+                        body.byteStream().copyTo(out)
+                    } ?: error("Could not write download")
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Shelf"
+                    )
+                    dir.mkdirs()
+                    FileOutputStream(File(dir, fileName)).use { out ->
+                        body.byteStream().copyTo(out)
+                    }
+                }
+                fileName
+            }
+        }
+    }
+
+    fun subscribeEvents(
+        baseUrl: String,
+        onUpdate: () -> Unit,
+        onError: () -> Unit
+    ): Closeable {
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/events")
+            .header("Accept", "text/event-stream")
+            .build()
+        val call = sseHttp.newCall(req)
+        val thread = Thread {
+            try {
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        onError()
+                        return@use
+                    }
+                    val reader = BufferedReader(InputStreamReader(resp.body!!.byteStream()))
+                    while (!Thread.currentThread().isInterrupted) {
+                        val line = reader.readLine() ?: break
+                        if (line.startsWith("data:")) {
+                            onUpdate()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                if (!call.isCanceled()) onError()
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        return Closeable {
+            call.cancel()
+            thread.interrupt()
+        }
+    }
+
+    private fun queryFileMeta(resolver: ContentResolver, uri: Uri): Pair<String, Long> {
+        var name = "file_${System.currentTimeMillis()}"
+        var size = -1L
+        resolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIdx >= 0) c.getString(nameIdx)?.let { if (it.isNotBlank()) name = it }
+                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIdx >= 0 && !c.isNull(sizeIdx)) size = c.getLong(sizeIdx)
+            }
+        }
+        return name to size
+    }
+
+    private fun parseState(raw: String): ShelfState {
+        val root = JSONObject(raw)
+        val meObj = root.optJSONObject("me") ?: JSONObject()
+        val me = ShelfMe(
+            host = meObj.optBoolean("host", false),
+            guestUpload = meObj.optBoolean("guestUpload", true),
+            guestDelete = meObj.optBoolean("guestDelete", false),
+            url = meObj.optString("url", "")
+        )
+        val storObj = root.optJSONObject("storage") ?: JSONObject()
+        val storage = ShelfStorage(
+            used = storObj.optLong("used", 0L),
+            maxStorage = storObj.optLong("maxStorage", 0L),
+            maxFileSize = storObj.optLong("maxFileSize", 0L)
+        )
+        val arr = root.optJSONArray("items") ?: JSONArray()
+        val items = buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val filesArr = o.optJSONArray("files")
+                val files = if (filesArr != null) {
+                    buildList {
+                        for (j in 0 until filesArr.length()) {
+                            val f = filesArr.getJSONObject(j)
+                            add(
+                                BundleFile(
+                                    id = f.optString("id"),
+                                    name = f.optString("name"),
+                                    size = f.optLong("size", 0L),
+                                    img = f.optBoolean("img", false)
+                                )
+                            )
+                        }
+                    }
+                } else emptyList()
+
+                add(
+                    ShelfItem(
+                        id = o.optString("id"),
+                        kind = o.optString("kind", "file"),
+                        name = o.optString("name", ""),
+                        text = o.optString("text", ""),
+                        size = o.optLong("size", 0L),
+                        time = o.optLong("time", 0L),
+                        expires = o.optLong("expires", 0L),
+                        from = o.optString("from", ""),
+                        hits = o.optInt("hits", 0),
+                        maxHits = o.optInt("maxHits", 0),
+                        img = o.optBoolean("img", false),
+                        files = files
+                    )
+                )
+            }
+        }
+        return ShelfState(
+            me = me,
+            items = items,
+            now = root.optLong("now", System.currentTimeMillis()),
+            storage = storage
+        )
+    }
+}
