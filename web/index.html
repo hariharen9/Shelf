@@ -136,7 +136,7 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .main-r{display:flex;align-items:center;gap:14px;padding:14px 18px;transition:background .15s}
 .it:hover>.main-r{background:var(--p2)}
 .th{flex:none;width:44px;height:44px;border-radius:11px;border:1px solid var(--ln);display:grid;place-items:center;font:600 10px "Geist Mono",monospace;letter-spacing:.04em;overflow:hidden;color:var(--mu);background:var(--p2)}
-.th.pdf{color:#e5584a;background:rgba(229,88,74,.1)}.th.zip{color:var(--wr);background:var(--wrs)}.th.vid{color:#3fae8c;background:rgba(63,174,140,.1)}.th.aud{color:#a855f7;background:rgba(168,85,247,.1)}.th.code{color:#3b82f6;background:rgba(59,130,246,.1)}.th.fire{color:var(--ac);background:var(--acs)}
+.th.pdf{color:#e5584a;background:rgba(229,88,74,.1)}.th.zip{color:var(--wr);background:var(--wrs)}.th.vid{color:#3fae8c;background:rgba(63,174,140,.1)}.th.aud{color:#a855f7;background:rgba(168,85,247,.1)}.th.code{color:#3b82f6;background:rgba(59,130,246,.1)}.th.note{color:#3b82f6;background:rgba(59,130,246,.1)}.th.fire{color:var(--ac);background:var(--acs)}
 .th img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
 .inf{flex:1;min-width:0}
 .nm{font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
@@ -342,9 +342,9 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
   <div class="mfoot"><button class="btn" id="cmCancel" type="button">Cancel</button><button class="btn dg" id="cmOk" type="button">Confirm</button></div>
 </div>
 
-<!-- Reveal One-Time Note Modal -->
+<!-- Reveal / View Note Modal -->
 <div class="card modal sm" id="rmodal">
-  <div class="mb"><h3>🔥 One-Time Note</h3><p>This note has been burned from the server.</p><pre class="mpre" id="rmText"></pre></div>
+  <div class="mb"><h3 id="rmTitle">🔥 One-Time Note</h3><p id="rmSub">This note has been burned from the server.</p><pre class="mpre" id="rmText"></pre></div>
   <div class="mfoot"><button class="btn pri" id="rmCopy" type="button"><svg class="i"><use href="#cp"/></svg><span>Copy</span></button><button class="btn" id="rmClose" type="button">Close</button></div>
 </div>
 
@@ -580,11 +580,16 @@ function buildRow(it,me){
   let first=true;
   if(it.kind==="bundle"){addM(h("span",null,(it.files?it.files.length:0)+" files"),first);first=false}
   if(it.kind!=="note"){addM(h("span","mono",human(it.size)),first);first=false}
+  else if(!it.maxHits){addM(h("span","mono",human((it.text||"").length).replace(" B"," chars")),first);first=false}
   if(it.from){addM(h("span",null,it.from),first);first=false}
   const tEl=h("span",null,ago(now()-it.time));tEl.dataset.t=it.time;addM(tEl,first);first=false;
   if(it.hits){addM(h("span",null,it.hits+(it.hits>1?" pulls":" pull")),first)}
   if(it.expires){const eEl=h("span","tag");eEl.innerHTML=ic("cl");const sp=h("span",null,"Expires in "+left(it.expires-now()));sp.dataset.e=it.expires;eEl.append(sp);addM(eEl,false)}
   if(it.maxHits){const fEl=h("span","tag f");fEl.innerHTML=ic("fl")+"One-time";addM(fEl,false)}
+
+  const trimmedNote=it.kind==="note"?(it.text||"").trim():"";
+  const isURL=it.kind==="note"&&!it.maxHits&&/^https?:\/\/\S+$/i.test(trimmedNote);
+  const hasMoreNote=it.kind==="note"&&!it.maxHits&&(trimmedNote.includes("\n")||trimmedNote.length>72);
 
   const acts=h("div","acts");
   if(it.kind==="note"){
@@ -592,14 +597,27 @@ function buildRow(it,me){
       const b=h("button","btn fire");b.innerHTML=ic("eye")+"<span>Reveal &amp; Copy</span>";
       b.onclick=async()=>{
         const r=await api("POST","/api/items/"+it.id+"/reveal");if(!r.ok)return;
-        const d=await r.json();$("#rmText").textContent=d.text;
-        $("#rmCopy").onclick=()=>copy(d.text,$("#rmCopy"));
+        const d=await r.json();
+        $("#rmTitle").textContent="🔥 One-Time Note";$("#rmSub").textContent="This note has been burned from the server.";
+        $("#rmText").textContent=d.text;$("#rmCopy").onclick=()=>copy(d.text,$("#rmCopy"));
         $("#rmodal").classList.add("on");$("#scrim").classList.add("on");
         copy(d.text,b);refresh();
       };
       acts.append(b);
     }else{
-      const b=h("button","btn");b.innerHTML=ic("cp")+"<span>Copy</span>";
+      if(isURL){
+        const oa=h("a","btn");oa.href=trimmedNote;oa.target="_blank";oa.rel="noopener noreferrer";
+        oa.innerHTML=ic("eye")+"Open";acts.append(oa);
+      }else if(hasMoreNote){
+        const vb=h("button","btn");vb.innerHTML=ic("eye")+"View";
+        vb.onclick=()=>{
+          $("#rmTitle").textContent="Text Note";$("#rmSub").textContent=(it.from?it.from+" · ":"")+ago(now()-it.time);
+          $("#rmText").textContent=trimmedNote;$("#rmCopy").onclick=()=>copy(it.text,$("#rmCopy"));
+          $("#rmodal").classList.add("on");$("#scrim").classList.add("on");
+        };
+        acts.append(vb);
+      }
+      const b=h("button","btn pri");b.innerHTML=ic("cp")+"<span>Copy</span>";
       b.onclick=()=>copy(it.text,b);acts.append(b);
     }
   }else if(it.kind==="bundle"){
@@ -621,10 +639,11 @@ function buildRow(it,me){
     acts.append(rm);
   }
 
-  const title=it.kind==="note"?(it.maxHits?"One-time secret note":it.text.split("\n")[0].slice(0,64)):it.name;
+  const firstLine=trimmedNote.split(/\r?\n/).find(l=>l.trim())||"Text note";
+  const title=it.kind==="note"?(it.maxHits?"One-time secret note":firstLine.slice(0,72)):it.name;
   const card=h("div","it",h("div","main-r",th,h("div","inf",h("div","nm",title),mt),acts));
 
-  if(it.kind==="note"&&!it.maxHits)card.append(h("div","nt",it.text));
+  if(hasMoreNote)card.append(h("div","nt",trimmedNote));
   if(it.kind==="bundle"){
     const isOpen=openBundles.has(it.id);
     const ul=h("ul",null,...(it.files||[]).map(bf=>{
