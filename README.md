@@ -1,56 +1,117 @@
+<div align="center">
+
+<img src="assets/icon.png" alt="Shelf Icon" width="96" height="96" />
+
 # Shelf
 
-**A fast, self-contained local-network portal for sharing files, folders, and text across your devices.**
+**Your personal, zero-cloud local-network dropbox for instant file, folder, and note transfers across PC, Browser, and Android.**
 
-Run Shelf on your PC, scan the terminal QR code with your phone, and immediately push or pull files, folders, and notes over your Wi-Fi—no cloud, no accounts, no cables, and no app install required.
+Run Shelf on your PC, pair once, and move files, folders, and snippets across every device on your Wi-Fi — **no cloud, no accounts, no cables, no compression, no limits.**
+
+[![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://go.dev/)
+[![Windows](https://img.shields.io/badge/Windows-WebView2%20%2B%20Tray-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#windows-desktop--tray-app)
+[![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=black)](#android-companion-app)
+[![LAN Only](https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi-F97316?style=for-the-badge)](#architecture)
+[![Zero Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=for-the-badge)](#why-shelf)
+
+<br />
+
+[Quick Start](#-quick-start) · [Windows App](#-windows-desktop--tray-app) · [Android App](#-android-companion-app) · [CLI & Flags](#-cli-flags) · [Architecture](#-architecture) · [HTTP API](#-http-api)
+
+</div>
 
 ---
 
-## Highlights
+## ✨ Why Shelf?
 
-- **Single-Binary, Zero-Config Portal** — Embedded HTML/CSS/JS UI (`//go:embed`) with automatic light/dark mode and a custom, popup-free native-feeling interface.
-- **QR Code + Live Sync** — Prints a scannable ASCII QR code in the terminal and serves `/qr.png` in the host UI. Connected devices stay in sync in real time via Server-Sent Events (`/api/events`).
-- **Folder & Multi-File Bundles** — Pick a folder or drop multiple files to group them into a single collapsible bundle, downloadable file-by-file or streamed on the fly as a `.zip`.
-- **Chunked & Resumable Uploads** — Files larger than 8 MB automatically upload in 4 MiB chunks with automatic retries and `localStorage` resume across dropped Wi-Fi connections.
+Most "send files to my phone/PC" tools either upload your private files to third-party servers, throttle your speed, compress your photos, or force you to open a browser and re-type IP addresses every single time.
+
+**Shelf stays completely on your local network.** It ships as a single self-contained Go binary with an embedded web UI, a native Windows system-tray desktop app, and a native Android companion app with Share Sheet integration.
+
+---
+
+## 🧩 One Ecosystem, Every Screen
+
+| Surface | What it does |
+| :--- | :--- |
+| **🖥️ Windows Desktop & Tray (`Shelf.exe`)** | Always-ready system tray host with a native Edge WebView2 window, Windows toast notifications on guest uploads, tray PIN toggle, and **Send to → Shelf** right-click integration in File Explorer. |
+| **📱 Android Companion (`Shelf.apk`)** | Native Kotlin + Jetpack Compose app. Pair once via CameraX QR scanner or Wi-Fi auto-discovery, share files/links straight from **any** Android app (`Share → Shelf`), and transfer both ways with **zero background battery drain**. |
+| **🌐 Zero-Install Web Portal** | Any phone, tablet, or laptop on your Wi-Fi can just scan the QR code and use the full UI in its browser — no app required. |
+| **⌨️ Terminal CLI & TUI (`shelf-cli.exe`)** | Lightweight Bubble Tea terminal dashboard with an ASCII QR code, live transfer feed, and headless/kiosk flags for servers or power users. |
+
+---
+
+## 🚀 Key Features
+
+- **Pair Once, Auto-Connect on Wi-Fi** — Shelf's server broadcasts a lightweight UDP LAN discovery responder (`:7374`), so the Android app finds your PC automatically even if your router reassigns its local IP.
+- **Native Android Share Sheet (`Share → Shelf`)** — Send photos, videos, documents, or links directly from Gallery, Chrome, WhatsApp, or Files without opening a browser.
+- **Folder & Multi-File Bundles** — Drop a folder or multiple files to group them into a single collapsible bundle, downloadable file-by-file or streamed on the fly as a `.zip`.
+- **Chunked & Resumable Uploads** — Files larger than **8 MiB** automatically upload in **4 MiB** chunks with retry/offset resume across flaky Wi-Fi.
 - **Burn-After-Pull (`🔥`)** — Mark sensitive files or notes as one-time: files self-destruct after the first download, and one-time notes stay hidden until revealed once.
-- **In-Browser Previews** — Preview images, stream video/audio (with HTTP `Range` seeking), view PDFs, and read syntax-highlighted code/text files right in the browser.
-- **TTL Auto-Expiration** — Keep items until removed, or set them to auto-expire in 10 minutes, 1 hour, 24 hours, or 7 days.
-- **Storage Quotas & Limits** — Cap maximum single-file size (`-max-file`) and total disk budget (`-max-storage`) with optional oldest-first eviction (`-evict-oldest`).
-- **Host Controls, PIN Auth & Audit Log** — The host PC (`localhost` or local LAN IPs) can toggle guest add/remove permissions live, require a PIN (`-pin auto` or custom), and inspect the persisted activity log.
+- **In-Browser Previews** — Preview images, stream video/audio (with HTTP `Range` seeking), view PDFs, and inspect text/code right in the UI.
+- **TTL Auto-Expiration & Quotas** — Keep items until removed or auto-expire in 10m / 1h / 24h / 7d; enforce `-max-file` and `-max-storage` caps with optional oldest-first eviction.
+- **PIN Lock, Host Controls & Audit Log** — Toggle guest upload/delete permissions live, lock access behind a 4-digit PIN (`-pin auto` or custom), and review persisted activity logs.
 
 ---
 
-## Quick Start
+## ⚡ Quick Start
 
-### Prerequisites
-- Go **1.22+**
+### Option 1: Windows Desktop + Android App (Recommended)
 
-### Run from source
+1. **Build the Windows binaries** (requires Go **1.24+**):
+   ```powershell
+   .\build.ps1
+   ```
+   Outputs to `.\dist\`: `Shelf.exe` (desktop/tray app), `shelf-cli.exe` (CLI/TUI), and `Shelf.ico`.
+
+2. **Install Shelf as a Windows app** *(optional)*:
+   ```powershell
+   .\install.ps1 -Startup
+   ```
+   Registers **Shelf** in Start Menu / Installed Apps (and optionally Desktop / Run-on-Startup). Remove anytime with `.\uninstall.ps1`.
+
+3. **Build or install the Android APK**:
+   ```powershell
+   Push-Location .\android
+   .\gradlew.bat assembleDebug --no-daemon
+   Pop-Location
+   ```
+   Install `android\app\build\outputs\apk\debug\app-debug.apk` (or `dist\Shelf.apk`) on your phone (`adb install -r .\dist\Shelf.apk`), open **Shelf**, and tap **Scan QR** or pick your PC from **Discovered on Wi-Fi**.
+
+---
+
+### Option 2: Run CLI / TUI from Source
+
 ```powershell
 go run ./cmd/shelf
 ```
 
-### Build & Install on Windows
-```powershell
-# Build Shelf.exe (Windows tray/desktop app) and shelf-cli.exe into .\dist\
-.\build.ps1
+Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code from any device on the same Wi-Fi network.
 
-# Install Shelf as a dedicated Windows app (Start Menu, Installed Apps, optional -Desktop / -Startup)
-.\install.ps1 -Startup
-```
-
-Or run the CLI directly from source:
-```powershell
-go run ./cmd/shelf
-```
-
-Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code from any phone or tablet on the same Wi-Fi network.
-
-> **Windows Firewall tip:** If your phone can't connect, allow `shelf` through Windows Defender Firewall for **Private networks**.
+> **Windows Firewall tip:** If your phone cannot reach your PC, allow `Shelf.exe` / `shelf-cli.exe` through Windows Defender Firewall for **Private networks**.
 
 ---
 
-## CLI Flags
+## 🖥️ Windows Desktop & Tray App
+
+`cmd/shelf-desktop` wraps the Shelf server inside a lightweight native Windows host:
+- **System Tray Resident**: Lives quietly in the tray; click to open/focus the Edge WebView2 window, close to minimize back to tray.
+- **Native Notifications**: Pops a Windows notification when a connected phone uploads a file or note while the window is minimized.
+- **Tray PIN Toggle**: Generate, view, or clear a 4-digit guest PIN right from the tray menu.
+- **Explorer Integration**: Toggle **Send to → Shelf** in the tray menu to right-click any file or folder in Windows Explorer and push it straight onto your shelf.
+
+---
+
+## 📱 Android Companion App
+
+Built in `android/` with **Kotlin**, **Jetpack Compose**, **OkHttp**, and **CameraX**:
+- **Zero Background Drain**: No `Service`, no `ForegroundService`, no `WorkManager`. Connects only while open (or when invoked via Share Sheet) and closes its SSE stream on exit.
+- **Modern CameraX QR Scanner**: Custom dark viewfinder with Shelf's orange frame and torch toggle.
+- **Native File & Note Feed**: Search, `All / Files / Notes / Bundles` filter pills, real-time SSE sync, one-tap copy/reveal for notes, and direct downloads to `Downloads/Shelf`.
+
+---
+
+## 🎛️ CLI Flags
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
@@ -62,13 +123,12 @@ Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code f
 | `-max-file` | `""` | Max single file upload size (e.g. `"500MB"`, `"2GB"`) |
 | `-max-storage` | `""` | Max total storage budget (e.g. `"5GB"`) |
 | `-evict-oldest` | `true` | Evict oldest items when `-max-storage` is full (`false` rejects new uploads) |
-| `-qr-invert` | `false` | Invert terminal QR colors if your phone camera struggles to scan it |
+| `-qr-invert` | `false` | Invert terminal QR colors if a camera struggles to scan it |
 
 Set `NO_COLOR=1` in your environment to disable ANSI terminal colors.
 
-### Examples
 ```powershell
-# Require an auto-generated 4-digit PIN and cap storage at 5 GB
+# Auto-generated 4-digit PIN with a 5 GB storage cap
 go run ./cmd/shelf -pin auto -max-storage 5GB
 
 # Pull-only kiosk mode on port 9090
@@ -80,41 +140,46 @@ go run ./cmd/shelf -max-file 100MB -max-storage 1GB -evict-oldest=false
 
 ---
 
-## Architecture
-
-Shelf is structured as a modular Go core so it can power the CLI today and future desktop, tray, or mobile apps without rewriting the storage or HTTP engine:
+## 🧱 Architecture
 
 ```text
 shelf/
-├── cmd/shelf/         # CLI entrypoint, flag parsing, signal handling, interactive TUI
+├── android/           # Native Kotlin + Jetpack Compose Android companion app (Share Sheet + CameraX QR)
+├── assets/            # Shared brand icon (icon.png)
+├── auth/              # Host IP detection, guest permission gates, persistent PIN sessions
+├── cmd/shelf/         # CLI entrypoint, flag parsing, signal handling, Bubble Tea TUI
 ├── cmd/shelf-desktop/ # Windows system tray + native Edge WebView2 desktop app
-├── server/            # Decoupled HTTP/SSE server, REST handlers, Range/ZIP streaming
-├── store/           # Disk-backed item store, chunked upload sessions, audit log
-├── auth/            # Host IP detection, guest permission gates, persistent PIN sessions
-├── hub/             # Pub/sub event bus for SSE pings and in-process subscribers
-├── netutil/         # LAN IP discovery, MIME classification, byte parsing, sanitization
-└── web/             # Embedded UI assets (index.html, login.html) via go:embed
+├── hub/               # Pub/sub event bus for SSE pings and in-process subscribers
+├── netutil/           # LAN IP discovery, MIME classification, byte parsing, sanitization
+├── packaging/         # Windows installer packaging assets
+├── server/            # HTTP/SSE server, REST handlers, Range/ZIP streaming, UDP :7374 LAN discovery
+├── store/             # Disk-backed item store, chunked upload sessions, audit log
+└── web/               # Embedded web UI assets (index.html, login.html, icon.png) via go:embed
 ```
 
 ### Core Data Flow
 
 ```mermaid
 flowchart LR
-    Client["Phone / Browser"] -->|HTTP / Multipart / Chunked| Server["server.Server"]
+    Android["Android App (Share Sheet / Compose)"] -->|UDP :7374 Probe| Discovery["server.runDiscovery"]
+    Android -->|HTTP / Chunked / SSE| Server["server.Server (:7373)"]
+    Browser["Phone / Browser"] -->|HTTP / Multipart / Chunked| Server
     Server -->|Gate & PIN Check| Auth["auth.Manager"]
     Server -->|Read / Write / Sweep| Store["store.Store"]
     Server -->|Emit Activity| Hub["hub.Hub"]
-    Hub -->|SSE /api/events| Client
-    Hub -->|In-Process Events| TUI["cmd/shelf TUI"]
+    Hub -->|SSE /api/events| Browser
+    Hub -->|SSE /api/events| Android
+    Hub -->|In-Process Events| Desktop["Shelf.exe Tray / TUI"]
     Hub -->|Persist| Audit["store.AuditLog"]
 ```
 
 ---
 
-## HTTP API
+## 🔌 HTTP & Discovery API
 
-| Method & Path | Access | Purpose |
+| Endpoint | Access | Purpose |
 | :--- | :--- | :--- |
+| `UDP :7374` (`SHELF_DISCOVER_V1`) | LAN | Responds with `{ proto, name, url, port, pinRequired }` for zero-config Wi-Fi discovery |
 | `GET /` | Public (or PIN) | Serves the web UI (or PIN login page when unauthenticated) |
 | `POST /login` | Public | Validates PIN and sets an `HttpOnly` 7-day `shelf` session cookie |
 | `GET /api/state` | Authed | Returns `{ me, items, now, storage }` (one-time note text is redacted) |
@@ -129,15 +194,15 @@ flowchart LR
 | `POST /api/settings` | Host only | Toggles `guestUpload` and `guestDelete` at runtime |
 | `DELETE /api/items/{id}` | `DelGate` | Removes a single item and its backing files |
 | `DELETE /api/items` | Host only | Clears all items and backing files |
-| `GET /dl/{id}` | Authed | Downloads a file (supports `Range` & `?inline=1`) or streams a bundle `.zip` (`?file=<fid>` for a single bundle entry) |
+| `GET /dl/{id}` | Authed | Downloads a file (supports `Range` & `?inline=1`) or streams a bundle `.zip` (`?file=<fid>`) |
 | `GET /zip` | Authed | Streams all stored files and bundles as `shelf.zip` |
 | `GET /qr.png` | Authed | Returns a 360×360 PNG QR code for the share URL |
+| `GET /icon.png` | Public | Serves the embedded Shelf app icon |
 
 ---
 
-## Development & Testing
+## 🧪 Development & Testing
 
-Run static checks and the full test suite:
 ```powershell
 go vet ./...
 go test -v ./...
