@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shelf</title>
+<link rel="icon" type="image/png" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -25,7 +26,7 @@ kbd{font:500 11px "Geist Mono",ui-monospace,monospace;padding:1px 6px;border-rad
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--ln)}
 .bar{max-width:1180px;margin:0 auto;padding:0 24px;height:60px;display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:11px;font-weight:650;font-size:17px;letter-spacing:-.03em}
-.mark{width:30px;height:30px;border-radius:9px;background:#121211;border:1px solid #33332e;display:grid;place-items:center}
+.mark{width:30px;height:30px;border-radius:9px;background:#121211;border:1px solid #33332e;display:grid;place-items:center;overflow:hidden}
 .chips{display:flex;gap:8px;align-items:center}
 .chip{height:32px;padding:0 12px;border:1px solid var(--ln);border-radius:9px;background:var(--p);display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;white-space:nowrap}
 .chip .i{width:14px;height:14px;color:var(--mu)}
@@ -269,7 +270,7 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 <div class="veil" id="veil">Drop files or folders to add to Shelf</div>
 
 <header><div class="bar">
-  <div class="brand"><div class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="3" rx="1" fill="#ff6a2c"/><rect x="4" y="10.5" width="16" height="3" rx="1" fill="#eceae4"/><rect x="4" y="16" width="16" height="3" rx="1" fill="#eceae4"/></svg></div>Shelf</div>
+  <div class="brand"><div class="mark"><img src="/icon.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><svg style="display:none" width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="3" rx="1" fill="#ff6a2c"/><rect x="4" y="10.5" width="16" height="3" rx="1" fill="#eceae4"/><rect x="4" y="16" width="16" height="3" rx="1" fill="#eceae4"/></svg></div>Shelf</div>
   <div class="chips">
     <div class="chip hd" id="usage" hidden><svg class="i"><use href="#db"/></svg><span class="mono" id="sz">0 B</span><div class="meter" id="meter" hidden><i id="meterFill"></i></div></div>
     <div class="chip hd" id="role">Host · this PC</div>

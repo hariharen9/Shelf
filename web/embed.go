@@ -8,3 +8,6 @@ var IndexHTML string
 
 //go:embed login.html
 var LoginHTML string
+
+//go:embed icon.png
+var IconPNG []byte

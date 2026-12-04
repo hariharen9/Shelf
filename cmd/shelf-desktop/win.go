@@ -83,7 +83,7 @@ func setWindowIcon(hwnd uintptr, ico []byte) {
 		uintptr(len(pngData)),
 		1,          // fIcon = TRUE
 		0x00030000, // dwVer
-		32, 32, 0,
+		0, 0, 0,
 	)
 	if hicon != 0 {
 		_, _, _ = procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, hicon)

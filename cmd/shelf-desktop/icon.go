@@ -4,14 +4,27 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"image"
 	"image/color"
 	"image/png"
 )
 
-// shelfIconICO generates a crisp 32x32 PNG-encoded Windows .ico for the Shelf tray icon.
+//go:embed icon64.png
+var customIconPNG []byte
+
+// shelfIconICO returns the Shelf Windows .ico bytes, preferring the embedded
+// custom icon64.png and falling back to the generated 3-bar Shelf icon.
 func shelfIconICO() []byte {
+	if len(customIconPNG) > 0 {
+		return wrapPNGAsICO(customIconPNG, 64)
+	}
+	return fallbackShelfIconICO()
+}
+
+// fallbackShelfIconICO generates a crisp 32x32 PNG-encoded Windows .ico for the Shelf tray icon.
+func fallbackShelfIconICO() []byte {
 	const size = 32
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 
@@ -41,22 +54,24 @@ func shelfIconICO() []byte {
 
 	var pngBuf bytes.Buffer
 	_ = png.Encode(&pngBuf, img)
-	pngBytes := pngBuf.Bytes()
+	return wrapPNGAsICO(pngBuf.Bytes(), size)
+}
 
-	// Wrap PNG in a standard 1-image ICO header (6 + 16 + len(png)).
+// wrapPNGAsICO wraps raw PNG bytes in a standard 1-image ICO container.
+func wrapPNGAsICO(pngBytes []byte, size byte) []byte {
 	var ico bytes.Buffer
 	_ = binary.Write(&ico, binary.LittleEndian, uint16(0)) // reserved
 	_ = binary.Write(&ico, binary.LittleEndian, uint16(1)) // type: icon
 	_ = binary.Write(&ico, binary.LittleEndian, uint16(1)) // count: 1
 
-	ico.WriteByte(size)                                                  // width
-	ico.WriteByte(size)                                                  // height
-	ico.WriteByte(0)                                                     // color palette
-	ico.WriteByte(0)                                                     // reserved
-	_ = binary.Write(&ico, binary.LittleEndian, uint16(1))               // color planes
-	_ = binary.Write(&ico, binary.LittleEndian, uint16(32))              // bits per pixel
-	_ = binary.Write(&ico, binary.LittleEndian, uint32(len(pngBytes)))   // image size
-	_ = binary.Write(&ico, binary.LittleEndian, uint32(6+16))            // offset
+	ico.WriteByte(size)                                                // width
+	ico.WriteByte(size)                                                // height
+	ico.WriteByte(0)                                                   // color palette
+	ico.WriteByte(0)                                                   // reserved
+	_ = binary.Write(&ico, binary.LittleEndian, uint16(1))             // color planes
+	_ = binary.Write(&ico, binary.LittleEndian, uint16(32))            // bits per pixel
+	_ = binary.Write(&ico, binary.LittleEndian, uint32(len(pngBytes))) // image size
+	_ = binary.Write(&ico, binary.LittleEndian, uint32(6+16))          // offset
 	ico.Write(pngBytes)
 	return ico.Bytes()
 }

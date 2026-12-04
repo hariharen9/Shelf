@@ -146,7 +146,14 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /dl/{id}", s.handleDownload)
 	mux.HandleFunc("GET /zip", s.handleZip)
 	mux.HandleFunc("GET /qr.png", s.handleQR)
+	mux.HandleFunc("GET /icon.png", s.handleIcon)
 	return mux
+}
+
+func (s *Server) handleIcon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	_, _ = w.Write(web.IconPNG)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
