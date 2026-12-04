@@ -23,18 +23,18 @@ import (
 var (
 	colBg     = lipgloss.Color("#0b0b0a")
 	colCard   = lipgloss.Color("#121211")
-	colElev   = lipgloss.Color("#171715")
-	colBorder = lipgloss.Color("#2a2a26")
+	colElev   = lipgloss.Color("#181816")
+	colBorder = lipgloss.Color("#2c2c28")
 	colAccent = lipgloss.Color("#ff6a2c")
-	colSelBg  = lipgloss.Color("#2a1710")
+	colSelBg  = lipgloss.Color("#291811")
 	colText   = lipgloss.Color("#eceae4")
 	colMuted  = lipgloss.Color("#8d8b82")
 	colFaint  = lipgloss.Color("#5a5952")
 	colGreen  = lipgloss.Color("#46c07f")
 	colRed    = lipgloss.Color("#e5484d")
 	colAmber  = lipgloss.Color("#e0a23c")
-	colBlue   = lipgloss.Color("#3b82f6")
-	colPurple = lipgloss.Color("#a855f7")
+	colBlue   = lipgloss.Color("#60a5fa")
+	colPurple = lipgloss.Color("#c084fc")
 )
 
 type tuiConfig struct {
@@ -60,35 +60,39 @@ type tuiModel struct {
 	items    []store.Item
 	cursor   int
 	logs     []hub.Event
-	spark    [28]int
-	peak     int64
-	qrLines  string
+	qrLines  []string
+	qrWidth  int
 	showHelp bool
 	status   string
 	eventsCh chan hub.Event
 }
 
 func newTUIModel(cfg tuiConfig) tuiModel {
-	qrStr := ""
-	if q, err := qrcode.New(cfg.shareURL, qrcode.Medium); err == nil {
-		qrStr = strings.TrimRight(q.ToSmallString(cfg.invertQR), "\n")
+	var qrLines []string
+	qrW := 0
+	if q, err := qrcode.New(cfg.shareURL, qrcode.Low); err == nil {
+		raw := strings.TrimRight(q.ToSmallString(cfg.invertQR), "\n")
+		qrLines = strings.Split(raw, "\n")
+		for _, l := range qrLines {
+			if w := lipgloss.Width(l); w > qrW {
+				qrW = w
+			}
+		}
 	}
 	return tuiModel{
 		cfg:      cfg,
 		started:  time.Now(),
 		width:    100,
-		height:   34,
+		height:   32,
 		items:    cfg.store.List(),
-		qrLines:  qrStr,
+		qrLines:  qrLines,
+		qrWidth:  qrW,
 		eventsCh: cfg.hub.SubscribeEvents(),
 	}
 }
 
 func (m tuiModel) Init() tea.Cmd {
-	return tea.Batch(
-		tickCmd(),
-		waitEventCmd(m.eventsCh),
-	)
+	return tea.Batch(tickCmd(), waitEventCmd(m.eventsCh))
 }
 
 func tickCmd() tea.Cmd {
@@ -113,8 +117,6 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tickMsg:
-		copy(m.spark[:], m.spark[1:])
-		m.spark[len(m.spark)-1] = 0
 		m.items = m.cfg.store.List()
 		if m.cursor >= len(m.items) && len(m.items) > 0 {
 			m.cursor = len(m.items) - 1
@@ -126,10 +128,6 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.logs = append([]hub.Event{ev}, m.logs...)
 		if len(m.logs) > 30 {
 			m.logs = m.logs[:30]
-		}
-		m.spark[len(m.spark)-1] += 2
-		if ev.Size > m.peak {
-			m.peak = ev.Size
 		}
 		m.items = m.cfg.store.List()
 		if m.cursor >= len(m.items) && len(m.items) > 0 {
@@ -171,19 +169,13 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "a":
 			next := !m.cfg.auth.GuestUpload()
 			m.cfg.auth.SetGuestUpload(next)
-			state := "off"
-			if next {
-				state = "on"
-			}
+			state := onOffWord(next)
 			m.cfg.hub.Emit(hub.Event{Type: hub.EventSettings, Message: "guests can add: " + state})
 			return m, m.setStatus("Guest upload: " + state)
 		case "r":
 			next := !m.cfg.auth.GuestDelete()
 			m.cfg.auth.SetGuestDelete(next)
-			state := "off"
-			if next {
-				state = "on"
-			}
+			state := onOffWord(next)
 			m.cfg.hub.Emit(hub.Event{Type: hub.EventSettings, Message: "guests can remove: " + state})
 			return m, m.setStatus("Guest delete: " + state)
 		case "p":
@@ -224,34 +216,47 @@ func (m *tuiModel) setStatus(s string) tea.Cmd {
 
 func (m tuiModel) View() string {
 	w := m.width
-	if w < 72 {
-		w = 72
+	h := m.height
+	if w < 76 {
+		w = 76
 	}
-	innerW := w - 2
+	if h < 20 {
+		h = 20
+	}
+	if m.showHelp {
+		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, m.renderHelp(), lipgloss.WithWhitespaceBackground(colBg))
+	}
 
-	header := m.renderHeader(innerW)
-	leftW := 36
-	if w < 90 {
-		leftW = 32
+	innerW := w - 2 // 1 char padding left & right
+
+	// Fixed vertical budget so nothing ever overflows off-screen:
+	// header (1) + gap (1) + body (bodyH) + gap (1) + activity (actH) + footer (1) = h
+	actRows := 4
+	if h < 26 {
+		actRows = 2
+	}
+	actH := actRows + 2 // top & bottom border
+	bodyH := h - (1 + 1 + 1 + actH + 1)
+	if bodyH < 10 {
+		bodyH = 10
+	}
+
+	// Left box must be wide enough to NEVER wrap the QR code.
+	leftW := maxInt(36, m.qrWidth+6)
+	if leftW > innerW-38 {
+		leftW = maxInt(32, innerW/2-1)
 	}
 	rightW := innerW - leftW - 2
-	if rightW < 36 {
-		rightW = 36
-	}
 
-	leftBox := m.renderConnectBox(leftW)
-	rightBox := m.renderShelfBox(rightW, lipgloss.Height(leftBox))
+	header := m.renderHeader(innerW)
+	leftBox := m.renderConnectBox(leftW, bodyH)
+	rightBox := m.renderShelfBox(rightW, bodyH)
 	body := lipgloss.JoinHorizontal(lipgloss.Top, leftBox, "  ", rightBox)
-
-	actBox := m.renderActivityBox(innerW)
+	actBox := m.renderActivityBox(innerW, actRows)
 	footer := m.renderFooter(innerW)
 
-	out := lipgloss.JoinVertical(lipgloss.Left, header, "", body, "", actBox, "", footer)
-	if m.showHelp {
-		help := m.renderHelp()
-		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, help, lipgloss.WithWhitespaceBackground(colBg))
-	}
-	return lipgloss.NewStyle().Padding(0, 1).Render(out)
+	ui := lipgloss.JoinVertical(lipgloss.Left, header, "", body, "", actBox, footer)
+	return lipgloss.NewStyle().Padding(0, 1).MaxHeight(h).Render(ui)
 }
 
 func (m tuiModel) renderHeader(w int) string {
@@ -264,7 +269,6 @@ func (m tuiModel) renderHeader(w int) string {
 
 	used := m.cfg.store.UsedBytes()
 	lim := m.cfg.store.Limits()
-	meter := renderMeter(used, lim.MaxStorage)
 	sizeStr := netutil.HumanSize(used)
 	if lim.MaxStorage > 0 {
 		sizeStr += " / " + netutil.HumanSize(lim.MaxStorage)
@@ -273,7 +277,7 @@ func (m tuiModel) renderHeader(w int) string {
 	right := lipgloss.NewStyle().Foreground(colGreen).Render("● live") +
 		lipgloss.NewStyle().Foreground(colMuted).Render("   up ") +
 		lipgloss.NewStyle().Foreground(colText).Render(upStr) +
-		"   " + meter + " " +
+		"   " + renderMeter(used, lim.MaxStorage) + " " +
 		lipgloss.NewStyle().Foreground(colText).Bold(true).Render(sizeStr)
 
 	gap := w - lipgloss.Width(left) - lipgloss.Width(right)
@@ -285,71 +289,81 @@ func (m tuiModel) renderHeader(w int) string {
 
 func renderMeter(used, max int64) string {
 	const slots = 8
-	filled := 1
-	if used == 0 {
-		filled = 0
-	} else if max > 0 {
-		filled = int(float64(used) / float64(max) * slots)
-		if filled < 1 {
-			filled = 1
+	filled := 0
+	if used > 0 {
+		if max > 0 {
+			filled = int(float64(used) / float64(max) * slots)
+			if filled < 1 {
+				filled = 1
+			}
+			if filled > slots {
+				filled = slots
+			}
+		} else {
+			filled = 2
 		}
-		if filled > slots {
-			filled = slots
-		}
-	} else {
-		filled = 2
 	}
-	on := lipgloss.NewStyle().Foreground(colAccent).Render(strings.Repeat("■", filled))
-	off := lipgloss.NewStyle().Foreground(colFaint).Render(strings.Repeat("□", slots-filled))
-	return on + off
+	return lipgloss.NewStyle().Foreground(colAccent).Render(strings.Repeat("■", filled)) +
+		lipgloss.NewStyle().Foreground(colFaint).Render(strings.Repeat("□", slots-filled))
 }
 
-func titledBox(title, content string, width, minHeight int) string {
-	boxStyle := lipgloss.NewStyle().
+func boxPanel(title, content string, width, height int) string {
+	innerW := width - 2
+	innerH := height - 2
+	if innerH < 1 {
+		innerH = 1
+	}
+	rendered := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colBorder).
-		Width(width - 2).
-		Padding(0, 1)
-	if minHeight > 0 {
-		boxStyle = boxStyle.Height(minHeight - 2)
-	}
-	rendered := boxStyle.Render(content)
+		Width(innerW).
+		Height(innerH).
+		Padding(0, 1).
+		Render(content)
+
 	lines := strings.Split(rendered, "\n")
-	if len(lines) > 0 {
-		t := lipgloss.NewStyle().Foreground(colMuted).Render(" " + title + " ")
-		if width > lipgloss.Width(t)+6 {
+	if len(lines) > 0 && title != "" {
+		t := lipgloss.NewStyle().Foreground(colMuted).Bold(true).Render(" " + title + " ")
+		tw := lipgloss.Width(t)
+		if innerW > tw+2 {
 			prefix := lipgloss.NewStyle().Foreground(colBorder).Render("╭─")
-			restCount := width - 2 - lipgloss.Width(t) - 1
-			if restCount < 1 {
-				restCount = 1
-			}
-			suffix := lipgloss.NewStyle().Foreground(colBorder).Render(strings.Repeat("─", restCount) + "╮")
+			suffix := lipgloss.NewStyle().Foreground(colBorder).Render(strings.Repeat("─", innerW-tw-1) + "╮")
 			lines[0] = prefix + t + suffix
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (m tuiModel) renderConnectBox(w int) string {
-	var b strings.Builder
+func (m tuiModel) renderConnectBox(w, h int) string {
+	cw := w - 4 // inside border + padding
+	var rows []string
 
-	if m.qrLines != "" {
-		qrBox := lipgloss.NewStyle().
-			Align(lipgloss.Center).
-			Width(w - 6).
-			Render(m.qrLines)
-		b.WriteString(qrBox)
-		b.WriteString("\n\n")
+	// Only render QR if there is enough vertical room for QR + info rows.
+	infoLines := 7
+	if m.cfg.auth.PIN() == "" {
+		infoLines = 9
+	}
+	if len(m.qrLines) > 0 && m.qrWidth <= cw && len(m.qrLines)+infoLines+2 <= h-2 {
+		for _, l := range m.qrLines {
+			pad := (cw - lipgloss.Width(l)) / 2
+			if pad < 0 {
+				pad = 0
+			}
+			rows = append(rows, strings.Repeat(" ", pad)+l)
+		}
+		rows = append(rows, "")
 	}
 
-	kv := func(k, v string, style lipgloss.Style) {
-		key := lipgloss.NewStyle().Foreground(colMuted).Width(9).Render(k)
-		b.WriteString(key + style.Render(v) + "\n")
+	kv := func(k, v string, st lipgloss.Style) string {
+		kl := lipgloss.NewStyle().Foreground(colMuted).Width(9).Render(k)
+		return kl + st.Render(trunc(v, cw-9))
 	}
 	urlStyle := lipgloss.NewStyle().Foreground(colAccent).Underline(true)
-	kv("phone", strings.TrimPrefix(m.cfg.shareURL, "http://"), urlStyle)
-	kv("this pc", fmt.Sprintf("localhost:%d", m.cfg.port), urlStyle)
-	kv("data", m.cfg.dir, lipgloss.NewStyle().Foreground(colText))
+	rows = append(rows,
+		kv("phone", strings.TrimPrefix(m.cfg.shareURL, "http://"), urlStyle),
+		kv("this pc", fmt.Sprintf("localhost:%d", m.cfg.port), urlStyle),
+		kv("data", m.cfg.dir, lipgloss.NewStyle().Foreground(colText)),
+	)
 
 	gu := lipgloss.NewStyle().Foreground(colGreen).Render("● on")
 	if !m.cfg.auth.GuestUpload() {
@@ -359,44 +373,57 @@ func (m tuiModel) renderConnectBox(w int) string {
 	if !m.cfg.auth.GuestDelete() {
 		gd = lipgloss.NewStyle().Foreground(colRed).Render("○ off")
 	}
-	gLine := lipgloss.NewStyle().Foreground(colMuted).Render("add ") + gu +
+	gVal := lipgloss.NewStyle().Foreground(colMuted).Render("add ") + gu +
 		lipgloss.NewStyle().Foreground(colMuted).Render(" · rm ") + gd
-	b.WriteString(lipgloss.NewStyle().Foreground(colMuted).Width(9).Render("guests") + gLine + "\n")
+	rows = append(rows, lipgloss.NewStyle().Foreground(colMuted).Width(9).Render("guests")+gVal)
 
 	pin := m.cfg.auth.PIN()
 	if pin == "" {
-		kv("pin", "none", lipgloss.NewStyle().Foreground(colAmber))
-		warn := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(colAmber).
-			Foreground(colAmber).
-			Padding(0, 1).
-			Width(w - 6).
-			Render("▲ No PIN set. Anyone on your Wi-Fi can open this.")
-		b.WriteString("\n" + warn)
+		rows = append(rows, kv("pin", "none", lipgloss.NewStyle().Foreground(colAmber)))
+		if len(rows)+3 <= h-2 {
+			rows = append(rows, "", lipgloss.NewStyle().Foreground(colAmber).Render("▲ No PIN set (LAN open)"))
+		}
 	} else {
-		kv("pin", pin, lipgloss.NewStyle().Foreground(colGreen).Bold(true))
+		rows = append(rows, kv("pin", pin, lipgloss.NewStyle().Foreground(colGreen).Bold(true)))
 	}
 
-	return titledBox("CONNECT", b.String(), w, 0)
+	return boxPanel("CONNECT", strings.Join(rows, "\n"), w, h)
 }
 
-func (m tuiModel) renderShelfBox(w, targetHeight int) string {
-	innerW := w - 6
-	if innerW < 30 {
-		innerW = 30
+func (m tuiModel) renderShelfBox(w, h int) string {
+	cw := w - 4
+	title := fmt.Sprintf("SHELF · %d ITEMS", len(m.items))
+
+	// Column widths: prefix(2) + type(6) + sp(1) + name + sp(1) + size(9) + sp(1) + from(11) + sp(1) + age(4) = 36 + nameW
+	nameW := cw - 36
+	if nameW < 10 {
+		nameW = 10
 	}
 
-	title := fmt.Sprintf("SHELF · %d ITEMS", len(m.items))
-	var b strings.Builder
+	hdr := lipgloss.JoinHorizontal(lipgloss.Left,
+		lipgloss.NewStyle().Width(2).Render(""),
+		lipgloss.NewStyle().Foreground(colMuted).Width(6).Render("TYPE"),
+		" ",
+		lipgloss.NewStyle().Foreground(colMuted).Width(nameW).Render("NAME"),
+		" ",
+		lipgloss.NewStyle().Foreground(colMuted).Width(9).Align(lipgloss.Right).Render("SIZE"),
+		" ",
+		lipgloss.NewStyle().Foreground(colMuted).Width(11).Render("FROM"),
+		" ",
+		lipgloss.NewStyle().Foreground(colMuted).Width(4).Align(lipgloss.Right).Render("AGE"),
+	)
 
-	hdr := fmt.Sprintf("  %-6s %-*s %8s  %-11s %4s",
-		"TYPE", maxInt(10, innerW-36), "NAME", "SIZE", "FROM", "AGE")
-	b.WriteString(lipgloss.NewStyle().Foreground(colMuted).Render(hdr) + "\n")
+	var lines []string
+	lines = append(lines, hdr)
 
-	maxRows := 7
+	// Reserve 1 line for header + 2 lines for bottom detail bar inside innerH (h-2).
+	maxRows := (h - 2) - 3
+	if maxRows < 1 {
+		maxRows = 1
+	}
+
 	if len(m.items) == 0 {
-		b.WriteString("\n" + lipgloss.NewStyle().Foreground(colMuted).Render("  Nothing on the shelf yet. Drop a file or scan the QR code.") + "\n")
+		lines = append(lines, "", lipgloss.NewStyle().Foreground(colMuted).Render("  Nothing on the shelf yet. Drop a file or scan the QR code."))
 	} else {
 		start := 0
 		if m.cursor >= maxRows {
@@ -406,13 +433,17 @@ func (m tuiModel) renderShelfBox(w, targetHeight int) string {
 		if end > len(m.items) {
 			end = len(m.items)
 		}
-		nameW := maxInt(10, innerW-36)
 		for i := start; i < end; i++ {
-			b.WriteString(m.renderItemRow(m.items[i], nameW, i == m.cursor) + "\n")
+			lines = append(lines, m.renderItemRow(m.items[i], nameW, cw, i == m.cursor))
 		}
 	}
 
-	b.WriteString("\n")
+	// Pad to push detail bar cleanly to the bottom of the Shelf box.
+	for len(lines) < (h-2)-2 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, "")
+
 	if len(m.items) > 0 && m.cursor < len(m.items) {
 		sel := m.items[m.cursor]
 		kindLbl := strings.ToUpper(strings.TrimPrefix(filepath.Ext(sel.Name), "."))
@@ -433,39 +464,16 @@ func (m tuiModel) renderShelfBox(w, targetHeight int) string {
 			expStr = fmt.Sprintf("burn after %d pull", sel.MaxHits)
 		}
 		det := fmt.Sprintf(" %s · %s · %s · from %s · %s",
-			trunc(sel.Label(), 24), kindLbl, netutil.HumanSize(sel.Size), sel.From, expStr)
-		b.WriteString(lipgloss.NewStyle().Background(colElev).Foreground(colText).Width(innerW).Render(trunc(det, innerW)))
+			trunc(sel.Label(), 26), kindLbl, netutil.HumanSize(sel.Size), sel.From, expStr)
+		lines = append(lines, lipgloss.NewStyle().Background(colElev).Foreground(colText).Width(cw).Render(trunc(det, cw)))
 	} else {
-		b.WriteString(lipgloss.NewStyle().Background(colElev).Foreground(colMuted).Width(innerW).Render(" No item selected"))
+		lines = append(lines, lipgloss.NewStyle().Background(colElev).Foreground(colMuted).Width(cw).Render(" No item selected"))
 	}
 
-	b.WriteString("\n\n")
-	bars := []rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
-	var sp strings.Builder
-	for _, v := range m.spark {
-		idx := v
-		if idx >= len(bars) {
-			idx = len(bars) - 1
-		}
-		sp.WriteRune(bars[idx])
-	}
-	peakStr := "idle"
-	if m.peak > 0 {
-		peakStr = "largest " + netutil.HumanSize(m.peak)
-	}
-	leftSp := lipgloss.NewStyle().Foreground(colAccent).Render("↑ ") +
-		lipgloss.NewStyle().Foreground(colText).Bold(true).Render(peakStr)
-	rightSp := lipgloss.NewStyle().Foreground(colAccent).Render(sp.String())
-	spGap := innerW - lipgloss.Width(leftSp) - lipgloss.Width(rightSp)
-	if spGap < 1 {
-		spGap = 1
-	}
-	b.WriteString(leftSp + strings.Repeat(" ", spGap) + rightSp)
-
-	return titledBox(title, b.String(), w, targetHeight)
+	return boxPanel(title, strings.Join(lines, "\n"), w, h)
 }
 
-func (m tuiModel) renderItemRow(it store.Item, nameW int, selected bool) string {
+func (m tuiModel) renderItemRow(it store.Item, nameW, totalW int, selected bool) string {
 	ext := strings.ToUpper(strings.TrimPrefix(filepath.Ext(it.Name), "."))
 	if it.Kind == store.KindNote {
 		ext = "TXT"
@@ -489,58 +497,60 @@ func (m tuiModel) renderItemRow(it store.Item, nameW int, selected bool) string 
 	case "ZIP", "RAR", "7Z":
 		pillBg = lipgloss.Color("#422a11")
 	}
-	pill := lipgloss.NewStyle().
-		Background(pillBg).
-		Foreground(colText).
-		Bold(true).
-		Width(6).
-		Align(lipgloss.Center).
-		Render(ext)
+
+	var rowBg lipgloss.TerminalColor = lipgloss.NoColor{}
+	if selected {
+		rowBg = colSelBg
+	}
+
+	prefix := lipgloss.NewStyle().Width(2).Background(rowBg).Render("  ")
+	if selected {
+		prefix = lipgloss.NewStyle().Width(2).Background(rowBg).Foreground(colAccent).Bold(true).Render("▸ ")
+	}
+	pill := lipgloss.NewStyle().Background(pillBg).Foreground(colText).Bold(true).Width(6).Align(lipgloss.Center).Render(ext)
 
 	name := it.Label()
 	if it.Kind == store.KindNote {
 		name = strings.ReplaceAll(strings.TrimSpace(it.Text), "\n", " ")
 	}
-	badge := ""
+	tag := ""
 	if it.MaxHits > 0 {
-		badge = " " + lipgloss.NewStyle().Foreground(colAccent).Render("[burn]")
+		tag = " [burn]"
 	} else if it.Expires > 0 {
 		if rem := time.Until(time.UnixMilli(it.Expires)); rem > 0 {
-			badge = " " + lipgloss.NewStyle().Foreground(colMuted).Render("["+shortDur(rem)+"]")
+			tag = " [" + shortDur(rem) + "]"
 		}
 	}
-	availName := nameW - lipgloss.Width(badge)
-	if availName < 6 {
-		availName = 6
+	avail := nameW - len([]rune(tag))
+	if avail < 6 {
+		avail = 6
 	}
-	nameCell := lipgloss.NewStyle().Width(nameW).Render(trunc(name, availName) + badge)
+	nameText := trunc(name, avail)
+	if tag != "" {
+		nameText += tag
+	}
+	nameCell := lipgloss.NewStyle().Width(nameW).Background(rowBg).Foreground(colText).Render(nameText)
 
 	sizeStr := "-"
 	if it.Kind != store.KindNote {
 		sizeStr = netutil.HumanSize(it.Size)
 	}
-	fromStr := trunc(it.From, 11)
-	ageStr := shortAge(time.Since(time.UnixMilli(it.Time)))
+	sizeCell := lipgloss.NewStyle().Width(9).Align(lipgloss.Right).Background(rowBg).Foreground(colMuted).Render(sizeStr)
+	fromCell := lipgloss.NewStyle().Width(11).Background(rowBg).Foreground(colMuted).Render(trunc(it.From, 11))
+	ageCell := lipgloss.NewStyle().Width(4).Align(lipgloss.Right).Background(rowBg).Foreground(colMuted).Render(shortAge(time.Since(time.UnixMilli(it.Time))))
+	sp := lipgloss.NewStyle().Background(rowBg).Render(" ")
 
-	prefix := "  "
-	if selected {
-		prefix = lipgloss.NewStyle().Foreground(colAccent).Render("▸ ")
-	}
-	line := fmt.Sprintf("%s%s %s %8s  %-11s %4s",
-		prefix, pill, nameCell, sizeStr, fromStr, ageStr)
-
-	if selected {
-		return lipgloss.NewStyle().Background(colSelBg).Foreground(colText).Render(line)
-	}
-	return lipgloss.NewStyle().Foreground(colText).Render(line)
+	row := lipgloss.JoinHorizontal(lipgloss.Left, prefix, pill, sp, nameCell, sp, sizeCell, sp, fromCell, sp, ageCell)
+	return lipgloss.NewStyle().Width(totalW).Background(rowBg).Render(row)
 }
 
-func (m tuiModel) renderActivityBox(w int) string {
-	var b strings.Builder
+func (m tuiModel) renderActivityBox(w, maxLines int) string {
+	cw := w - 4
+	var rows []string
 	if len(m.logs) == 0 {
-		b.WriteString(lipgloss.NewStyle().Foreground(colMuted).Render("  Waiting for activity…"))
+		rows = append(rows, lipgloss.NewStyle().Foreground(colMuted).Render("  Waiting for activity…"))
 	} else {
-		limit := 5
+		limit := maxLines
 		if len(m.logs) < limit {
 			limit = len(m.logs)
 		}
@@ -548,10 +558,11 @@ func (m tuiModel) renderActivityBox(w int) string {
 			ev := m.logs[i]
 			ts := lipgloss.NewStyle().Foreground(colMuted).Render(ev.Time.Format("15:04:05"))
 			icon, col, desc := formatEventLine(ev)
-			b.WriteString(fmt.Sprintf("%s  %s  %s\n", ts, lipgloss.NewStyle().Foreground(col).Render(icon), desc))
+			line := fmt.Sprintf("%s  %s  %s", ts, lipgloss.NewStyle().Foreground(col).Render(icon), trunc(desc, cw-13))
+			rows = append(rows, line)
 		}
 	}
-	return titledBox("ACTIVITY", strings.TrimRight(b.String(), "\n"), w, 0)
+	return boxPanel("ACTIVITY", strings.Join(rows, "\n"), w, maxLines+2)
 }
 
 func formatEventLine(ev hub.Event) (string, lipgloss.Color, string) {
@@ -584,14 +595,14 @@ func (m tuiModel) renderFooter(w int) string {
 		return lipgloss.NewStyle().Background(colElev).Foreground(colText).Padding(0, 1).Render(key) +
 			lipgloss.NewStyle().Foreground(colMuted).Render(" "+label+"  ")
 	}
-	bar := k("↑↓", "select") + k("c", "copy URL") + k("o", "open") +
+	bar := k("↑↓", "select") + k("c", "copy") + k("o", "open") +
 		k("a", "add") + k("r", "remove") + k("d", "delete") +
 		k("p", "pin") + k("x", "clear") + k("?", "help") + k("q", "quit")
 
 	if m.status != "" {
-		return bar + lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render("  "+m.status)
+		return trunc(bar, w-len(m.status)-3) + "  " + lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render(m.status)
 	}
-	return bar
+	return trunc(bar, w)
 }
 
 func (m tuiModel) renderHelp() string {
@@ -618,12 +629,22 @@ func (m tuiModel) renderHelp() string {
 		Render(strings.Join(lines, "\n"))
 }
 
+func onOffWord(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
 func trunc(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
 	r := []rune(s)
 	if len(r) <= max {
 		return s
 	}
-	if max <= 1 {
+	if max == 1 {
 		return "…"
 	}
 	return string(r[:max-1]) + "…"
