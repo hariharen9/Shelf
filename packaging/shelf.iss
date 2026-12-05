@@ -25,7 +25,6 @@ Name: "sendto"; Description: "Add 'Send to Shelf' to Windows Explorer right-clic
 
 [Files]
 Source: "..\dist\Shelf.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\shelf-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Shelf.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

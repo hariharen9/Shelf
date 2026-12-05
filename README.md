@@ -61,7 +61,7 @@ That's fine for a one-off photo, but annoying the moment you're working across d
 | **🖥️ Windows Desktop & Tray (`Shelf.exe`)** | Always-ready system tray host with a native Edge WebView2 window, Windows toast notifications on guest uploads, tray PIN toggle, and **Send to → Shelf** right-click integration in File Explorer. |
 | **📱 Android Companion (`Shelf.apk`)** | Native Kotlin + Jetpack Compose app. Pair once via CameraX QR scanner or Wi-Fi auto-discovery, share files/links straight from **any** Android app (`Share → Shelf`), and transfer both ways with **zero background battery drain**. |
 | **🌐 Zero-Install Web Portal** | Any phone, tablet, or laptop on your Wi-Fi can just scan the QR code and use the full UI in its browser — no app required. |
-| **⌨️ Terminal CLI & TUI (`shelf-cli.exe`)** | Lightweight Bubble Tea terminal dashboard with an ASCII QR code, live transfer feed, and headless/kiosk flags for servers or power users. |
+| **⌨️ CLI / TUI (`go run ./cmd/shelf`)** | Lightweight Bubble Tea terminal dashboard with an ASCII QR code, live transfer feed, and flags for quick terminal or headless sessions. |
 
 ---
 
@@ -86,7 +86,7 @@ That's fine for a one-off photo, but annoying the moment you're working across d
    ```powershell
    .\build.ps1
    ```
-   Outputs to `.\dist\`: `Shelf.exe` (desktop/tray app), `shelf-cli.exe` (CLI/TUI), and `Shelf.ico`.
+   Outputs to `.\dist\`: `Shelf.exe` (desktop/tray app) and `Shelf.ico`.
 
 2. **Install Shelf as a Windows app** *(optional)*:
    ```powershell
@@ -112,7 +112,7 @@ go run ./cmd/shelf
 
 Then open **`http://localhost:7373`** on your PC, or scan the terminal QR code from any device on the same Wi-Fi network.
 
-> **Windows Firewall tip:** If your phone cannot reach your PC, allow `Shelf.exe` / `shelf-cli.exe` through Windows Defender Firewall for **Private networks**.
+> **Windows Firewall tip:** If your phone cannot reach your PC, allow `Shelf.exe` through Windows Defender Firewall for **Private networks**.
 
 ---
 

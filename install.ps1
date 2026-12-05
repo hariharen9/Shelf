@@ -26,14 +26,10 @@ New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 
 $exeDst = Join-Path $installDir "Shelf.exe"
 $icoDst = Join-Path $installDir "Shelf.ico"
-$cliDst = Join-Path $installDir "shelf-cli.exe"
 $uninstDst = Join-Path $installDir "uninstall.ps1"
 
 Copy-Item $exeSrc $exeDst -Force
 Copy-Item (Join-Path $dist "Shelf.ico") $icoDst -Force
-if (Test-Path (Join-Path $dist "shelf-cli.exe")) {
-    Copy-Item (Join-Path $dist "shelf-cli.exe") $cliDst -Force
-}
 Copy-Item (Join-Path $PSScriptRoot "uninstall.ps1") $uninstDst -Force
 
 # Start Menu shortcut
