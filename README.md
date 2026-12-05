@@ -12,7 +12,7 @@ Run Shelf on your PC, pair once, and move files, folders, and snippets across ev
 [![Windows](https://img.shields.io/badge/Windows-WebView2%20%2B%20Tray-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#windows-desktop--tray-app)
 [![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=black)](#android-companion-app)
 [![LAN Only](https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi-F97316?style=for-the-badge)](#architecture)
-[![Zero Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=for-the-badge)](#why-shelf)
+[![Zero Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=for-the-badge)](#the-idea-a-shared-shelf-not-another-push-popup)
 
 <br />
 
@@ -22,11 +22,35 @@ Run Shelf on your PC, pair once, and move files, folders, and snippets across ev
 
 ---
 
-## ✨ Why Shelf?
+## ✨ The Idea: A Shared Shelf, Not Another Push Popup
 
-Most "send files to my phone/PC" tools either upload your private files to third-party servers, throttle your speed, compress your photos, or force you to open a browser and re-type IP addresses every single time.
+Most local-transfer tools (**LocalSend**, AirDrop, Quick Share) are built around **synchronous push**:
 
-**Shelf stays completely on your local network.** It ships as a single self-contained Go binary with an embedded web UI, a native Windows system-tray desktop app, and a native Android companion app with Share Sheet integration.
+> *"Open the app on Device B → Wait for discovery → Send from Device A → Tap Accept on Device B → Keep both screens awake until it finishes."*
+
+That's fine for a one-off photo, but annoying the moment you're working across devices:
+- You have to **initiate from the sender** and **be ready on the receiver at the exact same second**.
+- Want to grab a file from your PC while walking away with your phone? You can't *pull* — you have to walk back and push it.
+- Want to share a folder, 3 links, and an APK with two devices? You have to push it twice.
+- The other person doesn't have the app installed? You're stuck.
+
+**Shelf flips the model to an asynchronous, pull-first shared board on your Wi-Fi:**
+
+1. **Drop it on the shelf** from your PC (`Shelf.exe`), terminal, browser, or Android (`Share → Shelf`).
+2. **Pull it whenever you're ready** from any device on your network — no "Accept" prompts, no keeping both apps open, no resending.
+3. **Zero-install for guests** — any phone or laptop without the app just scans the QR code and uses the full portal in its browser.
+4. **Self-cleaning** — set a TTL (`10m` / `1h` / `24h` / `7d`) or mark sensitive items **Burn-After-Pull (`🔥`)** so they vanish after one download.
+
+### Shelf vs. LocalSend / Traditional Push Tools
+
+| | **Shelf** | **LocalSend / AirDrop / Push Tools** |
+| :--- | :--- | :--- |
+| **Transfer model** | **Pull + Push** (shared Wi-Fi shelf) | **Push-only** (both devices must be active together) |
+| **Receiving device** | Pulls anytime — **zero accept popups** | Must be open and manually tap **Accept** |
+| **App required on other device?** | **No** — any browser works via QR | **Yes** — sender & receiver both need the app |
+| **Notes & Links** | First-class text/link shelf + one-click copy | Awkward or requires separate clipboard/text flow |
+| **1-to-Many sharing** | Drop once, any number of devices can pull | Must push separately to each device |
+| **Auto-cleanup** | Built-in TTL expiry & **Burn-After-Pull (`🔥`)** | Manual cleanup in Downloads |
 
 ---
 
