@@ -84,7 +84,14 @@ That's fine for a one-off photo, but annoying the moment you're working across d
 
 ## ⚡ Quick Start
 
-### Build & Install Everything
+### Download Prebuilt Releases
+
+Grab the latest builds directly from [**GitHub Releases**](https://github.com/hariharen9/Shelf/releases):
+- **`Shelf-Setup.exe`** — Windows installer (Start Menu, Startup, **Send to → Shelf** in Explorer)
+- **`Shelf.exe`** — Portable Windows Desktop & Tray app
+- **`Shelf.apk`** — Android companion app
+
+### Build & Install from Source
 
 Requires **Go 1.24+** (and Android Studio / JDK 17 if building the Android APK):
 
@@ -195,6 +202,7 @@ shelf add .\photos --ttl 1h
 
 ```text
 shelf/
+├── .github/workflows/ # Automated GitHub Releases (Shelf.exe, Shelf-Setup.exe, Shelf.apk)
 ├── android/           # Native Kotlin + Jetpack Compose Android app (Share Sheet + CameraX QR)
 ├── assets/            # Brand icons (icon.png, icon-nobg.png)
 ├── auth/              # Host IP detection, guest permission gates, persistent PIN sessions
