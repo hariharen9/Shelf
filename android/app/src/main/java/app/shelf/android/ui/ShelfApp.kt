@@ -6,19 +6,25 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,8 +40,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -47,12 +56,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.shelf.android.R
 import app.shelf.android.data.ShelfApiClient
-import app.shelf.android.model.BundleFile
-import app.shelf.android.model.ItemFilter
 import app.shelf.android.model.ShelfItem
 import app.shelf.android.model.WatchedFolder
 import kotlinx.coroutines.delay
@@ -60,16 +65,23 @@ import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+private enum class DockTab { SHELF, LIVE, DEVICES, SETTINGS }
+private enum class HomeFilter(val label: String) { ALL("All"), FILES("Files"), NOTES("Notes"), LIVE("Live") }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShelfApp(vm: ShelfViewModel) {
     val ui by vm.ui.collectAsState()
     val context = LocalContext.current
-    var showNoteDialog by remember { mutableStateOf(false) }
+    val accent = shelfAccent()
+
+    var activeTab by remember { mutableStateOf(DockTab.SHELF) }
+    var homeFilter by remember { mutableStateOf(HomeFilter.ALL) }
+    var fabOpen by remember { mutableStateOf(false) }
+    var showNoteSheet by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
-    var inspectNote by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var previewImageItem by remember { mutableStateOf<ShelfItem?>(null) }
-    var previewTextItem by remember { mutableStateOf<ShelfItem?>(null) }
+    var detailItem by remember { mutableStateOf<ShelfItem?>(null) }
+    var fullImageItem by remember { mutableStateOf<ShelfItem?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -79,9 +91,8 @@ fun ShelfApp(vm: ShelfViewModel) {
     }
 
     LaunchedEffect(ui.toastMessage) {
-        val msg = ui.toastMessage
-        if (msg != null) {
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        if (ui.toastMessage != null) {
+            delay(2000)
             vm.clearToast()
         }
     }
@@ -94,351 +105,242 @@ fun ShelfApp(vm: ShelfViewModel) {
         }
     }
 
-    val allItems = ui.state?.items.orEmpty()
-    val filteredItems = remember(allItems, ui.filter, ui.query) {
-        allItems.filter { item ->
-            val kindOk = when (ui.filter) {
-                ItemFilter.ALL -> true
-                ItemFilter.FILES -> item.kind == "file"
-                ItemFilter.NOTES -> item.kind == "note"
-                ItemFilter.BUNDLES -> item.kind == "bundle"
-            }
-            val q = ui.query.trim().lowercase(Locale.getDefault())
-            val qOk = q.isEmpty() ||
-                item.name.lowercase(Locale.getDefault()).contains(q) ||
-                item.text.lowercase(Locale.getDefault()).contains(q) ||
-                item.from.lowercase(Locale.getDefault()).contains(q)
-            kindOk && qOk
-        }
-    }
-
-    Scaffold(
-        containerColor = ShelfColors.Bg,
-        topBar = {
-            ShelfTopBar(
-                ui = ui,
-                onOpenPair = { vm.setShowPairSheet(true) },
-                onRefresh = {
-                    if (ui.status == ConnStatus.CONNECTED) vm.refreshState() else vm.autoConnect()
-                }
-            )
-        },
-        bottomBar = {
-            if (ui.status == ConnStatus.CONNECTED) {
-                Surface(
-                    color = ShelfColors.Surface,
-                    border = BorderStroke(1.dp, ShelfColors.Border),
-                    tonalElevation = 4.dp
-                ) {
-                    if (ui.selectedIds.isNotEmpty()) {
-                        val canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false
-                        val pickedItems = allItems.filter { it.id in ui.selectedIds }
-                        val hasFiles = pickedItems.any { it.kind == "file" || it.kind == "bundle" }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "${ui.selectedIds.size} selected",
-                                color = ShelfColors.Accent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (hasFiles) {
-                                Button(
-                                    onClick = { vm.downloadSelected() },
-                                    shape = RoundedCornerShape(11.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
-                                ) {
-                                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Download .zip", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                }
-                            }
-                            if (canDelete) {
-                                IconButton(onClick = { vm.deleteSelected() }) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete selected", tint = ShelfColors.Danger)
-                                }
-                            }
-                            IconButton(onClick = { vm.clearSelection() }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Cancel", tint = ShelfColors.Muted)
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = { filePicker.launch(arrayOf("*/*")) },
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(13.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ShelfColors.Accent,
-                                    contentColor = Color.Black
-                                )
-                            ) {
-                                Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Upload Files", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { showNoteDialog = true },
-                                modifier = Modifier.height(48.dp),
-                                shape = RoundedCornerShape(13.dp),
-                                border = BorderStroke(1.dp, ShelfColors.Border),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = ShelfColors.SurfaceAlt,
-                                    contentColor = ShelfColors.Text
-                                )
-                            ) {
-                                Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(19.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Note", fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ShelfColors.Bg)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .statusBarsPadding()
         ) {
+            // Upload progress banner
             AnimatedVisibility(visible = ui.uploadProgress != null) {
                 ui.uploadProgress?.let { prog ->
                     Surface(
                         color = ShelfColors.Surface,
                         border = BorderStroke(1.dp, ShelfColors.Border),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    text = "Uploading (${prog.currentIndex}/${prog.totalFiles}): ${prog.currentName}",
+                                    text = "Dropping (${prog.currentIndex}/${prog.totalFiles}): ${prog.currentName}",
                                     color = ShelfColors.Text,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = "${(prog.fraction * 100).toInt()}%",
-                                    color = ShelfColors.Accent,
+                                    color = accent,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(7.dp))
                             LinearProgressIndicator(
                                 progress = { prog.fraction },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
-                                color = ShelfColors.Accent,
-                                trackColor = ShelfColors.SurfaceAlt
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                color = accent,
+                                trackColor = ShelfColors.Border
                             )
                         }
                     }
                 }
             }
 
-            AnimatedVisibility(visible = ui.pendingShare != null && ui.status != ConnStatus.CONNECTED) {
-                Surface(
-                    color = ShelfColors.AccentSoft,
-                    border = BorderStroke(1.dp, ShelfColors.Accent.copy(alpha = 0.4f)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, tint = ShelfColors.Accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Shared item ready — connect to your PC to send.",
-                            color = ShelfColors.Text,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { vm.clearPendingShare() }) {
-                            Text("Cancel", color = ShelfColors.Muted)
-                        }
-                    }
-                }
-            }
-
-            when (ui.status) {
-                ConnStatus.CONNECTED -> {
-                    SearchAndFilters(
-                        query = ui.query,
-                        onQuery = vm::setQuery,
-                        filter = ui.filter,
-                        onFilter = vm::setFilter,
-                        items = allItems
-                    )
-                    val watchFolders = ui.state?.watchFolders.orEmpty()
-                    if (watchFolders.isNotEmpty()) {
-                        LiveFoldersStrip(
-                            folders = watchFolders,
-                            activeQuery = ui.query,
-                            onSelectFolder = { wf ->
-                                val tag = "Folder: ${wf.name}"
-                                vm.setQuery(if (ui.query == tag) "" else tag)
-                            }
-                        )
-                    }
-
-                    PullToRefreshBox(
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (activeTab) {
+                    DockTab.SHELF -> ShelfHomeTab(
+                        ui = ui,
+                        vm = vm,
+                        filter = homeFilter,
+                        onFilter = { homeFilter = it },
                         isRefreshing = isRefreshing,
                         onRefresh = { isRefreshing = true },
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        if (filteredItems.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(28.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Surface(
-                                        color = ShelfColors.Surface,
-                                        border = BorderStroke(1.dp, ShelfColors.Border),
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.size(56.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Outlined.Inventory2,
-                                                contentDescription = null,
-                                                tint = ShelfColors.Muted,
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(14.dp))
-                                    Text(
-                                        text = if (allItems.isEmpty()) "Nothing on the shelf yet" else "No matching items",
-                                        color = ShelfColors.Text,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = if (allItems.isEmpty()) "Tap Upload Files below or Share → Shelf from any app" else "Try clearing your search or filter",
-                                        color = ShelfColors.Muted,
-                                        fontSize = 13.sp,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                        } else {
-                            val canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false
-                            val baseUrl = ui.paired?.url.orEmpty()
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(filteredItems, key = { it.id }) { item ->
-                                    val revealed = ui.revealedNotes[item.id]
-                                    val isSelecting = ui.selectedIds.isNotEmpty()
-                                    val isSelected = item.id in ui.selectedIds
-                                    ShelfItemCard(
-                                        item = item,
-                                        baseUrl = baseUrl,
-                                        api = vm.api,
-                                        revealedText = revealed,
-                                        nowMs = ui.state?.now ?: System.currentTimeMillis(),
-                                        canDelete = canDelete,
-                                        isSelected = isSelected,
-                                        isSelecting = isSelecting,
-                                        onToggleSelect = { vm.toggleSelect(item.id) },
-                                        onPreviewImage = { previewImageItem = item },
-                                        onPreviewText = { previewTextItem = item },
-                                        onDownload = { vm.downloadItem(item) },
-                                        onDownloadBundleFile = { bf -> vm.downloadItem(item, bf) },
-                                        onRevealNote = { vm.revealNote(item) },
-                                        onCopyNote = { text ->
-                                            copyToClipboard(context, text)
-                                            vm.showToast("Copied note")
-                                        },
-                                        onOpenUrl = { url ->
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                            }
-                                        },
-                                        onInspectNote = { title, text -> inspectNote = title to text },
-                                        onDelete = { vm.deleteItem(item) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                ConnStatus.CONNECTING -> {
-                    StatusCenterCard(
-                        title = "Connecting to ${ui.paired?.name ?: "Shelf"}...",
-                        subtitle = ui.paired?.url ?: "Searching Wi-Fi",
-                        loading = true,
-                        primaryLabel = "Switch PC",
-                        onPrimary = { vm.setShowPairSheet(true) }
+                        onOpenItem = { detailItem = it },
+                        onOpenPair = { vm.setShowPairSheet(true) }
                     )
-                }
-
-                ConnStatus.PIN_REQUIRED -> {
-                    PinUnlockCard(
-                        pcName = ui.paired?.name ?: "Shelf PC",
-                        error = ui.pinError,
-                        onSubmit = vm::submitPin,
-                        onSwitchPc = { vm.setShowPairSheet(true) }
+                    DockTab.LIVE -> LiveSyncTab(
+                        ui = ui,
+                        vm = vm,
+                        onOpenItem = { detailItem = it }
                     )
-                }
-
-                ConnStatus.DISCONNECTED -> {
-                    StatusCenterCard(
-                        title = "${ui.paired?.name ?: "PC"} is offline",
-                        subtitle = "Make sure Shelf is open on your PC on the same Wi-Fi.",
-                        loading = false,
-                        primaryLabel = "Retry",
-                        onPrimary = { vm.autoConnect() },
-                        secondaryLabel = "Pair / Switch PC",
-                        onSecondary = { vm.setShowPairSheet(true) }
+                    DockTab.DEVICES -> DevicesTab(
+                        ui = ui,
+                        vm = vm,
+                        onScanQr = { showQrScanner = true },
+                        onOpenPair = { vm.setShowPairSheet(true) }
                     )
-                }
-
-                ConnStatus.UNPAIRED -> {
-                    StatusCenterCard(
-                        title = "Pair your PC once",
-                        subtitle = "Connect to Shelf on your PC over Wi-Fi to transfer files and share from any app.",
-                        loading = false,
-                        primaryLabel = "Connect to PC",
-                        onPrimary = { vm.setShowPairSheet(true) }
+                    DockTab.SETTINGS -> SettingsTab(
+                        ui = ui,
+                        vm = vm
                     )
                 }
             }
         }
+
+        // Speed-dial scrim
+        AnimatedVisibility(visible = fabOpen, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable { fabOpen = false }
+            )
+        }
+
+        // Speed-dial options above FAB
+        AnimatedVisibility(
+            visible = fabOpen,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 96.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SpeedDialPill(Icons.Outlined.UploadFile, "Upload files") {
+                    fabOpen = false
+                    if (ui.status == ConnStatus.CONNECTED) filePicker.launch(arrayOf("*/*"))
+                    else vm.showToast("Connect to a PC first")
+                }
+                SpeedDialPill(Icons.Outlined.EditNote, "New note") {
+                    fabOpen = false
+                    if (ui.status == ConnStatus.CONNECTED) showNoteSheet = true
+                    else vm.showToast("Connect to a PC first")
+                }
+                SpeedDialPill(Icons.Outlined.QrCodeScanner, "Scan QR") {
+                    fabOpen = false
+                    showQrScanner = true
+                }
+            }
+        }
+
+        // Bottom Floating Dock or Multi-select Action Bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            if (ui.selectedIds.isNotEmpty()) {
+                MultiSelectDock(
+                    ui = ui,
+                    onDownload = { vm.downloadSelected() },
+                    onDelete = { vm.deleteSelected() },
+                    onCancel = { vm.clearSelection() }
+                )
+            } else {
+                FloatingDock(
+                    activeTab = activeTab,
+                    fabOpen = fabOpen,
+                    onSelectTab = {
+                        fabOpen = false
+                        activeTab = it
+                    },
+                    onToggleFab = { fabOpen = !fabOpen }
+                )
+            }
+        }
+
+        // Top floating pill toast (matching HTML .tt)
+        AnimatedVisibility(
+            visible = ui.toastMessage != null,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp)
+        ) {
+            Surface(
+                color = ShelfColors.Text,
+                shape = CircleShape,
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(Icons.Outlined.Check, contentDescription = null, tint = ShelfColors.Bg, modifier = Modifier.size(16.dp))
+                    Text(ui.toastMessage.orEmpty(), color = ShelfColors.Bg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    // Sheets & Dialogs
+    detailItem?.let { item ->
+        val freshItem = ui.state?.items?.firstOrNull { it.id == item.id } ?: item
+        val canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false
+        ItemDetailSheet(
+            item = freshItem,
+            baseUrl = ui.paired?.url.orEmpty(),
+            api = vm.api,
+            revealedText = ui.revealedNotes[freshItem.id],
+            nowMs = ui.state?.now ?: System.currentTimeMillis(),
+            canDelete = canDelete,
+            onDismiss = { detailItem = null },
+            onDownload = { vm.downloadItem(freshItem) },
+            onDownloadBundleFile = { bf -> vm.downloadItem(freshItem, bf) },
+            onRevealNote = { vm.revealNote(freshItem) },
+            onCopyText = { txt ->
+                copyToClipboard(context, txt)
+                vm.showToast("Copied note")
+            },
+            onCopyLink = {
+                val base = ui.paired?.url.orEmpty().trimEnd('/')
+                copyToClipboard(context, "$base/dl/${freshItem.id}")
+                vm.showToast("Link copied")
+            },
+            onOpenFullImage = { fullImageItem = freshItem },
+            onOpenUrl = { url ->
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            },
+            onDelete = { vm.deleteItem(freshItem) }
+        )
+    }
+
+    fullImageItem?.let { imgItem ->
+        ImagePreviewDialog(
+            item = imgItem,
+            baseUrl = ui.paired?.url.orEmpty(),
+            api = vm.api,
+            onDownload = { vm.downloadItem(imgItem) },
+            onDismiss = { fullImageItem = null }
+        )
+    }
+
+    if (showNoteSheet) {
+        NewNoteSheet(
+            onDismiss = { showNoteSheet = false },
+            onAdd = { text, burn ->
+                vm.addNote(text, maxHits = if (burn) 1 else 0)
+                showNoteSheet = false
+            }
+        )
+    }
+
+    ui.pendingShare?.let { payload ->
+        ShareToShelfSheet(
+            payload = payload,
+            pcName = ui.paired?.name ?: "No PC paired",
+            api = vm.api,
+            onDismiss = { vm.clearPendingShare() },
+            onDrop = { ttl, burn, bundle -> vm.submitPendingShare(ttl, burn, bundle) }
+        )
     }
 
     if (ui.showPairSheet) {
@@ -461,901 +363,1186 @@ fun ShelfApp(vm: ShelfViewModel) {
             onDismiss = { showQrScanner = false }
         )
     }
+}
 
-    if (showNoteDialog) {
-        NewNoteDialog(
-            onDismiss = { showNoteDialog = false },
-            onSend = { text, burn ->
-                vm.addNote(text, maxHits = if (burn) 1 else 0)
-                showNoteDialog = false
+@Composable
+private fun FloatingDock(
+    activeTab: DockTab,
+    fabOpen: Boolean,
+    onSelectTab: (DockTab) -> Unit,
+    onToggleFab: () -> Unit
+) {
+    val accent = shelfAccent()
+    val fabRot by animateFloatAsState(if (fabOpen) 45f else 0f, label = "fabRot")
+
+    Box(modifier = Modifier.fillMaxWidth().height(76.dp)) {
+        Surface(
+            color = ShelfColors.Surface.copy(alpha = 0.95f),
+            border = BorderStroke(1.dp, ShelfColors.Border2),
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(64.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                DockTabItem(Icons.Outlined.FormatListBulleted, "Shelf", activeTab == DockTab.SHELF) { onSelectTab(DockTab.SHELF) }
+                DockTabItem(Icons.Outlined.Sync, "Live", activeTab == DockTab.LIVE) { onSelectTab(DockTab.LIVE) }
+                Spacer(Modifier.width(60.dp))
+                DockTabItem(Icons.Outlined.Computer, "Devices", activeTab == DockTab.DEVICES) { onSelectTab(DockTab.DEVICES) }
+                DockTabItem(Icons.Outlined.Tune, "Settings", activeTab == DockTab.SETTINGS) { onSelectTab(DockTab.SETTINGS) }
             }
-        )
-    }
+        }
 
-    previewImageItem?.let { imgItem ->
-        ImagePreviewDialog(
-            item = imgItem,
-            baseUrl = ui.paired?.url.orEmpty(),
-            api = vm.api,
-            onDownload = { vm.downloadItem(imgItem) },
-            onDismiss = { previewImageItem = null }
-        )
-    }
-
-    previewTextItem?.let { txtItem ->
-        TextPreviewDialog(
-            item = txtItem,
-            baseUrl = ui.paired?.url.orEmpty(),
-            api = vm.api,
-            onCopy = { body ->
-                copyToClipboard(context, body)
-                vm.showToast("Copied")
-            },
-            onDownload = { vm.downloadItem(txtItem) },
-            onDismiss = { previewTextItem = null }
-        )
-    }
-
-    inspectNote?.let { (title, body) ->
-        AlertDialog(
-            onDismissRequest = { inspectNote = null },
-            containerColor = ShelfColors.Surface,
-            title = { Text(title, color = ShelfColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ShelfColors.SurfaceDeep)
-                        .padding(12.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = body,
-                        color = ShelfColors.Text,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        copyToClipboard(context, body)
-                        vm.showToast("Copied")
-                        inspectNote = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
-                ) {
-                    Text("Copy", fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { inspectNote = null }) {
-                    Text("Close", color = ShelfColors.Muted)
-                }
+        Surface(
+            color = if (fabOpen) ShelfColors.Text else accent,
+            shape = RoundedCornerShape(19.dp),
+            border = BorderStroke(5.dp, ShelfColors.Bg),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(60.dp)
+                .clip(RoundedCornerShape(19.dp))
+                .clickable(onClick = onToggleFab)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Outlined.Add,
+                    contentDescription = "Add",
+                    tint = Color(0xFF1A0D05),
+                    modifier = Modifier.size(28.dp).rotate(fabRot)
+                )
             }
-        )
+        }
     }
 }
 
 @Composable
-private fun ShelfTopBar(
+private fun DockTabItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val accent = shelfAccent()
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .width(58.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = if (selected) accent else ShelfColors.Faint, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = if (selected) ShelfColors.Text else ShelfColors.Faint, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun MultiSelectDock(
     ui: ShelfUiState,
-    onOpenPair: () -> Unit,
-    onRefresh: () -> Unit
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit
 ) {
+    val accent = shelfAccent()
+    val allItems = ui.state?.items.orEmpty()
+    val picked = allItems.filter { it.id in ui.selectedIds }
+    val hasFiles = picked.any { it.kind == "file" || it.kind == "bundle" }
+    val canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false
+
     Surface(
         color = ShelfColors.Surface,
-        border = BorderStroke(1.dp, ShelfColors.Border)
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(22.dp),
+        shadowElevation = 12.dp,
+        modifier = Modifier.fillMaxWidth().height(64.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_shelf_logo),
-                contentDescription = "Shelf",
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-            )
-            Spacer(Modifier.width(10.dp))
             Text(
-                text = "Shelf",
-                color = ShelfColors.Text,
+                "${ui.selectedIds.size} selected",
+                color = accent,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.weight(1f)
             )
-            ui.state?.storage?.used?.takeIf { it > 0 && ui.status == ConnStatus.CONNECTED }?.let { used ->
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    color = ShelfColors.SurfaceAlt,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, ShelfColors.Border)
+            if (hasFiles) {
+                Button(
+                    onClick = onDownload,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
                 ) {
-                    Text(
-                        text = formatBytes(used),
-                        color = ShelfColors.Muted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
-
-            val (dotColor, label) = when (ui.status) {
-                ConnStatus.CONNECTED -> ShelfColors.Live to (ui.paired?.name ?: "Live")
-                ConnStatus.CONNECTING -> ShelfColors.Accent to "Connecting"
-                ConnStatus.PIN_REQUIRED -> ShelfColors.Accent to "PIN"
-                ConnStatus.DISCONNECTED -> ShelfColors.Danger to "Offline"
-                ConnStatus.UNPAIRED -> ShelfColors.Muted to "Pair PC"
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = ShelfColors.SurfaceAlt,
-                border = BorderStroke(1.dp, ShelfColors.Border),
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenPair)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        color = ShelfColors.Text,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 115.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = "Device",
-                        tint = ShelfColors.Muted,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
-
-            IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Outlined.Refresh,
-                    contentDescription = "Refresh",
-                    tint = ShelfColors.Muted,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchAndFilters(
-    query: String,
-    onQuery: (String) -> Unit,
-    filter: ItemFilter,
-    onFilter: (ItemFilter) -> Unit,
-    items: List<ShelfItem>
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            placeholder = { Text("Search files, notes, devices...", color = ShelfColors.Muted, fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(18.dp)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQuery("") }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = ShelfColors.Muted, modifier = Modifier.size(16.dp))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = ShelfColors.Surface,
-                unfocusedContainerColor = ShelfColors.Surface,
-                focusedBorderColor = ShelfColors.Accent,
-                unfocusedBorderColor = ShelfColors.Border,
-                focusedTextColor = ShelfColors.Text,
-                unfocusedTextColor = ShelfColors.Text
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ItemFilter.entries.forEach { f ->
-                val count = when (f) {
-                    ItemFilter.ALL -> items.size
-                    ItemFilter.FILES -> items.count { it.kind == "file" }
-                    ItemFilter.NOTES -> items.count { it.kind == "note" }
-                    ItemFilter.BUNDLES -> items.count { it.kind == "bundle" }
-                }
-                val selected = filter == f
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) ShelfColors.AccentSoft else ShelfColors.Surface,
-                    border = BorderStroke(1.dp, if (selected) ShelfColors.Accent else ShelfColors.Border),
-                    modifier = Modifier.clip(CircleShape).clickable { onFilter(f) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = f.label,
-                            color = if (selected) ShelfColors.Accent else ShelfColors.Text,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                        Text(
-                            text = "$count",
-                            color = if (selected) ShelfColors.Accent else ShelfColors.Muted,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LiveFoldersStrip(
-    folders: List<WatchedFolder>,
-    activeQuery: String,
-    onSelectFolder: (WatchedFolder) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "LIVE FOLDERS",
-            color = ShelfColors.Muted,
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace
-        )
-        folders.forEach { wf ->
-            val selected = activeQuery == "Folder: ${wf.name}"
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (selected) ShelfColors.Live.copy(alpha = 0.16f) else ShelfColors.Surface,
-                border = BorderStroke(
-                    1.dp,
-                    if (selected) ShelfColors.Live else ShelfColors.Border
-                ),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelectFolder(wf) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(ShelfColors.Live)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Outlined.Folder,
-                        contentDescription = null,
-                        tint = ShelfColors.Live,
-                        modifier = Modifier.size(14.dp)
-                    )
+                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = wf.name,
-                        color = ShelfColors.Text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Text("Download .zip", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                 }
+            }
+            if (canDelete) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = ShelfColors.Danger)
+                }
+            }
+            IconButton(onClick = onCancel) {
+                Icon(Icons.Outlined.Close, contentDescription = "Cancel", tint = ShelfColors.Muted)
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShelfItemCard(
-    item: ShelfItem,
-    baseUrl: String,
-    api: ShelfApiClient,
-    revealedText: String?,
-    nowMs: Long,
-    canDelete: Boolean,
-    isSelected: Boolean,
-    isSelecting: Boolean,
-    onToggleSelect: () -> Unit,
-    onPreviewImage: () -> Unit,
-    onPreviewText: () -> Unit,
-    onDownload: () -> Unit,
-    onDownloadBundleFile: (BundleFile) -> Unit,
-    onRevealNote: () -> Unit,
-    onCopyNote: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onInspectNote: (String, String) -> Unit,
-    onDelete: () -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var thumb by remember(item.id, item.version) { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(item.id, item.version, item.img, item.maxHits) {
-        if (item.img && item.maxHits == 0 && baseUrl.isNotEmpty()) {
-            thumb = api.fetchBitmap(baseUrl, item.id, item.version, maxDim = 180)
-        }
-    }
-
-    val isTextPreviewable = remember(item.name, item.kind, item.maxHits) {
-        item.kind == "file" && item.maxHits == 0 && isTextPreviewFile(item.name)
-    }
-
+private fun SpeedDialPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val accent = shelfAccent()
     Surface(
-        color = if (isSelected) ShelfColors.AccentSoft else ShelfColors.Surface,
-        border = BorderStroke(1.dp, if (isSelected) ShelfColors.Accent else ShelfColors.Border),
-        shape = RoundedCornerShape(14.dp),
+        color = ShelfColors.SurfaceAlt,
+        border = BorderStroke(1.dp, ShelfColors.Border2),
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 8.dp,
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(
-                onClick = {
-                    if (isSelecting) onToggleSelect()
-                },
-                onLongClick = onToggleSelect
-            )
-    ) {
-        Column(modifier = Modifier.padding(13.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                // Thumbnail or color-coded type badge
-                if (thumb != null) {
-                    Image(
-                        bitmap = thumb!!.asImageBitmap(),
-                        contentDescription = item.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .clickable(onClick = onPreviewImage)
-                    )
-                } else {
-                    val (badgeText, badgeColor) = badgeStyle(item)
-                    Surface(
-                        color = badgeColor.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.28f)),
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier
-                            .size(46.dp)
-                            .then(
-                                if (item.img && item.maxHits == 0) Modifier.clickable(onClick = onPreviewImage)
-                                else if (isTextPreviewable) Modifier.clickable(onClick = onPreviewText)
-                                else Modifier
-                            )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = badgeText,
-                                color = badgeColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    val noteBody = (revealedText ?: item.text).trim()
-                    val isUrl = item.kind == "note" && item.maxHits == 0 && Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(noteBody)
-                    val firstLine = noteBody.lineSequence().firstOrNull { it.isNotBlank() }?.take(72) ?: "Text note"
-
-                    val title = when (item.kind) {
-                        "note" -> if (item.maxHits > 0 && revealedText == null) "One-time secret note" else firstLine
-                        else -> item.name.ifBlank { "Untitled" }
-                    }
-                    Text(
-                        text = title,
-                        color = ShelfColors.Text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable {
-                            when {
-                                item.kind == "note" -> {
-                                    if (item.maxHits > 0 && revealedText == null) onRevealNote()
-                                    else onInspectNote("Note from ${item.from.ifBlank { "Shelf" }}", noteBody)
-                                }
-                                item.kind == "bundle" -> expanded = !expanded
-                                item.img && item.maxHits == 0 -> onPreviewImage()
-                                isTextPreviewable -> onPreviewText()
-                            }
-                        }
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    val metaParts = buildList {
-                        if (item.kind == "bundle") add("${item.files.size} files")
-                        if (item.size > 0) add(formatBytes(item.size))
-                        if (item.from.isNotBlank()) add(item.from)
-                        if (item.time > 0) add(relativeTime(nowMs - item.time))
-                    }
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        color = ShelfColors.Muted,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (item.watching || item.maxHits > 0 || item.expires > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (item.watching) {
-                                TagPill(
-                                    text = "LIVE · v${item.version.coerceAtLeast(1)}",
-                                    color = ShelfColors.Live,
-                                    showDot = true
-                                )
-                            }
-                            if (item.maxHits > 0) {
-                                TagPill(text = "One-time", color = ShelfColors.Accent)
-                            }
-                            if (item.expires > 0 && item.expires > nowMs) {
-                                TagPill(text = "Exp ${formatLeft(item.expires - nowMs)}", color = ShelfColors.Muted)
-                            }
-                        }
-                    }
-                }
-
-                // Actions
-                if (item.kind == "note") {
-                    val text = revealedText ?: item.text
-                    if (text.isBlank() && item.maxHits > 0) {
-                        IconButton(onClick = onRevealNote) {
-                            Icon(Icons.Outlined.Visibility, contentDescription = "Reveal", tint = ShelfColors.Accent)
-                        }
-                    } else {
-                        val trimmed = text.trim()
-                        if (Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(trimmed)) {
-                            IconButton(onClick = { onOpenUrl(trimmed) }) {
-                                Icon(Icons.Outlined.OpenInNew, contentDescription = "Open link", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                        IconButton(onClick = { onCopyNote(text) }) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy", tint = ShelfColors.Accent, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                } else {
-                    if (item.kind == "bundle") {
-                        IconButton(onClick = { expanded = !expanded }) {
-                            Icon(
-                                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                contentDescription = "Expand",
-                                tint = ShelfColors.Muted
-                            )
-                        }
-                    } else if ((item.img || isTextPreviewable) && item.maxHits == 0) {
-                        IconButton(onClick = { if (item.img) onPreviewImage() else onPreviewText() }) {
-                            Icon(Icons.Outlined.Visibility, contentDescription = "Preview", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                    IconButton(onClick = onDownload) {
-                        Icon(Icons.Outlined.Download, contentDescription = "Download", tint = ShelfColors.Accent, modifier = Modifier.size(20.dp))
-                    }
-                }
-
-                if (canDelete) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Delete", tint = ShelfColors.Muted, modifier = Modifier.size(17.dp))
-                    }
-                }
-            }
-
-            // Inline monospace preview for multi-line / longer notes
-            if (item.kind == "note" && (item.maxHits == 0 || revealedText != null)) {
-                val body = (revealedText ?: item.text).trim()
-                if (body.contains('\n') || body.length > 72) {
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ShelfColors.SurfaceDeep)
-                            .clickable { onInspectNote("Note from ${item.from.ifBlank { "Shelf" }}", body) }
-                            .padding(10.dp)
-                    ) {
-                        Text(
-                            text = body,
-                            color = ShelfColors.Muted,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            if (item.kind == "bundle" && expanded && item.files.isNotEmpty()) {
-                HorizontalDivider(color = ShelfColors.Border, modifier = Modifier.padding(vertical = 8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item.files.forEach { bf ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = bf.name,
-                                color = ShelfColors.Text,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = formatBytes(bf.size),
-                                color = ShelfColors.Muted,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            IconButton(onClick = { onDownloadBundleFile(bf) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Outlined.Download, contentDescription = "Download file", tint = ShelfColors.Accent, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TagPill(text: String, color: Color, showDot: Boolean = false) {
-    Surface(
-        color = color.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
-        shape = RoundedCornerShape(6.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                )
-                Spacer(Modifier.width(5.dp))
-            }
-            Text(
-                text = text,
-                color = color,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImagePreviewDialog(
-    item: ShelfItem,
-    baseUrl: String,
-    api: ShelfApiClient,
-    onDownload: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var bmp by remember(item.id, item.version) { mutableStateOf<Bitmap?>(null) }
-    var loading by remember(item.id) { mutableStateOf(true) }
-
-    LaunchedEffect(item.id, item.version) {
-        loading = true
-        bmp = api.fetchBitmap(baseUrl, item.id, item.version, maxDim = 1600)
-        loading = false
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xF00B0B0C))
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    loading -> CircularProgressIndicator(color = ShelfColors.Accent)
-                    bmp != null -> Image(
-                        bitmap = bmp!!.asImageBitmap(),
-                        contentDescription = item.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    else -> Text("Could not load preview", color = ShelfColors.Muted)
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(item.name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(formatBytes(item.size), color = ShelfColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                }
-                IconButton(onClick = onDownload) {
-                    Icon(Icons.Outlined.Download, contentDescription = "Download", tint = ShelfColors.Accent)
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = ShelfColors.Text)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TextPreviewDialog(
-    item: ShelfItem,
-    baseUrl: String,
-    api: ShelfApiClient,
-    onCopy: (String) -> Unit,
-    onDownload: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var content by remember(item.id, item.version) { mutableStateOf<String?>(null) }
-    var error by remember(item.id) { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(item.id, item.version) {
-        api.fetchTextPreview(baseUrl, item.id)
-            .onSuccess { content = it }
-            .onFailure { error = it.message ?: "Failed to load" }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            color = ShelfColors.Surface,
-            border = BorderStroke(1.dp, ShelfColors.Border),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.82f)
-                .padding(16.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(formatBytes(item.size), color = ShelfColors.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    }
-                    if (content != null) {
-                        IconButton(onClick = { onCopy(content!!) }) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                    IconButton(onClick = onDownload) {
-                        Icon(Icons.Outlined.Download, contentDescription = "Download", tint = ShelfColors.Accent, modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = ShelfColors.Text, modifier = Modifier.size(20.dp))
-                    }
-                }
-                HorizontalDivider(color = ShelfColors.Border)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(ShelfColors.SurfaceDeep)
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp)
-                ) {
-                    when {
-                        error != null -> Text(error!!, color = ShelfColors.Danger, fontSize = 13.sp)
-                        content == null -> CircularProgressIndicator(color = ShelfColors.Accent, modifier = Modifier.align(Alignment.Center))
-                        else -> Text(
-                            text = content!!,
-                            color = ShelfColors.Text,
-                            fontSize = 12.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            lineHeight = 18.sp
-                        )
-                    }
-                }
-            }
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+            Text(label, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PairDeviceSheet(
+private fun ShelfHomeTab(
     ui: ShelfUiState,
-    onDismiss: () -> Unit,
-    onScanLan: () -> Unit,
-    onScanQr: () -> Unit,
-    onConnectUrl: (String, String?) -> Unit,
-    onUnpair: () -> Unit
+    vm: ShelfViewModel,
+    filter: HomeFilter,
+    onFilter: (HomeFilter) -> Unit,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onOpenItem: (ShelfItem) -> Unit,
+    onOpenPair: () -> Unit
 ) {
-    var manualUrl by remember(ui.paired?.url) { mutableStateOf(ui.paired?.url ?: "") }
+    val accent = shelfAccent()
+    val context = LocalContext.current
+    val allItems = ui.state?.items.orEmpty()
+    val liveItems = remember(allItems) { allItems.filter { it.watching } }
+    val nowMs = ui.state?.now ?: System.currentTimeMillis()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = ShelfColors.Surface,
-        contentColor = ShelfColors.Text
+    val filtered = remember(allItems, filter, ui.query) {
+        val q = ui.query.trim().lowercase(Locale.getDefault())
+        allItems.filter { item ->
+            val fOk = when (filter) {
+                HomeFilter.ALL -> true
+                HomeFilter.FILES -> item.kind == "file" || item.kind == "bundle"
+                HomeFilter.NOTES -> item.kind == "note"
+                HomeFilter.LIVE -> item.watching
+            }
+            val qOk = q.isEmpty() ||
+                item.name.lowercase(Locale.getDefault()).contains(q) ||
+                item.text.lowercase(Locale.getDefault()).contains(q) ||
+                item.from.lowercase(Locale.getDefault()).contains(q)
+            fOk && qOk
+        }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 112.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("Connect to PC", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Button(
-                    onClick = onScanQr,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
+            // Top bar
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scan QR", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            ui.paired?.let { p ->
-                Surface(
-                    color = ShelfColors.SurfaceAlt,
-                    border = BorderStroke(1.dp, ShelfColors.Border),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("PAIRED DEVICE", color = ShelfColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                            Text(p.name, color = ShelfColors.Text, fontWeight = FontWeight.Medium)
-                            Text(p.url, color = ShelfColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                        }
-                        TextButton(onClick = onUnpair) {
-                            Text("Unpair", color = ShelfColors.Danger)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_shelf_logo),
+                            contentDescription = "Shelf",
+                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                        Text("Shelf", color = ShelfColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
                     }
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("DISCOVERED ON WI-FI", color = ShelfColors.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                if (ui.isScanning) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = ShelfColors.Accent)
-                } else {
-                    TextButton(onClick = onScanLan) {
-                        Text("Scan", color = ShelfColors.Accent, fontSize = 12.sp)
-                    }
-                }
-            }
-
-            if (ui.discovered.isEmpty()) {
-                Text(
-                    text = if (ui.isScanning) "Searching local network..." else "No Shelf PCs found on Wi-Fi yet. Open Shelf on your PC or scan its QR code.",
-                    color = ShelfColors.Muted,
-                    fontSize = 13.sp
-                )
-            } else {
-                ui.discovered.forEach { d ->
                     Surface(
-                        color = ShelfColors.SurfaceAlt,
+                        color = ShelfColors.Surface,
                         border = BorderStroke(1.dp, ShelfColors.Border),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onConnectUrl(d.url, d.name) }
+                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                            if (ui.status == ConnStatus.CONNECTED) vm.refreshState() else vm.autoConnect()
+                        }
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Outlined.Computer, contentDescription = null, tint = ShelfColors.Accent)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(d.name, color = ShelfColors.Text, fontWeight = FontWeight.Medium)
-                                Text(d.url, color = ShelfColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                            }
-                            if (d.pinRequired) {
-                                Icon(Icons.Outlined.Lock, contentDescription = "PIN", tint = ShelfColors.Muted, modifier = Modifier.size(16.dp))
-                            }
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
                         }
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = manualUrl,
-                onValueChange = { manualUrl = it },
-                label = { Text("Manual address (e.g. 192.168.0.100:7373)", fontSize = 12.sp) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onConnectUrl(manualUrl, null) }),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ShelfColors.Accent,
-                    unfocusedBorderColor = ShelfColors.Border,
-                    focusedTextColor = ShelfColors.Text,
-                    unfocusedTextColor = ShelfColors.Text
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Connection + Storage card
+            item {
+                val dotColor = when (ui.status) {
+                    ConnStatus.CONNECTED -> ShelfColors.Live
+                    ConnStatus.CONNECTING, ConnStatus.PIN_REQUIRED -> accent
+                    ConnStatus.DISCONNECTED -> ShelfColors.Danger
+                    ConnStatus.UNPAIRED -> ShelfColors.Faint
+                }
+                val pcTitle = when (ui.status) {
+                    ConnStatus.UNPAIRED -> "Tap to pair your PC"
+                    ConnStatus.DISCONNECTED -> "${ui.paired?.name ?: "PC"} · offline"
+                    ConnStatus.PIN_REQUIRED -> "${ui.paired?.name ?: "PC"} · PIN required"
+                    ConnStatus.CONNECTING -> "Connecting to ${ui.paired?.name ?: "Shelf"}..."
+                    ConnStatus.CONNECTED -> ui.paired?.name ?: "Shelf PC"
+                }
+                val used = ui.state?.storage?.used ?: 0L
+                val maxStor = ui.state?.storage?.maxStorage ?: 0L
+                val frac = if (maxStor > 0) (used.toFloat() / maxStor.toFloat()).coerceIn(0.04f, 1f) else if (used > 0) 0.14f else 0f
 
-            Button(
-                onClick = { onConnectUrl(manualUrl, null) },
-                enabled = manualUrl.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.SurfaceAlt, contentColor = ShelfColors.Text)
-            ) {
-                Text("Connect")
+                Surface(
+                    color = ShelfColors.Surface,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onOpenPair)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(dotColor))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(pcTitle, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                ui.paired?.url?.removePrefix("http://") ?: "Same Wi-Fi auto-discovery",
+                                color = ShelfColors.Muted,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (ui.status == ConnStatus.CONNECTED) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(formatBytes(used), color = ShelfColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                                Spacer(Modifier.height(5.dp))
+                                Box(
+                                    modifier = Modifier.width(66.dp).height(3.dp).clip(CircleShape).background(ShelfColors.Border)
+                                ) {
+                                    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(frac).background(accent))
+                                }
+                            }
+                        } else {
+                            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = ShelfColors.Muted)
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(8.dp))
+
+            // Center state cards if not connected
+            if (ui.status != ConnStatus.CONNECTED) {
+                item {
+                    Box(modifier = Modifier.padding(top = 18.dp)) {
+                        when (ui.status) {
+                            ConnStatus.CONNECTING -> StatusCenterCard("Connecting...", ui.paired?.url ?: "Searching Wi-Fi", true, "Switch PC", onOpenPair)
+                            ConnStatus.PIN_REQUIRED -> PinUnlockCard(ui.paired?.name ?: "Shelf PC", ui.pinError, vm::submitPin, onOpenPair)
+                            ConnStatus.DISCONNECTED -> StatusCenterCard("${ui.paired?.name ?: "PC"} is offline", "Open Shelf on your PC on the same Wi-Fi.", false, "Retry", { vm.autoConnect() }, "Switch PC", onOpenPair)
+                            ConnStatus.UNPAIRED -> StatusCenterCard("Pair your PC once", "Scan the QR code in Shelf on your PC or pick it from Wi-Fi.", false, "Connect to PC", onOpenPair)
+                            else -> {}
+                        }
+                    }
+                }
+            } else {
+                // LIVE NOW horizontal carousel
+                if (ui.showLiveStrip && liveItems.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = "Live now",
+                            dotColor = accent,
+                            actionText = "${liveItems.size} syncing",
+                            onAction = { onFilter(HomeFilter.LIVE) }
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(liveItems, key = { "live_${it.id}" }) { item ->
+                                LiveNowCard(
+                                    item = item,
+                                    nowMs = nowMs,
+                                    onGetLatest = { vm.downloadItem(item) },
+                                    onClick = { onOpenItem(item) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // SHELF section header + Search + Filter chips
+                item {
+                    SectionHeader(
+                        title = "Shelf",
+                        actionText = if (allItems.any { it.kind != "note" }) "Download all" else null,
+                        onAction = { vm.downloadAllZip() }
+                    )
+                    OutlinedTextField(
+                        value = ui.query,
+                        onValueChange = vm::setQuery,
+                        placeholder = { Text("Search files, notes, devices…", color = ShelfColors.Muted, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(19.dp)) },
+                        trailingIcon = {
+                            if (ui.query.isNotEmpty()) {
+                                IconButton(onClick = { vm.setQuery("") }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = ShelfColors.Muted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(15.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = ShelfColors.Surface,
+                            unfocusedContainerColor = ShelfColors.Surface,
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = ShelfColors.Border,
+                            focusedTextColor = ShelfColors.Text,
+                            unfocusedTextColor = ShelfColors.Text
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HomeFilter.entries.forEach { f ->
+                            val cnt = when (f) {
+                                HomeFilter.ALL -> allItems.size
+                                HomeFilter.FILES -> allItems.count { it.kind == "file" || it.kind == "bundle" }
+                                HomeFilter.NOTES -> allItems.count { it.kind == "note" }
+                                HomeFilter.LIVE -> allItems.count { it.watching }
+                            }
+                            val sel = filter == f
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) ShelfColors.Text else ShelfColors.Surface,
+                                border = BorderStroke(1.dp, if (sel) ShelfColors.Text else ShelfColors.Border),
+                                modifier = Modifier.height(34.dp).clip(CircleShape).clickable { onFilter(f) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(f.label, color = if (sel) ShelfColors.Bg else ShelfColors.Muted, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                                    Text("$cnt", color = if (sel) Color(0xFF6B6A62) else ShelfColors.Faint, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item {
+                        Text(
+                            text = if (allItems.isEmpty()) "NOTHING ON THE SHELF YET" else "NO MATCHING ITEMS",
+                            color = ShelfColors.Faint,
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 42.dp)
+                        )
+                    }
+                } else {
+                    val grouped = filtered.groupBy { timeBucket(nowMs - it.time) }
+                    grouped.forEach { (bucket, groupItems) ->
+                        item(key = "grp_$bucket") {
+                            Text(
+                                text = bucket,
+                                color = ShelfColors.Faint,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 6.dp)
+                            )
+                        }
+                        items(groupItems, key = { it.id }) { item ->
+                            val isSelecting = ui.selectedIds.isNotEmpty()
+                            val isSelected = item.id in ui.selectedIds
+                            ShelfFeedRow(
+                                item = item,
+                                baseUrl = ui.paired?.url.orEmpty(),
+                                api = vm.api,
+                                revealedText = ui.revealedNotes[item.id],
+                                nowMs = nowMs,
+                                compact = ui.compactRows,
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isSelecting) vm.toggleSelect(item.id) else onOpenItem(item)
+                                },
+                                onLongClick = { vm.toggleSelect(item.id) },
+                                onAction = {
+                                    if (item.kind == "note") {
+                                        val txt = (ui.revealedNotes[item.id] ?: item.text).trim()
+                                        if (txt.isBlank() && item.maxHits > 0) vm.revealNote(item)
+                                        else {
+                                            copyToClipboard(context, txt)
+                                            vm.showToast("Copied note")
+                                        }
+                                    } else {
+                                        vm.downloadItem(item)
+                                    }
+                                },
+                                onDelete = { vm.deleteItem(item) }
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun LiveNowCard(
+    item: ShelfItem,
+    nowMs: Long,
+    onGetLatest: () -> Unit,
+    onClick: () -> Unit
+) {
+    val accent = shelfAccent()
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .width(226.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.12f), ShelfColors.Surface)))
+                .padding(14.dp)
+        ) {
+            Surface(
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                shape = CircleShape,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Text(
+                    "v${item.version.coerceAtLeast(1)}",
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+            Column {
+                Surface(
+                    color = accent,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Bolt, contentDescription = null, tint = Color(0xFF1A0D05), modifier = Modifier.size(20.dp))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(item.name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${formatBytes(item.size)} · updated ${relativeTime(nowMs - item.time)}", color = ShelfColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("${item.hits} pull${if (item.hits == 1) "" else "s"}", color = ShelfColors.Muted, fontSize = 12.sp)
+                    Surface(
+                        color = ShelfColors.Text,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.height(30.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onGetLatest)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text("Get latest", color = ShelfColors.Bg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ShelfFeedRow(
+    item: ShelfItem,
+    baseUrl: String,
+    api: ShelfApiClient,
+    revealedText: String?,
+    nowMs: Long,
+    compact: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onAction: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val accent = shelfAccent()
+    var thumb by remember(item.id, item.version) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.id, item.version, item.img, item.maxHits) {
+        if (item.img && item.maxHits == 0 && baseUrl.isNotEmpty()) {
+            thumb = api.fetchBitmap(baseUrl, item.id, item.version, maxDim = 160)
+        }
+    }
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            when (target) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onAction()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    true
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 3.dp else 4.dp),
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bg = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> accent
+                SwipeToDismissBoxValue.EndToStart -> ShelfColors.Danger
+                else -> Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(bg)
+                    .padding(horizontal = 22.dp),
+                contentAlignment = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (item.kind == "note") Icons.Outlined.ContentCopy else Icons.Outlined.Download, contentDescription = null, tint = Color(0xFF1A0D05))
+                        Text(if (item.kind == "note") "Copy" else "Download", color = Color(0xFF1A0D05), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Delete", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color.White)
+                    }
+                }
+            }
+        }
+    ) {
+        Surface(
+            color = if (isSelected) accent.copy(alpha = 0.12f) else ShelfColors.Surface,
+            border = BorderStroke(1.dp, if (isSelected) accent else ShelfColors.Border),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = if (compact) 8.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ItemBadgeBox(item = item, thumb = thumb, size = if (compact) 38 else 46)
+
+                Column(modifier = Modifier.weight(1f)) {
+                    val noteBody = (revealedText ?: item.text).trim()
+                    val title = when (item.kind) {
+                        "note" -> if (item.maxHits > 0 && revealedText == null) "One-time secret note" else noteBody.lineSequence().firstOrNull { it.isNotBlank() }?.take(64) ?: "Note"
+                        else -> item.name.ifBlank { "Untitled" }
+                    }
+                    Text(title, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val meta = buildList {
+                        if (item.kind == "bundle") add("${item.files.size} files")
+                        if (item.size > 0) add(formatBytes(item.size))
+                        if (item.from.isNotBlank()) add(item.from)
+                        if (item.time > 0) add(relativeTime(nowMs - item.time))
+                    }.joinToString(" · ")
+                    Text(meta, color = ShelfColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+                    if (item.watching || item.maxHits > 0 || item.expires > nowMs) {
+                        Spacer(Modifier.height(5.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (item.watching) MiniTag("LIVE · v${item.version.coerceAtLeast(1)}", ShelfColors.Live)
+                            if (item.maxHits > 0) MiniTag("BURN", accent)
+                            if (item.expires > nowMs) MiniTag(formatLeft(item.expires - nowMs), ShelfColors.Muted)
+                        }
+                    }
+                }
+
+                if (item.maxHits == 0 && (item.img || isTextPreviewFile(item.name))) {
+                    Icon(Icons.Outlined.Visibility, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(18.dp))
+                }
+
+                Surface(
+                    color = ShelfColors.SurfaceAlt,
+                    border = BorderStroke(1.dp, ShelfColors.Border2),
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).clickable(onClick = onAction)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (item.kind == "note") Icons.Outlined.ContentCopy else Icons.Outlined.Download,
+                            contentDescription = "Action",
+                            tint = ShelfColors.Text,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveSyncTab(
+    ui: ShelfUiState,
+    vm: ShelfViewModel,
+    onOpenItem: (ShelfItem) -> Unit
+) {
+    val allItems = ui.state?.items.orEmpty()
+    val folders = ui.state?.watchFolders.orEmpty()
+    val liveFiles = remember(allItems) { allItems.filter { it.watching } }
+    val nowMs = ui.state?.now ?: System.currentTimeMillis()
+    val expandedFolders = remember { mutableStateMapOf<String, Boolean>() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 112.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Live Sync", color = ShelfColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Surface(
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, ShelfColors.Live.copy(alpha = 0.45f)),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        "● ${folders.size + liveFiles.size} ACTIVE",
+                        color = ShelfColors.Live,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                "Your PC keeps the newest version ready. Pull it whenever.",
+                color = ShelfColors.Muted,
+                fontSize = 13.5.sp,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+        }
+
+        if (folders.isNotEmpty()) {
+            item { SectionHeader("Active folders", dotColor = shelfAccent()) }
+            items(folders, key = { it.id }) { wf ->
+                val isOpen = expandedFolders[wf.id] ?: true
+                val folderFiles = allItems.filter { it.from == "Folder: ${wf.name}" }
+                Surface(
+                    color = ShelfColors.Surface,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { expandedFolders[wf.id] = !isOpen }
+                                .padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = ShelfColors.Warn.copy(alpha = 0.13f),
+                                border = BorderStroke(1.dp, ShelfColors.Warn.copy(alpha = 0.28f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("DIR", color = ShelfColors.Warn, fontWeight = FontWeight.Bold, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(wf.name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("${folderFiles.size} synced file${if (folderFiles.size == 1) "" else "s"}", color = ShelfColors.Muted, fontSize = 12.sp)
+                            }
+                            Icon(if (isOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = ShelfColors.Muted)
+                        }
+                        if (isOpen && folderFiles.isNotEmpty()) {
+                            HorizontalDivider(color = ShelfColors.Border)
+                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                folderFiles.forEach { ff ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenItem(ff) }
+                                            .padding(vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(ff.name, color = ShelfColors.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Text("${formatBytes(ff.size)} · ${relativeTime(nowMs - ff.time)}", color = ShelfColors.Muted, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                    HorizontalDivider(color = ShelfColors.Border)
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = { vm.downloadAllZip() },
+                                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                                    shape = RoundedCornerShape(13.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Text, contentColor = ShelfColors.Bg)
+                                ) {
+                                    Text("Get all synced files", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (liveFiles.isNotEmpty()) {
+            item { SectionHeader("Live files") }
+            items(liveFiles, key = { "lf_${it.id}" }) { lf ->
+                Surface(
+                    color = ShelfColors.Surface,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 5.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onOpenItem(lf) }
+                ) {
+                    Column(modifier = Modifier.padding(13.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ItemBadgeBox(item = lf, thumb = null, size = 44)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(lf.name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${formatBytes(lf.size)} · updated ${relativeTime(nowMs - lf.time)} · ${lf.hits} pulls", color = ShelfColors.Muted, fontSize = 12.sp)
+                            }
+                            MiniTag("LIVE · v${lf.version.coerceAtLeast(1)}", ShelfColors.Live)
+                        }
+                        Spacer(Modifier.height(11.dp))
+                        Button(
+                            onClick = { vm.downloadItem(lf) },
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            shape = RoundedCornerShape(13.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Text, contentColor = ShelfColors.Bg)
+                        ) {
+                            Text("Get latest", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                color = ShelfColors.Surface,
+                border = BorderStroke(1.dp, ShelfColors.Border),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Outlined.Sync, contentDescription = null, tint = shelfAccent(), modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Managed on your PC", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Spacer(Modifier.height(3.dp))
+                    Text("Add or stop watching files and folders from the Live Sync tab on Windows.", color = ShelfColors.Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DevicesTab(
+    ui: ShelfUiState,
+    vm: ShelfViewModel,
+    onScanQr: () -> Unit,
+    onOpenPair: () -> Unit
+) {
+    val accent = shelfAccent()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 112.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Devices", color = ShelfColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Surface(
+                    color = ShelfColors.Surface,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onScanQr)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Scan QR", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            Text("Everything seen on this shelf", color = ShelfColors.Muted, fontSize = 13.5.sp, modifier = Modifier.padding(horizontal = 18.dp))
+        }
+
+        item { SectionHeader("This Wi-Fi", actionText = if (ui.isScanning) "Scanning…" else "Scan", onAction = { vm.scanLan() }) }
+
+        if (ui.paired != null) {
+            item {
+                DeviceCard(
+                    icon = Icons.Outlined.Computer,
+                    name = ui.paired.name,
+                    pill = "HOST",
+                    pillColor = accent,
+                    subtitle = ui.paired.url.removePrefix("http://"),
+                    online = ui.status == ConnStatus.CONNECTED,
+                    actionLabel = if (ui.status == ConnStatus.CONNECTED) "CONNECTED" else "Retry",
+                    actionColor = if (ui.status == ConnStatus.CONNECTED) ShelfColors.Live else ShelfColors.Text,
+                    onAction = { if (ui.status != ConnStatus.CONNECTED) vm.autoConnect() }
+                )
+            }
+        }
+
+        item {
+            DeviceCard(
+                icon = Icons.Outlined.Smartphone,
+                name = android.os.Build.MODEL ?: "This phone",
+                pill = "YOU",
+                pillColor = accent,
+                subtitle = "Android companion · zero background drain",
+                online = true
+            )
+        }
+
+        items(ui.discovered.filter { it.url != ui.paired?.url }, key = { it.url }) { d ->
+            DeviceCard(
+                icon = Icons.Outlined.Computer,
+                name = d.name,
+                pill = if (d.pinRequired) "PIN" else null,
+                pillColor = ShelfColors.Muted,
+                subtitle = d.url.removePrefix("http://"),
+                online = true,
+                actionLabel = "Connect",
+                actionColor = ShelfColors.Text,
+                onAction = { vm.pairAndConnect(d.url, d.name) }
+            )
+        }
+
+        item {
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onScanQr,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.SurfaceAlt, contentColor = ShelfColors.Text)
+                ) {
+                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Scan QR", fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = onOpenPair,
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    border = BorderStroke(1.dp, ShelfColors.Border2)
+                ) {
+                    Text("Manual IP", color = ShelfColors.Text)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceCard(
+    icon: ImageVector,
+    name: String,
+    pill: String?,
+    pillColor: Color,
+    subtitle: String,
+    online: Boolean,
+    actionLabel: String? = null,
+    actionColor: Color = ShelfColors.Text,
+    onAction: (() -> Unit)? = null
+) {
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Box(modifier = Modifier.size(46.dp)) {
+                Surface(
+                    color = ShelfColors.SurfaceAlt,
+                    border = BorderStroke(1.dp, ShelfColors.Border2),
+                    shape = RoundedCornerShape(15.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = null, tint = ShelfColors.Text)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 2.dp, y = 2.dp)
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(if (online) ShelfColors.Live else ShelfColors.Faint)
+                        .border(2.dp, ShelfColors.Surface, CircleShape)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    pill?.let {
+                        Surface(
+                            color = Color.Transparent,
+                            border = BorderStroke(1.dp, pillColor.copy(alpha = 0.45f)),
+                            shape = CircleShape
+                        ) {
+                            Text(it, color = pillColor, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp))
+                        }
+                    }
+                }
+                Text(subtitle, color = ShelfColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (actionLabel != null && onAction != null) {
+                if (actionLabel == "CONNECTED") {
+                    MiniTag("CONNECTED", ShelfColors.Live)
+                } else {
+                    Button(
+                        onClick = onAction,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = actionColor, contentColor = ShelfColors.Bg),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(actionLabel, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTab(ui: ShelfUiState, vm: ShelfViewModel) {
+    val accent = shelfAccent()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 112.dp)
+    ) {
+        item {
+            Text(
+                "Settings",
+                color = ShelfColors.Text,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+            )
+        }
+
+        item { SectionHeader("Connection") }
+        item {
+            SettingsCard {
+                SheetSwitchRow(Icons.Outlined.Wifi, "Auto-connect on Wi-Fi", "Finds your PC via UDP 7374", ui.autoConnect, vm::setAutoConnect)
+                HorizontalDivider(color = ShelfColors.Border)
+                SheetSwitchRow(Icons.Outlined.Lock, "Remember PIN", "Keep session cookie across launches", ui.rememberPin, vm::setRememberPin)
+            }
+        }
+
+        item { SectionHeader("Transfers") }
+        item {
+            SettingsCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Download, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Save to", color = ShelfColors.Text, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("Downloads/Shelf", color = ShelfColors.Muted, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+
+        item { SectionHeader("Appearance") }
+        item {
+            SettingsCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Bolt, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Accent", color = ShelfColors.Text, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ShelfColors.AccentSwatches.forEach { hex ->
+                            val c = Color(hex)
+                            val sel = ui.accentHex == hex
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(c)
+                                    .then(if (sel) Modifier.border(2.5.dp, ShelfColors.Surface, CircleShape).padding(2.dp).border(2.dp, c, CircleShape) else Modifier)
+                                    .clickable { vm.setAccentHex(hex) }
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = ShelfColors.Border)
+                SheetSwitchRow(Icons.Outlined.ViewAgenda, "Compact rows", "More items per screen", ui.compactRows, vm::setCompactRows)
+                HorizontalDivider(color = ShelfColors.Border)
+                SheetSwitchRow(Icons.Outlined.Sync, "Live strip on Shelf", "Show synced files carousel on top", ui.showLiveStrip, vm::setShowLiveStrip)
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                color = ShelfColors.Surface,
+                border = BorderStroke(1.dp, ShelfColors.Border),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_shelf_logo),
+                        contentDescription = "Shelf",
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Shelf Mobile", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Spacer(Modifier.height(3.dp))
+                    Text("No cloud · no accounts · zero background drain", color = ShelfColors.Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp), content = content)
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    dotColor: Color? = null,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (dotColor != null) {
+                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+            }
+            Text(
+                title.uppercase(Locale.getDefault()),
+                color = ShelfColors.Muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.4.sp
+            )
+        }
+        if (actionText != null && onAction != null) {
+            Text(
+                actionText,
+                color = shelfAccent(),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable(onClick = onAction)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniTag(text: String, color: Color) {
+    Surface(
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, color.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(
+            text = text,
+            color = color,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
     }
 }
 
@@ -1369,50 +1556,31 @@ private fun StatusCenterCard(
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null
 ) {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        contentAlignment = Alignment.Center
+    val accent = shelfAccent()
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
-        Surface(
-            color = ShelfColors.Surface,
-            border = BorderStroke(1.dp, ShelfColors.Border),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_shelf_logo),
-                    contentDescription = "Shelf",
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-                )
-                Spacer(Modifier.height(14.dp))
-                if (loading) {
-                    CircularProgressIndicator(color = ShelfColors.Accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
-                    Spacer(Modifier.height(12.dp))
+        Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painter = painterResource(R.drawable.ic_shelf_logo), contentDescription = "Shelf", modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)))
+            Spacer(Modifier.height(12.dp))
+            if (loading) {
+                CircularProgressIndicator(color = accent, modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                Spacer(Modifier.height(10.dp))
+            }
+            Text(title, color = ShelfColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(5.dp))
+            Text(subtitle, color = ShelfColors.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onPrimary, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))) {
+                    Text(primaryLabel, fontWeight = FontWeight.SemiBold)
                 }
-                Text(title, color = ShelfColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(6.dp))
-                Text(subtitle, color = ShelfColors.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onPrimary,
-                        shape = RoundedCornerShape(11.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
-                    ) {
-                        Text(primaryLabel, fontWeight = FontWeight.SemiBold)
-                    }
-                    if (secondaryLabel != null && onSecondary != null) {
-                        OutlinedButton(
-                            onClick = onSecondary,
-                            shape = RoundedCornerShape(11.dp),
-                            border = BorderStroke(1.dp, ShelfColors.Border)
-                        ) {
-                            Text(secondaryLabel, color = ShelfColors.Text)
-                        }
+                if (secondaryLabel != null && onSecondary != null) {
+                    OutlinedButton(onClick = onSecondary, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ShelfColors.Border2)) {
+                        Text(secondaryLabel, color = ShelfColors.Text)
                     }
                 }
             }
@@ -1421,104 +1589,65 @@ private fun StatusCenterCard(
 }
 
 @Composable
-private fun PinUnlockCard(
-    pcName: String,
-    error: String?,
-    onSubmit: (String) -> Unit,
-    onSwitchPc: () -> Unit
-) {
+private fun PinUnlockCard(pcName: String, error: String?, onSubmit: (String) -> Unit, onSwitchPc: () -> Unit) {
+    val accent = shelfAccent()
     var pin by remember { mutableStateOf("") }
-    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            color = ShelfColors.Surface,
-            border = BorderStroke(1.dp, ShelfColors.Border),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("PIN Required", color = ShelfColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Enter the PIN shown on $pcName.", color = ShelfColors.Muted, fontSize = 13.sp)
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it },
-                    placeholder = { Text("PIN", fontFamily = FontFamily.Monospace) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onSubmit(pin) }),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                error?.let {
-                    Text(it, color = ShelfColors.Danger, fontSize = 12.sp)
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("PIN Required", color = ShelfColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text("Enter the PIN shown on $pcName.", color = ShelfColors.Muted, fontSize = 13.sp)
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { pin = it },
+                placeholder = { Text("PIN", fontFamily = FontFamily.Monospace) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSubmit(pin) }),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            error?.let { Text(it, color = ShelfColors.Danger, fontSize = 12.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { onSubmit(pin) }, enabled = pin.isNotBlank(), shape = RoundedCornerShape(11.dp), colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))) {
+                    Text("Unlock", fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { onSubmit(pin) },
-                        enabled = pin.isNotBlank(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
-                    ) {
-                        Text("Unlock", fontWeight = FontWeight.SemiBold)
-                    }
-                    TextButton(onClick = onSwitchPc) {
-                        Text("Switch PC", color = ShelfColors.Muted)
-                    }
-                }
+                TextButton(onClick = onSwitchPc) { Text("Switch PC", color = ShelfColors.Muted) }
             }
         }
     }
 }
 
 @Composable
-private fun NewNoteDialog(onDismiss: () -> Unit, onSend: (String, Boolean) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    var burn by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = ShelfColors.Surface,
-        title = { Text("New Note", color = ShelfColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text("Paste text or a link...", color = ShelfColors.Muted) },
-                    minLines = 4,
-                    maxLines = 8,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { burn = !burn }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Burn on pull (one-time)", color = if (burn) ShelfColors.Accent else ShelfColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = burn, onCheckedChange = { burn = it })
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSend(text, burn) },
-                enabled = text.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
-            ) {
-                Text("Send", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = ShelfColors.Muted)
+fun ItemBadgeBox(item: ShelfItem, thumb: Bitmap?, size: Int) {
+    if (thumb != null) {
+        Image(
+            bitmap = thumb.asImageBitmap(),
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size.dp).clip(RoundedCornerShape(14.dp))
+        )
+    } else {
+        val (label, color) = badgeStyle(item)
+        Surface(
+            color = color.copy(alpha = 0.13f),
+            border = BorderStroke(1.dp, color.copy(alpha = 0.26f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.size(size.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(label, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
         }
-    )
+    }
 }
 
 private fun badgeStyle(item: ShelfItem): Pair<String, Color> {
-    if (item.kind == "note") {
-        return if (item.maxHits > 0) "BURN" to ShelfColors.Accent else "NOTE" to ShelfColors.CodeBlue
-    }
+    if (item.kind == "note") return if (item.maxHits > 0) "BURN" to Color(0xFFFF6A2C) else "NOTE" to ShelfColors.NoteGold
     if (item.kind == "bundle") return "ZIP" to ShelfColors.ZipAmber
     val ext = item.name.substringAfterLast('.', "").lowercase(Locale.getDefault())
     return when {
@@ -1527,7 +1656,8 @@ private fun badgeStyle(item: ShelfItem): Pair<String, Color> {
         ext in setOf("mp4", "m4v", "webm", "mov", "mkv") -> "VID" to ShelfColors.VidTeal
         ext in setOf("mp3", "wav", "flac", "m4a", "ogg", "aac") -> "AUD" to ShelfColors.AudPurple
         ext in setOf("md", "markdown") -> "MD" to ShelfColors.CodeBlue
-        ext in setOf("apk") -> "APK" to ShelfColors.Live
+        ext == "apk" -> "APK" to ShelfColors.Live
+        item.img -> "IMG" to ShelfColors.ImgCoral
         ext in setOf("go", "kt", "js", "ts", "py", "rs", "json", "yaml", "yml", "html", "css", "sh", "ps1") ->
             ext.uppercase(Locale.getDefault()).take(4) to ShelfColors.CodeBlue
         ext.isNotEmpty() -> ext.uppercase(Locale.getDefault()).take(4) to ShelfColors.Muted
@@ -1535,7 +1665,7 @@ private fun badgeStyle(item: ShelfItem): Pair<String, Color> {
     }
 }
 
-private fun isTextPreviewFile(name: String): Boolean {
+fun isTextPreviewFile(name: String): Boolean {
     val ext = name.substringAfterLast('.', "").lowercase(Locale.getDefault())
     return ext in setOf(
         "txt", "md", "markdown", "json", "yaml", "yml", "toml", "xml", "csv", "log",
@@ -1549,7 +1679,7 @@ private fun copyToClipboard(context: Context, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText("Shelf", text))
 }
 
-private fun formatBytes(bytes: Long): String {
+fun formatBytes(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val exp = (ln(bytes.toDouble()) / ln(1024.0)).toInt().coerceAtMost(4)
     val unit = "KMGT"[exp - 1]
@@ -1557,7 +1687,7 @@ private fun formatBytes(bytes: Long): String {
     return String.format(Locale.US, "%.1f %sB", value, unit)
 }
 
-private fun relativeTime(diffMs: Long): String {
+fun relativeTime(diffMs: Long): String {
     val sec = (diffMs / 1000L).coerceAtLeast(0)
     return when {
         sec < 60 -> "just now"
@@ -1567,12 +1697,21 @@ private fun relativeTime(diffMs: Long): String {
     }
 }
 
-private fun formatLeft(ms: Long): String {
+fun formatLeft(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0)
     return when {
         s < 60 -> "${s}s"
         s < 3600 -> "${s / 60}m"
         s < 86400 -> "${s / 3600}h"
         else -> "${s / 86400}d"
+    }
+}
+
+private fun timeBucket(diffMs: Long): String {
+    val min = (diffMs / 60000L).coerceAtLeast(0)
+    return when {
+        min < 30 -> "JUST NOW"
+        min < 1440 -> "TODAY"
+        else -> "EARLIER"
     }
 }

@@ -48,21 +48,39 @@ data class ShelfUiState(
     val pendingShare: SharePayload? = null,
     val toastMessage: String? = null,
     val revealedNotes: Map<String, String> = emptyMap(),
-    val selectedIds: Set<String> = emptySet()
+    val selectedIds: Set<String> = emptySet(),
+    val accentHex: Long = 0xFFFF6A2CL,
+    val compactRows: Boolean = false,
+    val showLiveStrip: Boolean = true,
+    val autoConnect: Boolean = true,
+    val rememberPin: Boolean = true
 )
 
 class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     val prefs = PrefsStore(application)
     val api = ShelfApiClient(prefs)
 
-    private val _ui = MutableStateFlow(ShelfUiState(paired = prefs.getPairedServer()))
+    private val _ui = MutableStateFlow(
+        ShelfUiState(
+            paired = prefs.getPairedServer(),
+            accentHex = prefs.getAccentHex(),
+            compactRows = prefs.getCompactRows(),
+            showLiveStrip = prefs.getShowLiveStrip(),
+            autoConnect = prefs.getAutoConnect(),
+            rememberPin = prefs.getRememberPin()
+        )
+    )
     val ui: StateFlow<ShelfUiState> = _ui.asStateFlow()
 
     private var sseHandle: Closeable? = null
     private var connectJob: Job? = null
 
     init {
-        autoConnect()
+        if (prefs.getAutoConnect() || prefs.getPairedServer() == null) {
+            autoConnect()
+        } else {
+            _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+        }
     }
 
     fun autoConnect() {
@@ -240,25 +258,27 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     fun handleIncomingShare(payload: SharePayload) {
         if (payload.isEmpty) return
         _ui.update { it.copy(pendingShare = payload) }
-        processPendingShareIfReady()
     }
 
     fun clearPendingShare() {
         _ui.update { it.copy(pendingShare = null) }
     }
 
-    private fun processPendingShareIfReady() {
+    fun submitPendingShare(ttl: Int = 0, burn: Boolean = false, bundle: Boolean = false) {
         val payload = _ui.value.pendingShare ?: return
-        if (_ui.value.status != ConnStatus.CONNECTED) return
         val target = _ui.value.paired ?: return
+        if (_ui.value.status != ConnStatus.CONNECTED) {
+            showToast("Connect to a PC first")
+            return
+        }
         _ui.update { it.copy(pendingShare = null) }
-
+        val maxHits = if (burn) 1 else 0
         viewModelScope.launch {
             if (payload.uris.isNotEmpty()) {
-                uploadUris(target.url, payload.uris)
+                uploadUris(target.url, payload.uris, ttl = ttl, maxHits = maxHits, bundle = bundle)
             } else if (!payload.text.isNullOrBlank()) {
-                api.addNote(target.url, payload.text.trim()).onSuccess {
-                    showToast("Shared note to ${target.name}")
+                api.addNote(target.url, payload.text.trim(), ttl = ttl, maxHits = maxHits).onSuccess {
+                    showToast("On the shelf")
                     refreshState()
                 }.onFailure {
                     showToast(it.message ?: "Failed to share note")
@@ -267,19 +287,52 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun uploadPickedUris(uris: List<Uri>) {
+    private fun processPendingShareIfReady() {
+        // Pending share stays open in the Share -> Shelf bottom sheet so user can set TTL / burn / bundle.
+    }
+
+    fun uploadPickedUris(uris: List<Uri>, ttl: Int = 0, maxHits: Int = 0, bundle: Boolean = false) {
         if (uris.isEmpty()) return
         val target = _ui.value.paired ?: return
         viewModelScope.launch {
-            uploadUris(target.url, uris)
+            uploadUris(target.url, uris, ttl = ttl, maxHits = maxHits, bundle = bundle)
         }
     }
 
-    private suspend fun uploadUris(baseUrl: String, uris: List<Uri>) {
+    private suspend fun uploadUris(
+        baseUrl: String,
+        uris: List<Uri>,
+        ttl: Int = 0,
+        maxHits: Int = 0,
+        bundle: Boolean = false
+    ) {
         val resolver = getApplication<Application>().contentResolver
+        if (bundle && uris.size > 1) {
+            val res = api.uploadBundleUris(baseUrl, resolver, uris, ttl, maxHits) { sent, total, name ->
+                _ui.update {
+                    it.copy(
+                        uploadProgress = UploadProgress(
+                            totalFiles = uris.size,
+                            currentIndex = uris.size,
+                            currentName = name,
+                            bytesSent = sent,
+                            totalBytes = total
+                        )
+                    )
+                }
+            }
+            _ui.update { it.copy(uploadProgress = null) }
+            if (res.isSuccess) {
+                showToast("On the shelf (${uris.size} bundled)")
+                refreshState()
+            } else {
+                showToast(res.exceptionOrNull()?.message ?: "Upload failed")
+            }
+            return
+        }
         var okCount = 0
         for ((idx, uri) in uris.withIndex()) {
-            val res = api.uploadUri(baseUrl, resolver, uri) { sent, total, name ->
+            val res = api.uploadUri(baseUrl, resolver, uri, ttl, maxHits) { sent, total, name ->
                 _ui.update {
                     it.copy(
                         uploadProgress = UploadProgress(
@@ -300,7 +353,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
         _ui.update { it.copy(uploadProgress = null) }
         if (okCount > 0) {
-            showToast(if (okCount == 1) "Uploaded 1 file" else "Uploaded $okCount files")
+            showToast(if (okCount == 1) "On the shelf" else "Dropped $okCount files")
             refreshState()
         }
     }
@@ -377,6 +430,41 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { name -> showToast("Saved to Downloads/Shelf/$name") }
                 .onFailure { showToast(it.message ?: "Download failed") }
         }
+    }
+
+    fun downloadAllZip() {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            showToast("Downloading shelf.zip...")
+            api.downloadSelectedZip(getApplication(), target.url, emptyList())
+                .onSuccess { name -> showToast("Saved to Downloads/Shelf/$name") }
+                .onFailure { showToast(it.message ?: "Download failed") }
+        }
+    }
+
+    fun setAccentHex(hex: Long) {
+        prefs.setAccentHex(hex)
+        _ui.update { it.copy(accentHex = hex) }
+    }
+
+    fun setCompactRows(v: Boolean) {
+        prefs.setCompactRows(v)
+        _ui.update { it.copy(compactRows = v) }
+    }
+
+    fun setShowLiveStrip(v: Boolean) {
+        prefs.setShowLiveStrip(v)
+        _ui.update { it.copy(showLiveStrip = v) }
+    }
+
+    fun setAutoConnect(v: Boolean) {
+        prefs.setAutoConnect(v)
+        _ui.update { it.copy(autoConnect = v) }
+    }
+
+    fun setRememberPin(v: Boolean) {
+        prefs.setRememberPin(v)
+        _ui.update { it.copy(rememberPin = v) }
     }
 
     fun deleteSelected() {

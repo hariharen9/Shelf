@@ -57,4 +57,19 @@ class PrefsStore(context: Context) {
         root.put(host, hostObj)
         prefs.edit().putString("cookies_json", root.toString()).apply()
     }
+
+    fun getAccentHex(): Long = prefs.getLong("accent_hex", 0xFFFF6A2CL)
+    fun setAccentHex(hex: Long) = prefs.edit().putLong("accent_hex", hex).apply()
+
+    fun getCompactRows(): Boolean = prefs.getBoolean("compact_rows", false)
+    fun setCompactRows(v: Boolean) = prefs.edit().putBoolean("compact_rows", v).apply()
+
+    fun getShowLiveStrip(): Boolean = prefs.getBoolean("show_live_strip", true)
+    fun setShowLiveStrip(v: Boolean) = prefs.edit().putBoolean("show_live_strip", v).apply()
+
+    fun getAutoConnect(): Boolean = prefs.getBoolean("auto_connect", true)
+    fun setAutoConnect(v: Boolean) = prefs.edit().putBoolean("auto_connect", v).apply()
+
+    fun getRememberPin(): Boolean = prefs.getBoolean("remember_pin", true)
+    fun setRememberPin(v: Boolean) = prefs.edit().putBoolean("remember_pin", v).apply()
 }

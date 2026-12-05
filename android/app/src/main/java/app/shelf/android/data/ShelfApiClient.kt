@@ -208,15 +208,62 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         resolver: ContentResolver,
         uri: Uri,
         ttl: Int = 0,
+        maxHits: Int = 0,
         onProgress: (bytesSent: Long, totalBytes: Long, fileName: String) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val (name, size) = queryFileMeta(resolver, uri)
             val chunkThreshold = 8L * 1024L * 1024L
             if (size > chunkThreshold) {
-                uploadChunked(baseUrl, resolver, uri, name, size, ttl, onProgress)
+                uploadChunked(baseUrl, resolver, uri, name, size, ttl, maxHits, onProgress)
             } else {
-                uploadMultipart(baseUrl, resolver, uri, name, size, ttl, onProgress)
+                uploadMultipart(baseUrl, resolver, uri, name, size, ttl, maxHits, onProgress)
+            }
+        }
+    }
+
+    suspend fun uploadBundleUris(
+        baseUrl: String,
+        resolver: ContentResolver,
+        uris: List<Uri>,
+        ttl: Int = 0,
+        maxHits: Int = 0,
+        onProgress: (bytesSent: Long, totalBytes: Long, fileName: String) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val metas = uris.map { it to queryFileMeta(resolver, it) }
+            val totalAll = metas.sumOf { it.second.second.coerceAtLeast(0L) }
+            var totalSent = 0L
+            val mb = MultipartBody.Builder().setType(MultipartBody.FORM)
+            for ((uri, meta) in metas) {
+                val (name, size) = meta
+                val mime = (resolver.getType(uri) ?: "application/octet-stream").toMediaTypeOrNull()
+                mb.addFormDataPart("path", name)
+                val fileBody = object : RequestBody() {
+                    override fun contentType() = mime
+                    override fun contentLength() = if (size > 0) size else -1L
+                    override fun writeTo(sink: BufferedSink) {
+                        resolver.openInputStream(uri)?.use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                sink.write(buf, 0, read)
+                                totalSent += read
+                                onProgress(totalSent, totalAll.coerceAtLeast(totalSent), name)
+                            }
+                        } ?: error("Cannot open file $name")
+                    }
+                }
+                mb.addFormDataPart("files", name, fileBody)
+            }
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/upload?bundle=1&ttl=$ttl&maxHits=$maxHits")
+                .post(mb.build())
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.code == 401) throw PinRequiredException()
+                if (!resp.isSuccessful) error("Bundle upload failed (${resp.code})")
             }
         }
     }
@@ -228,6 +275,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         name: String,
         size: Long,
         ttl: Int,
+        maxHits: Int,
         onProgress: (Long, Long, String) -> Unit
     ) {
         val mime = (resolver.getType(uri) ?: "application/octet-stream").toMediaTypeOrNull()
@@ -254,7 +302,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             .build()
 
         val req = Request.Builder()
-            .url("${baseUrl.trimEnd('/')}/api/upload?ttl=$ttl")
+            .url("${baseUrl.trimEnd('/')}/api/upload?ttl=$ttl&maxHits=$maxHits")
             .post(body)
             .build()
         http.newCall(req).execute().use { resp ->
@@ -270,12 +318,14 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         name: String,
         size: Long,
         ttl: Int,
+        maxHits: Int,
         onProgress: (Long, Long, String) -> Unit
     ) {
         val initJson = JSONObject()
             .put("name", name)
             .put("size", size)
             .put("ttl", ttl)
+            .put("maxHits", maxHits)
             .toString()
         val initReq = Request.Builder()
             .url("${baseUrl.trimEnd('/')}/api/upload/init")
@@ -387,8 +437,8 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         runCatching {
             val cleanBase = baseUrl.trimEnd('/')
             val joined = URLEncoder.encode(ids.joinToString(","), "UTF-8")
-            val url = "$cleanBase/zip?ids=$joined"
-            val fileName = "shelf-selected.zip"
+            val url = if (ids.isEmpty()) "$cleanBase/zip" else "$cleanBase/zip?ids=$joined"
+            val fileName = if (ids.isEmpty()) "shelf.zip" else "shelf-selected.zip"
             val req = Request.Builder().url(url).build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("Download failed (${resp.code})")
@@ -460,7 +510,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         }
     }
 
-    private fun queryFileMeta(resolver: ContentResolver, uri: Uri): Pair<String, Long> {
+    fun queryFileMeta(resolver: ContentResolver, uri: Uri): Pair<String, Long> {
         var name = "file_${System.currentTimeMillis()}"
         var size = -1L
         resolver.query(uri, null, null, null, null)?.use { c ->
