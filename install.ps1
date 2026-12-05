@@ -43,6 +43,18 @@ $sc.IconLocation = $icoDst
 $sc.Description = "Shelf local-network portal"
 $sc.Save()
 
+# Explorer "Send to -> Shelf" shortcut
+$sendToDir = Join-Path $env:APPDATA "Microsoft\Windows\SendTo"
+if (Test-Path $sendToDir) {
+    $st = $ws.CreateShortcut((Join-Path $sendToDir "Shelf.lnk"))
+    $st.TargetPath = $exeDst
+    $st.WorkingDirectory = $installDir
+    $st.Arguments = "-send"
+    $st.IconLocation = $icoDst
+    $st.Description = "Send files or folders to Shelf"
+    $st.Save()
+}
+
 if ($Desktop) {
     $desk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Shelf.lnk"
     $dsc = $ws.CreateShortcut($desk)

@@ -190,22 +190,35 @@ func showErrorBox(title, msg string) {
 	_, _, _ = procMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbOK|mbIconError)
 }
 
+func runHiddenPS(script string, extraEnv ...string) error {
+	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
+	return cmd.Run()
+}
+
 func showNotification(title, body string) {
 	script := `
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$t = [System.Security.SecurityElement]::Escape($args[0])
-$b = [System.Security.SecurityElement]::Escape($args[1])
+$t = [System.Security.SecurityElement]::Escape($env:SHELF_TITLE)
+$b = [System.Security.SecurityElement]::Escape($env:SHELF_BODY)
 $xml.LoadXml("<toast><visual><binding template='ToastText02'><text id='1'>$t</text><text id='2'>$b</text></binding></visual></toast>")
 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Microsoft.Windows.Explorer').Show($toast)
 `
-	_ = exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script, title, body).Start()
+	go func() {
+		_ = runHiddenPS(script, "SHELF_TITLE="+title, "SHELF_BODY="+body)
+	}()
 }
 
 func copyToClipboard(text string) {
-	_ = exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Set-Clipboard -Value $args[0]", text).Start()
+	go func() {
+		_ = runHiddenPS("Set-Clipboard -Value $env:SHELF_CLIP", "SHELF_CLIP="+text)
+	}()
 }
 
 func openBrowser(url string) {
@@ -284,6 +297,6 @@ func setSendToEnabled(enable bool) error {
 	}
 	_ = os.MkdirAll(filepath.Dir(icoPath), 0o755)
 	_ = os.WriteFile(icoPath, shelfIconICO(), 0o644)
-	script := `$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($args[0]); $s.TargetPath = $args[1]; $s.Arguments = '-send'; $s.IconLocation = $args[2]; $s.Save()`
-	return exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script, p, exe, icoPath).Run()
+	script := `$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($env:SHELF_LNK); $s.TargetPath = $env:SHELF_EXE; $s.WorkingDirectory = (Split-Path $env:SHELF_EXE); $s.Arguments = '-send'; $s.IconLocation = $env:SHELF_ICO; $s.Save()`
+	return runHiddenPS(script, "SHELF_LNK="+p, "SHELF_EXE="+exe, "SHELF_ICO="+icoPath)
 }

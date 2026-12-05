@@ -212,12 +212,15 @@ func main() {
 		})
 		mSendTo.Click(func() {
 			next := !isSendToEnabled()
-			if setSendToEnabled(next) == nil {
-				if next {
-					mSendTo.Check()
-				} else {
-					mSendTo.Uncheck()
-				}
+			if err := setSendToEnabled(next); err != nil {
+				showErrorBox("Shelf", "Could not update Send to Shelf shortcut:\n"+err.Error())
+				return
+			}
+			if next {
+				mSendTo.Check()
+				showNotification("Send to Shelf enabled", "Right-click any file or folder → Send to → Shelf")
+			} else {
+				mSendTo.Uncheck()
 			}
 		})
 		mStartup.Click(func() {
@@ -267,10 +270,11 @@ func defaultDataDir() string {
 
 // sendPaths uploads files or folders to a running Shelf instance on baseURL.
 func sendPaths(baseURL string, paths []string) error {
+	sent := 0
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil {
-			continue
+			return err
 		}
 		if info.IsDir() {
 			if err := uploadFolder(baseURL, p); err != nil {
@@ -281,6 +285,10 @@ func sendPaths(baseURL string, paths []string) error {
 				return err
 			}
 		}
+		sent++
+	}
+	if sent == 0 {
+		return fmt.Errorf("no files selected")
 	}
 	return nil
 }
