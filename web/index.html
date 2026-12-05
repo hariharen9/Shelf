@@ -161,6 +161,13 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .bulk{position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);z-index:65;background:var(--p);border:1px solid var(--ln2);border-radius:14px;padding:8px 12px;box-shadow:0 20px 50px -12px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;transition:.28s cubic-bezier(.2,1.2,.4,1);pointer-events:none;opacity:0}
 .bulk.on{transform:translate(-50%,0);pointer-events:auto;opacity:1}
 .bulk .scnt{font:600 12.5px "Geist Mono",monospace;color:var(--ac);padding:0 6px}
+.peers{padding:4px 0 6px}
+.peer{display:flex;align-items:center;gap:10px;padding:8px 18px;font-size:12.5px}
+.peer .pdot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none;animation:pulse 2s infinite}
+.peer .pinf{flex:1;min-width:0}
+.peer .pnm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peer .pip{font:11px "Geist Mono",monospace;color:var(--mu)}
+.peer-empty{padding:12px 18px 14px;font-size:12px;color:var(--mu)}
 .main-r{display:flex;align-items:center;gap:14px;padding:14px 18px;transition:background .15s}
 .it:hover>.main-r{background:var(--p2)}
 .th{flex:none;width:44px;height:44px;border-radius:11px;border:1px solid var(--ln);display:grid;place-items:center;font:600 10px "Geist Mono",monospace;letter-spacing:.04em;overflow:hidden;color:var(--mu);background:var(--p2)}
@@ -358,6 +365,10 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
       <div class="row"><svg class="i"><use href="#tr"/></svg><div><strong>Guests can delete</strong><small>Phones may remove items</small></div><label class="sw"><input type="checkbox" id="gd"><s></s></label></div>
       <div class="stats"><div><b id="stFiles">0</b><span>Files &amp; bundles</span></div><div><b id="st">0</b><span>Total items</span></div></div>
     </div></div>
+  </section>
+  <section class="card mfold" id="peersCard">
+    <div class="ch" data-fold="peersCard"><span><svg class="i"><use href="#wf"/></svg>Connected devices</span><span class="cnt" id="peerCnt">0</span></div>
+    <div class="fold"><div><div class="peers" id="peersList"></div></div></div>
   </section>
 </aside>
 
@@ -806,7 +817,7 @@ async function refresh(){
     const r=await fetch("/api/state",{cache:"no-store"});
     if(r.status===401){location.reload();return}
     const s=await r.json();skew=s.now-Date.now();
-    const k=JSON.stringify([s.me,s.items,s.storage]);
+    const k=JSON.stringify([s.me,s.items,s.storage,s.watchFolders,s.peers]);
     if(k===sig)return;sig=k;S=s;render();
   }catch(e){}
 }
@@ -1070,6 +1081,18 @@ function render(){
   $("#liveCnt").hidden=!liveTotal;
   $("#liveCnt").textContent=liveTotal;
   renderWatchFolders(folders);
+  const peers=S.peers||[];
+  $("#peerCnt").textContent=peers.length;
+  const pl=$("#peersList");
+  if(!peers.length){
+    pl.innerHTML='<div class="peer-empty">No other devices open right now</div>';
+  }else{
+    pl.replaceChildren(...peers.map(p=>h("div","peer",
+      h("span","pdot"),
+      h("div","pinf",h("div","pnm",p.name),h("div","pip",p.ip)),
+      h("span","tag",p.kind==="app"?"App":"Web")
+    )));
+  }
   $("#tb").hidden=!items.length;
   const liveIds=new Set(items.map(i=>i.id));
   for(const id of [...selectedIds])if(!liveIds.has(id))selectedIds.delete(id);

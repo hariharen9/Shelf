@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -43,6 +44,8 @@ type Server struct {
 	audit   *store.AuditLog
 	handler http.Handler
 	stopCh  chan struct{}
+	peersMu sync.Mutex
+	peers   map[string]*peerEntry
 }
 
 // New constructs a Server with all routes wired.
@@ -204,6 +207,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"me":           me,
 		"items":        items,
 		"watchFolders": folders,
+		"peers":        s.activePeers(),
 		"now":          time.Now().UnixMilli(),
 		"storage": map[string]any{
 			"used":        s.cfg.Store.UsedBytes(),
@@ -231,6 +235,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	ch := s.cfg.Hub.Subscribe()
 	defer s.cfg.Hub.Unsubscribe(ch)
+	defer s.registerPeer(r)()
 
 	_, _ = fmt.Fprint(w, "retry: 2000\n\n")
 	fl.Flush()

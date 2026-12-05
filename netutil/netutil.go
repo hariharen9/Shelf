@@ -167,6 +167,11 @@ func ParseBytes(s string) (int64, error) {
 
 // DeviceName infers a friendly device label from a User-Agent string, falling back to the IP.
 func DeviceName(userAgent, remoteAddr string) string {
+	if _, model, ok := strings.Cut(userAgent, "Shelf-Android/"); ok {
+		if m := strings.TrimSpace(model); m != "" {
+			return m
+		}
+	}
 	switch {
 	case strings.Contains(userAgent, "iPhone"):
 		return "iPhone"

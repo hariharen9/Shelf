@@ -62,6 +62,13 @@ class ShelfApiClient(private val prefs: PrefsStore) {
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
+        .addInterceptor { chain ->
+            val model = (Build.MODEL ?: "Android").replace(Regex("[^\\w .-]"), "").trim().ifEmpty { "Android" }
+            val req = chain.request().newBuilder()
+                .header("User-Agent", "Shelf-Android/$model")
+                .build()
+            chain.proceed(req)
+        }
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
