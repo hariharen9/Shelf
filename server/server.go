@@ -4,10 +4,12 @@ package server
 import (
 	"archive/zip"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"mime"
 	"net"
 	"net/http"
@@ -682,15 +684,22 @@ func (s *Server) handleClear(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		GuestUpload *bool `json:"guestUpload"`
-		GuestDelete *bool `json:"guestDelete"`
+		GuestUpload *bool   `json:"guestUpload"`
+		GuestDelete *bool   `json:"guestDelete"`
+		PIN         *string `json:"pin"`
+		MaxStorage  *int64  `json:"maxStorage"`
+		MaxFileSize *int64  `json:"maxFileSize"`
+		EvictOldest *bool   `json:"evictOldest"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	ps, _ := s.cfg.Store.LoadSettings()
+
 	if in.GuestUpload != nil {
 		s.cfg.Auth.SetGuestUpload(*in.GuestUpload)
+		ps.GuestUpload = in.GuestUpload
 		state := "off"
 		if *in.GuestUpload {
 			state = "on"
@@ -702,6 +711,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.GuestDelete != nil {
 		s.cfg.Auth.SetGuestDelete(*in.GuestDelete)
+		ps.GuestDelete = in.GuestDelete
 		state := "off"
 		if *in.GuestDelete {
 			state = "on"
@@ -711,6 +721,50 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			Message: "guests can remove: " + state,
 		})
 	}
+	if in.PIN != nil {
+		pin := strings.TrimSpace(*in.PIN)
+		if pin == "auto" {
+			n, _ := rand.Int(rand.Reader, big.NewInt(10000))
+			pin = fmt.Sprintf("%04d", n.Int64())
+		}
+		s.cfg.Auth.SetPIN(pin)
+		ps.PIN = &pin
+		msg := "PIN disabled"
+		if pin != "" {
+			msg = "PIN enabled: " + pin
+		}
+		s.cfg.Hub.Emit(hub.Event{
+			Type:    hub.EventSettings,
+			Message: msg,
+		})
+	}
+
+	lim := s.cfg.Store.Limits()
+	limChanged := false
+	if in.MaxStorage != nil && *in.MaxStorage >= 0 {
+		lim.MaxStorage = *in.MaxStorage
+		ps.MaxStorage = in.MaxStorage
+		limChanged = true
+	}
+	if in.MaxFileSize != nil && *in.MaxFileSize >= 0 {
+		lim.MaxFileSize = *in.MaxFileSize
+		ps.MaxFileSize = in.MaxFileSize
+		limChanged = true
+	}
+	if in.EvictOldest != nil {
+		lim.EvictOldest = *in.EvictOldest
+		ps.EvictOldest = in.EvictOldest
+		limChanged = true
+	}
+	if limChanged {
+		s.cfg.Store.SetLimits(lim)
+		s.cfg.Hub.Emit(hub.Event{
+			Type:    hub.EventSettings,
+			Message: "storage limits updated",
+		})
+	}
+
+	_ = s.cfg.Store.SaveSettings(ps)
 	w.WriteHeader(http.StatusNoContent)
 }
 

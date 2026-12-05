@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/energye/systray"
 	"golang.org/x/sys/windows"
@@ -82,6 +83,30 @@ func main() {
 	})
 
 	au := auth.NewManagerWithStore(*pinFlag, *guest, *gdel, filepath.Join(*dir, "sessions.json"))
+	if ps, ok := st.LoadSettings(); ok {
+		lim := st.Limits()
+		if *maxFileFlag == "" && ps.MaxFileSize != nil {
+			lim.MaxFileSize = *ps.MaxFileSize
+		}
+		if *maxStorageFlag == "" && ps.MaxStorage != nil {
+			lim.MaxStorage = *ps.MaxStorage
+		}
+		if ps.EvictOldest != nil {
+			lim.EvictOldest = *ps.EvictOldest
+		}
+		st.SetLimits(lim)
+		if ps.GuestUpload != nil {
+			au.SetGuestUpload(*ps.GuestUpload)
+		}
+		if ps.GuestDelete != nil {
+			au.SetGuestDelete(*ps.GuestDelete)
+		}
+		if *pinFlag == "" && ps.PIN != nil {
+			au.SetPIN(*ps.PIN)
+		}
+	}
+	var notifyEnabled atomic.Bool
+	notifyEnabled.Store(true)
 	evHub := hub.New()
 	shareURL := fmt.Sprintf("http://%s:%d", netutil.PrimaryIP(), *port)
 
@@ -110,7 +135,7 @@ func main() {
 		}()
 	}
 
-	win := newAppWindow(localURL, *dir)
+	win := newAppWindow(localURL, *dir, &notifyEnabled)
 
 	onReady := func() {
 		systray.SetIcon(shelfIconICO())
@@ -147,6 +172,12 @@ func main() {
 				case ev := <-events:
 					switch ev.Type {
 					case hub.EventSettings:
+						mPIN.SetTitle(pinMenuTitle(au.PIN()))
+						if au.PIN() != "" {
+							mPIN.Check()
+						} else {
+							mPIN.Uncheck()
+						}
 						if au.GuestUpload() {
 							mGuestUp.Check()
 						} else {
@@ -158,11 +189,11 @@ func main() {
 							mGuestDel.Uncheck()
 						}
 					case hub.EventUpload:
-						if !win.IsOpen() && ev.Actor != "Windows PC" {
+						if notifyEnabled.Load() && !win.IsOpen() && ev.Actor != "Windows PC" {
 							showNotification("New file on Shelf", fmt.Sprintf("%s uploaded %s (%s)", ev.Actor, ev.ItemName, netutil.HumanSize(ev.Size)))
 						}
 					case hub.EventNote:
-						if !win.IsOpen() && ev.Actor != "Windows PC" {
+						if notifyEnabled.Load() && !win.IsOpen() && ev.Actor != "Windows PC" {
 							showNotification("New note on Shelf", fmt.Sprintf("%s added a note (%d chars)", ev.Actor, ev.Count))
 						}
 					}

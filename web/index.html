@@ -164,6 +164,16 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .tag.live .ldot{width:6px;height:6px;border-radius:50%;background:var(--ok);animation:pulse 2s infinite}
 .winp{width:100%;margin-top:12px;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--ln2);background:var(--p2);color:var(--tx);font:13px "Geist Mono",monospace;outline:none}
 .winp:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
+.sbody{max-height:70vh;overflow:auto;padding:18px 22px;display:grid;gap:18px}
+.ssec h4{font:600 11.5px "Geist Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin-bottom:8px}
+.sbox{border:1px solid var(--ln);border-radius:12px;background:var(--p2);overflow:hidden}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-top:1px solid var(--ln)}
+.srow:first-child{border-top:0}
+.srow strong{display:block;font-size:13px;font-weight:550}
+.srow small{display:block;font-size:11.5px;color:var(--mu)}
+.ssel{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--ln2);background:var(--p);color:var(--tx);font:12.5px inherit;outline:none}
+.spinp{width:92px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--ln2);background:var(--p);color:var(--tx);font:13px "Geist Mono",monospace;outline:none}
+.spinp:focus,.ssel:focus{border-color:var(--ac)}
 .acts{display:flex;gap:7px;align-items:center}
 .sub{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s}.sub.on{grid-template-rows:1fr}
 .sub>div{overflow:hidden}.sub ul{list-style:none;margin:0 18px 14px 76px;border:1px solid var(--ln);border-radius:10px;overflow:hidden}
@@ -311,6 +321,7 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
     <div class="chip hd" id="usage" hidden><svg class="i"><use href="#db"/></svg><span class="mono" id="sz">0 B</span><div class="meter" id="meter" hidden><i id="meterFill"></i></div></div>
     <div class="chip hd" id="role">Host · this PC</div>
     <div class="chip live" id="live"><b></b><span>Live</span></div>
+    <button class="ib" id="setBtn" aria-label="Settings" title="Settings"><svg class="i"><use href="#sl"/></svg></button>
     <button class="ib" id="theme" aria-label="Toggle theme"><svg class="i"><use href="#co"/></svg></button>
   </div>
 </div></header>
@@ -442,6 +453,105 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
   <div class="mfoot"><button class="btn pri" id="rmCopy" type="button"><svg class="i"><use href="#cp"/></svg><span>Copy</span></button><button class="btn" id="rmClose" type="button">Close</button></div>
 </div>
 
+<!-- Settings Modal -->
+<div class="card modal" id="smodal" style="width:min(540px,94vw)">
+  <div class="mf" style="border-bottom:1px solid var(--ln)">
+    <div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px"><svg class="i" style="color:var(--ac)"><use href="#sl"/></svg>Settings</div>
+    <button class="ib" id="smClose" type="button" aria-label="Close"><svg class="i"><use href="#x"/></svg></button>
+  </div>
+  <div class="sbody">
+    <div class="ssec" id="sSecHost">
+      <h4>Security &amp; Access</h4>
+      <div class="sbox">
+        <div class="srow">
+          <div><strong>PIN Lock</strong><small id="sPinHint">No PIN required on Wi-Fi</small></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input class="spinp" id="sPinInp" type="text" placeholder="PIN">
+            <button class="btn" id="sPinSet" type="button">Set</button>
+            <button class="btn" id="sPinAuto" type="button">Auto</button>
+            <button class="btn" id="sPinClear" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="srow"><div><strong>Guests can upload</strong><small>Phones may add files and notes</small></div><label class="sw"><input type="checkbox" id="sGu"><s></s></label></div>
+        <div class="srow"><div><strong>Guests can delete</strong><small>Phones may remove items</small></div><label class="sw"><input type="checkbox" id="sGd"><s></s></label></div>
+      </div>
+    </div>
+
+    <div class="ssec" id="sSecStor">
+      <h4>Storage &amp; Limits</h4>
+      <div class="sbox">
+        <div class="srow">
+          <div><strong>Max Storage Budget</strong><small>Total disk cap for Shelf items</small></div>
+          <select class="ssel" id="sMaxStor">
+            <option value="0">Unlimited</option>
+            <option value="524288000">500 MB</option>
+            <option value="1073741824">1 GB</option>
+            <option value="5368709120">5 GB</option>
+            <option value="10737418240">10 GB</option>
+            <option value="26843545600">25 GB</option>
+          </select>
+        </div>
+        <div class="srow">
+          <div><strong>Max File Size</strong><small>Limit per uploaded file</small></div>
+          <select class="ssel" id="sMaxFile">
+            <option value="0">Unlimited</option>
+            <option value="52428800">50 MB</option>
+            <option value="104857600">100 MB</option>
+            <option value="524288000">500 MB</option>
+            <option value="1073741824">1 GB</option>
+            <option value="2147483648">2 GB</option>
+          </select>
+        </div>
+        <div class="srow"><div><strong>Evict oldest when full</strong><small>Auto-remove oldest items instead of rejecting uploads</small></div><label class="sw"><input type="checkbox" id="sEvict"><s></s></label></div>
+      </div>
+    </div>
+
+    <div class="ssec">
+      <h4>Upload Defaults &amp; Appearance</h4>
+      <div class="sbox">
+        <div class="srow">
+          <div><strong>Default Expiration</strong><small>Applied to new uploads and notes</small></div>
+          <select class="ssel" id="sDefTtl">
+            <option value="0">Until removed</option>
+            <option value="600">10 minutes</option>
+            <option value="3600">1 hour</option>
+            <option value="86400">24 hours</option>
+            <option value="604800">7 days</option>
+          </select>
+        </div>
+        <div class="srow"><div><strong>Default Burn on pull</strong><small>New uploads self-destruct after 1 download</small></div><label class="sw"><input type="checkbox" id="sDefBurn"><s></s></label></div>
+        <div class="srow"><div><strong>Default Bundle multiple</strong><small>Group multi-file drops into a bundle</small></div><label class="sw"><input type="checkbox" id="sDefBundle"><s></s></label></div>
+        <div class="srow">
+          <div><strong>Theme</strong><small>Appearance for this device</small></div>
+          <select class="ssel" id="sTheme">
+            <option value="system">System</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="ssec" id="sSecWin" hidden>
+      <h4>Windows Desktop</h4>
+      <div class="sbox">
+        <div class="srow"><div><strong>Start with Windows</strong><small>Launch Shelf minimized in system tray at login</small></div><label class="sw"><input type="checkbox" id="sWinStart"><s></s></label></div>
+        <div class="srow"><div><strong>Send to → Shelf (Explorer)</strong><small>Right-click files → Show more options → Send to → Shelf</small></div><label class="sw"><input type="checkbox" id="sWinSendTo"><s></s></label></div>
+        <div class="srow"><div><strong>Guest notifications</strong><small>Show Windows toast when phones upload while minimized</small></div><label class="sw"><input type="checkbox" id="sWinNotif"><s></s></label></div>
+        <div class="srow"><div><strong>Data Folder</strong><small id="sWinDir"></small></div><button class="btn" id="sWinOpenDir" type="button"><svg class="i"><use href="#fo"/></svg>Open folder</button></div>
+      </div>
+    </div>
+
+    <div class="ssec">
+      <h4>Maintenance</h4>
+      <div class="sbox">
+        <div class="srow" id="sClearRow"><div><strong>Clear All Items</strong><small>Remove every file, bundle, and note on Shelf</small></div><button class="btn dg" id="sClearAll" type="button">Clear all</button></div>
+        <div class="srow"><div><strong>Reset Local Preferences</strong><small>Reset theme and upload defaults on this device</small></div><button class="btn" id="sResetPrefs" type="button">Reset</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Privacy Modal -->
 <div class="card modal" id="pmodal" style="width:min(520px,92vw)">
   <div class="mb">
@@ -541,8 +651,8 @@ function copy(t,btn){
   try{document.execCommand("copy");done()}catch(e){toast("Copy failed",true)}ta.remove();
 }
 
-const closeAll=()=>{["#drawer","#modal","#cmodal","#rmodal","#pmodal","#wmodal","#scrim"].forEach(s=>$(s).classList.remove("on"));$("#pv").replaceChildren()};
-["#dx","#mx","#rmClose","#pmClose","#scrim"].forEach(s=>$(s).onclick=closeAll);
+const closeAll=()=>{["#drawer","#modal","#cmodal","#rmodal","#pmodal","#wmodal","#smodal","#scrim"].forEach(s=>$(s).classList.remove("on"));$("#pv").replaceChildren()};
+["#dx","#mx","#rmClose","#pmClose","#smClose","#scrim"].forEach(s=>$(s).onclick=closeAll);
 $("#privBtn").onclick=()=>{$("#pmodal").classList.add("on");$("#scrim").classList.add("on")};
 
 function askConfirm(title,msg,okText){
@@ -1123,6 +1233,84 @@ document.addEventListener("keydown",e=>{
 $("#theme").onclick=()=>{
   const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
   const next=d?"light":"dark";r.dataset.theme=next;localStorage.setItem("shelf_theme",next);
+};
+
+function applyLocalPrefs(){
+  const defTtl=localStorage.getItem("shelf_def_ttl")||"0";
+  const ttlBtn=$("#menu button[data-v='"+defTtl+"']");
+  if(ttlBtn){
+    ttlVal=defTtl;[...$("#menu").children].forEach(x=>x.classList.toggle("on",x===ttlBtn));
+    $("#ttlb span").textContent=defTtl==="0"?"Keep until removed":"Keep for "+ttlBtn.dataset.l;
+  }
+  $("#burn").checked=localStorage.getItem("shelf_def_burn")==="1";
+  $("#bundle").checked=localStorage.getItem("shelf_def_bundle")==="1";
+}
+applyLocalPrefs();
+
+async function openSettings(){
+  const me=S?S.me:{},st=S?S.storage:{};
+  const isHost=!!me.host;
+  $("#sSecHost").hidden=!isHost;
+  $("#sSecStor").hidden=!isHost;
+  $("#sClearRow").hidden=!isHost;
+  if(isHost){
+    $("#sGu").checked=!!me.guestUpload;
+    $("#sGd").checked=!!me.guestDelete;
+    $("#sPinInp").value=me.pin||"";
+    $("#sPinHint").textContent=me.pin?"Active PIN: "+me.pin:"No PIN required on Wi-Fi";
+    $("#sPinClear").disabled=!me.pin;
+    const ensureOpt=(sel,val)=>{
+      const s=String(val||0);
+      if(![...sel.options].some(o=>o.value===s)){const o=document.createElement("option");o.value=s;o.textContent=human(+s);sel.append(o)}
+      sel.value=s;
+    };
+    ensureOpt($("#sMaxStor"),st.maxStorage||0);
+    ensureOpt($("#sMaxFile"),st.maxFileSize||0);
+    $("#sEvict").checked=st.evictOldest!==false;
+  }
+  $("#sDefTtl").value=localStorage.getItem("shelf_def_ttl")||"0";
+  $("#sDefBurn").checked=localStorage.getItem("shelf_def_burn")==="1";
+  $("#sDefBundle").checked=localStorage.getItem("shelf_def_bundle")==="1";
+  $("#sTheme").value=localStorage.getItem("shelf_theme")||"system";
+
+  if(typeof window.shelfGetDesktopSettings==="function"){
+    const ds=await window.shelfGetDesktopSettings();
+    $("#sSecWin").hidden=false;
+    $("#sWinStart").checked=!!ds.startup;
+    $("#sWinSendTo").checked=!!ds.sendTo;
+    $("#sWinNotif").checked=!!ds.notifications;
+    $("#sWinDir").textContent=ds.dataDir||"";
+  }else{
+    $("#sSecWin").hidden=true;
+  }
+  $("#smodal").classList.add("on");$("#scrim").classList.add("on");
+}
+$("#setBtn").onclick=openSettings;
+$("#sGu").onchange=e=>api("POST","/api/settings",{guestUpload:e.target.checked}).then(refresh);
+$("#sGd").onchange=e=>api("POST","/api/settings",{guestDelete:e.target.checked}).then(refresh);
+$("#sPinSet").onclick=async()=>{const p=$("#sPinInp").value.trim();await api("POST","/api/settings",{pin:p});await refresh();openSettings();toast(p?"PIN updated":"PIN cleared")};
+$("#sPinAuto").onclick=async()=>{await api("POST","/api/settings",{pin:"auto"});await refresh();openSettings();toast("Generated random PIN")};
+$("#sPinClear").onclick=async()=>{await api("POST","/api/settings",{pin:""});await refresh();openSettings();toast("PIN cleared")};
+$("#sMaxStor").onchange=e=>api("POST","/api/settings",{maxStorage:+e.target.value}).then(()=>{refresh();toast("Storage budget updated")});
+$("#sMaxFile").onchange=e=>api("POST","/api/settings",{maxFileSize:+e.target.value}).then(()=>{refresh();toast("Max file size updated")});
+$("#sEvict").onchange=e=>api("POST","/api/settings",{evictOldest:e.target.checked}).then(()=>{refresh();toast("Eviction setting updated")});
+$("#sDefTtl").onchange=e=>{localStorage.setItem("shelf_def_ttl",e.target.value);applyLocalPrefs();toast("Default expiration saved")};
+$("#sDefBurn").onchange=e=>{localStorage.setItem("shelf_def_burn",e.target.checked?"1":"0");applyLocalPrefs()};
+$("#sDefBundle").onchange=e=>{localStorage.setItem("shelf_def_bundle",e.target.checked?"1":"0");applyLocalPrefs()};
+$("#sTheme").onchange=e=>{
+  const v=e.target.value;
+  if(v==="system"){delete document.documentElement.dataset.theme;localStorage.removeItem("shelf_theme")}
+  else{document.documentElement.dataset.theme=v;localStorage.setItem("shelf_theme",v)}
+};
+$("#sWinStart").onchange=async e=>{const err=await window.shelfSetStartup(e.target.checked);if(err){toast(err,true);e.target.checked=!e.target.checked}else toast("Startup setting updated")};
+$("#sWinSendTo").onchange=async e=>{const err=await window.shelfSetSendTo(e.target.checked);if(err){toast(err,true);e.target.checked=!e.target.checked}else toast("Explorer Send to updated")};
+$("#sWinNotif").onchange=e=>{window.shelfSetNotifications(e.target.checked);toast("Notification setting updated")};
+$("#sWinOpenDir").onclick=()=>window.shelfOpenDataDir();
+$("#sClearAll").onclick=async()=>{if(await askConfirm("Clear shelf","Remove all items and files from the shelf? This cannot be undone.","Clear all")){await api("DELETE","/api/items");refresh();toast("Shelf cleared")}};
+$("#sResetPrefs").onclick=()=>{
+  ["shelf_theme","shelf_def_ttl","shelf_def_burn","shelf_def_bundle"].forEach(k=>localStorage.removeItem(k));
+  delete document.documentElement.dataset.theme;
+  applyLocalPrefs();openSettings();toast("Local preferences reset");
 };
 
 function live(on){$("#live").classList.toggle("off",!on);$("#live span").textContent=on?"Live":"Offline"}

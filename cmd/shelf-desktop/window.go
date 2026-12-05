@@ -3,24 +3,27 @@
 package main
 
 import (
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	webview2 "github.com/jchv/go-webview2"
 )
 
 type appWindow struct {
-	mu      sync.Mutex
-	open    bool
-	hwnd    uintptr
-	view    webview2.WebView
-	url     string
-	dataDir string
+	mu            sync.Mutex
+	open          bool
+	hwnd          uintptr
+	view          webview2.WebView
+	url           string
+	dataDir       string
+	notifyEnabled *atomic.Bool
 }
 
-func newAppWindow(url, dataDir string) *appWindow {
-	return &appWindow{url: url, dataDir: dataDir}
+func newAppWindow(url, dataDir string, notifyEnabled *atomic.Bool) *appWindow {
+	return &appWindow{url: url, dataDir: dataDir, notifyEnabled: notifyEnabled}
 }
 
 // IsOpen reports whether the desktop window is currently open.
@@ -81,6 +84,33 @@ func (a *appWindow) Show() {
 				return err.Error()
 			}
 			return ""
+		})
+		_ = w.Bind("shelfGetDesktopSettings", func() map[string]any {
+			return map[string]any{
+				"isDesktop":     true,
+				"startup":       isStartupEnabled(),
+				"sendTo":        isSendToEnabled(),
+				"notifications": a.notifyEnabled.Load(),
+				"dataDir":       a.dataDir,
+			}
+		})
+		_ = w.Bind("shelfSetStartup", func(on bool) string {
+			if err := setStartupEnabled(on); err != nil {
+				return err.Error()
+			}
+			return ""
+		})
+		_ = w.Bind("shelfSetSendTo", func(on bool) string {
+			if err := setSendToEnabled(on); err != nil {
+				return err.Error()
+			}
+			return ""
+		})
+		_ = w.Bind("shelfSetNotifications", func(on bool) {
+			a.notifyEnabled.Store(on)
+		})
+		_ = w.Bind("shelfOpenDataDir", func() {
+			_ = exec.Command("explorer.exe", a.dataDir).Start()
 		})
 
 		a.mu.Lock()
