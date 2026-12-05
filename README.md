@@ -60,8 +60,8 @@ That's fine for a one-off photo, but annoying the moment you're working across d
 
 | Surface | What it does |
 | :--- | :--- |
-| **🖥️ Windows Desktop & Tray (`Shelf.exe`)** | Always-ready system tray host with a split-pane Edge WebView2 window, Windows toast notifications on guest uploads, tray PIN toggle, **Send to → Shelf** in File Explorer, and native file/folder pickers for **Live Sync**. |
-| **📱 Android Companion (`Shelf.apk`)** | Native Kotlin + Jetpack Compose app. Pair once via CameraX QR scanner or Wi-Fi auto-discovery, share files/links straight from **any** Android app (`Share → Shelf`), filter by **Live Folders**, and transfer both ways with **zero background battery drain**. |
+| **🖥️ Windows Desktop & Tray (`Shelf.exe`)** | Always-ready system tray host with a split-pane Edge WebView2 window, live **Connected devices** sidebar, in-app **Settings (`⚙`)**, Windows notifications, **Send to → Shelf** in Explorer, native file clipboard copy (`Ctrl+V`), and native pickers for **Live Sync**. |
+| **📱 Android Companion (`Shelf.apk`)** | **2.4 MB** release-signed Kotlin + Compose app with a 4-tab floating dock (**Shelf**, **Live**, **Devices**, **Settings**), `+` speed dial, swipe-to-download/delete, **Item Detail** & **Share → Shelf** sheets, CameraX QR scanner, and **zero background drain**. |
 | **🌐 Zero-Install Web Portal** | Any phone, tablet, or laptop on your Wi-Fi can scan the QR code and use the full UI in its browser — complete with rendered Markdown, PDF, media, and code previews. |
 | **⌨️ `shelf` CLI & TUI** | Dedicated subcommand CLI (`shelf ls`, `shelf add`, `shelf pull`, `shelf watch-dir`, `shelf devices`, `shelf qr`, …) plus an interactive Bubble Tea terminal dashboard (`shelf start`). |
 
@@ -76,7 +76,9 @@ That's fine for a one-off photo, but annoying the moment you're working across d
 - **Folder & Multi-File Bundles** — Drop a folder or multiple files to group them into a single collapsible bundle, downloadable file-by-file or streamed on the fly as a `.zip`.
 - **Chunked & Resumable Uploads** — Files larger than **8 MiB** automatically upload in **4 MiB** chunks with retry/offset resume across flaky Wi-Fi.
 - **Burn-After-Pull (`🔥`) & TTL Expiration** — Keep items until removed or auto-expire in 10m / 1h / 24h / 7d; one-time items self-destruct after the first pull.
-- **PIN Lock, Host Controls & Audit Log** — Toggle guest upload/delete permissions live, lock access behind a 4-digit PIN (`-pin auto` or tray toggle), and inspect persisted activity logs.
+- **In-App Settings & Persisted Quotas** — Manage PIN lock, guest permissions, max storage/file size, oldest-first eviction (`settings.json`), upload defaults, themes, and Windows desktop integration right from `⚙` in the UI.
+- **Live Connected Devices** — Real-time SSE peer tracking (`server/peers.go`) shows connected phones (`Shelf-Android/<Model>`) and browsers in the host sidebar.
+- **Multi-Select & Keyboard Shortcuts** — Hover checkboxes + floating bulk bar (`Download .zip` / `Remove`), right-click / `⋯` menu, click-to-preview, `Ctrl+V` file clipboard copy in `Shelf.exe`, and `P` / `D` / `C` / `Del` / `/` / `Ctrl+A` shortcuts.
 
 ---
 
@@ -108,7 +110,7 @@ Remove anytime with `.\uninstall.ps1`.
 | Artifact | Location | Purpose |
 | :--- | :--- | :--- |
 | **Windows Desktop App** | `.\dist\Shelf.exe` (installed to `%LOCALAPPDATA%\Programs\Shelf\Shelf.exe`) | System tray + WebView2 desktop app |
-| **Android App** | `.\dist\Shelf.apk` | Install on phone (`adb install -r .\dist\Shelf.apk`) |
+| **Android App** | `.\dist\Shelf.apk` | **2.4 MB** release-signed APK (`adb install -r .\dist\Shelf.apk`) |
 | **CLI Tool** | `%USERPROFILE%\go\bin\shelf.exe` | Run `shelf` commands from any terminal |
 
 > **Windows Firewall tip:** If your phone cannot reach your PC, allow `Shelf.exe` through Windows Defender Firewall for **Private networks**.
@@ -119,20 +121,20 @@ Remove anytime with `.\uninstall.ps1`.
 
 `cmd/shelf-desktop` wraps the Shelf server inside a lightweight native Windows host:
 - **System Tray Resident**: Lives quietly in the tray; click to open/focus the Edge WebView2 window, close to minimize back to tray.
-- **Split-Pane Desktop UI**: Pinned left panel for QR / Wi-Fi address / Host Controls, independent scrollable items area on the right.
+- **Split-Pane Desktop UI**: Pinned left panel for QR / Wi-Fi address / Host Controls / **Connected devices**, independent scrollable items area on the right.
 - **Live Sync Tab**: Native Windows file (`GetOpenFileNameW`) and folder (`SHBrowseForFolderW`) pickers for watching live files and active folders.
+- **In-App Settings (`⚙`) & Clipboard**: Persisted storage limits, PIN, startup/Explorer toggles, and `Copy` in row `⋯` menus puts files directly onto the Windows clipboard (`CF_HDROP`) so `Ctrl+V` pastes them anywhere.
 - **Native Notifications**: Pops a Windows notification when a connected device uploads a file or note while the window is minimized.
-- **Tray PIN Toggle & Explorer Integration**: Generate/clear a 4-digit PIN or toggle **Send to → Shelf** in Windows Explorer's right-click menu straight from the tray.
 
 ---
 
 ## 📱 Android Companion App
 
-Built in `android/` with **Kotlin**, **Jetpack Compose**, **OkHttp**, and **CameraX**:
+Built in `android/` with **Kotlin**, **Jetpack Compose**, **OkHttp**, and **CameraX** (`2.4 MB` R8-minified release APK):
 - **Zero Background Drain**: No `Service`, no `ForegroundService`, no `WorkManager`. Connects only while open (or via Share Sheet) and closes its SSE stream on exit.
-- **Modern CameraX QR Scanner**: Custom dark viewfinder with Shelf's orange frame and flashlight toggle.
-- **Live Folders & `LIVE · vN` Badges**: Active synced folders on your PC appear in a **LIVE FOLDERS** filter strip; watched files show live version badges.
-- **Clean Downloads**: Saves files to `Downloads/Shelf` with proper MIME types (`.apk`, `.pdf`, etc.) and clean duplicate numbering (`File (1).ext`).
+- **Floating Dock & `+` Speed Dial**: Switch between **Shelf**, **Live**, **Devices**, and **Settings** (with 5 live accent swatches & compact rows), or tap **`+`** to upload files, add a note, or scan a QR code.
+- **Swipe Actions & Item Detail Sheet**: Swipe right to download/copy, swipe left to delete, long-press to multi-select `.zip`, or tap any row for an in-app Image / Rendered Markdown preview and 4-column stats.
+- **Share → Shelf Sheet**: Stacked preview, `Keep for` TTL pills (`10m`–`Forever`), **Burn after pull**, and **Bundle into one** switches.
 
 ---
 
@@ -201,8 +203,8 @@ shelf/
 ├── hub/               # Pub/sub event bus for SSE pings and in-process subscribers
 ├── netutil/           # LAN IP discovery, MIME classification, byte parsing, sanitization
 ├── packaging/         # Windows Inno Setup installer script
-├── server/            # HTTP/SSE server, REST handlers, Range/ZIP streaming, file/folder watcher, UDP :7374 discovery
-├── store/             # Disk-backed item store, watched files/folders, chunked uploads, audit log
+├── server/            # HTTP/SSE server, REST handlers, Range/ZIP streaming, watcher, live peers, UDP :7374 discovery
+├── store/             # Disk-backed item store, watched files/folders, settings.json, chunked uploads, audit log
 └── web/               # Embedded web UI assets (index.html, login.html, icon.png) via go:embed
 ```
 
@@ -233,7 +235,7 @@ flowchart LR
 | `UDP :7374` (`SHELF_DISCOVER_V1`) | LAN | Responds with `{ proto, name, url, port, pinRequired }` for zero-config Wi-Fi discovery |
 | `GET /` | Public (or PIN) | Serves the web UI (or PIN login page when unauthenticated) |
 | `POST /login` | Public | Validates PIN and sets an `HttpOnly` 7-day `shelf` session cookie |
-| `GET /api/state` | Authed | Returns `{ me, items, watchFolders, now, storage }` (host paths & one-time note text redacted for guests) |
+| `GET /api/state` | Authed | Returns `{ me, items, watchFolders, peers, now, storage }` (host paths & one-time note text redacted for guests) |
 | `GET /api/events` | Authed | Server-Sent Events stream (`data: u`) for live UI updates |
 | `GET /api/audit` | Host only | Returns up to 200 recent activity events |
 | `POST /api/upload` | `AddGate` | Multipart file or bundle (`?bundle=1&ttl=...&maxHits=...`) upload |
@@ -246,11 +248,11 @@ flowchart LR
 | `DELETE /api/items/{id}/watch` | Host only | Stops watching a live file without deleting it |
 | `POST /api/watch-folder` | Host only | Registers a local folder (`{ path }`) for Dropbox-style live sync |
 | `DELETE /api/watch-folder/{id}` | Host only | Stops watching a live folder |
-| `POST /api/settings` | Host only | Toggles `guestUpload` and `guestDelete` at runtime |
+| `POST /api/settings` | Host only | Updates & persists `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest` |
 | `DELETE /api/items/{id}` | `DelGate` | Removes a single item and its backing files |
 | `DELETE /api/items` | Host only | Clears all items and backing files |
 | `GET /dl/{id}` | Authed | Downloads a file (supports `Range` & `?inline=1`) or streams a bundle `.zip` (`?file=<fid>`) |
-| `GET /zip` | Authed | Streams all stored files and bundles as `shelf.zip` |
+| `GET /zip` | Authed | Streams all (or `?ids=id1,id2`) stored files and bundles as `.zip` |
 | `GET /qr.png` | Authed | Returns a 360×360 PNG QR code for the share URL |
 | `GET /icon.png` | Public | Serves the embedded Shelf app icon |
 
