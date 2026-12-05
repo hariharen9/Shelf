@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-    Installs Shelf as a dedicated Windows app (Start Menu, Installed Apps, optional Desktop/Startup).
+    Builds and installs Shelf as a dedicated Windows app (Start Menu, Installed Apps, optional Desktop/Startup).
 #>
 param(
     [switch]$Desktop,
     [switch]$Startup,
+    [switch]$SkipBuild,
     [switch]$Launch = $true
 )
 
@@ -12,14 +13,14 @@ $ErrorActionPreference = "Stop"
 $dist = Join-Path $PSScriptRoot "dist"
 $exeSrc = Join-Path $dist "Shelf.exe"
 
-if (-not (Test-Path $exeSrc)) {
+# Stop running Shelf.exe first so both dist\ and Programs\Shelf\ can be updated cleanly.
+Get-Process -Name "Shelf" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 300
+
+if (-not $SkipBuild -or -not (Test-Path $exeSrc)) {
     & (Join-Path $PSScriptRoot "build.ps1")
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-
-# Stop running Shelf.exe if upgrading
-Get-Process -Name "Shelf" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 300
 
 $installDir = Join-Path $env:LOCALAPPDATA "Programs\Shelf"
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
