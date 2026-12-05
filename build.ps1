@@ -36,12 +36,12 @@ if ($Android -or $All) {
     }
     Push-Location (Join-Path $PSScriptRoot "android")
     try {
-        .\gradlew.bat assembleDebug --no-daemon
+        .\gradlew.bat assembleRelease --no-daemon
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } finally {
         Pop-Location
     }
-    Copy-Item (Join-Path $PSScriptRoot "android\app\build\outputs\apk\debug\app-debug.apk") (Join-Path $dist "Shelf.apk") -Force
+    Copy-Item (Join-Path $PSScriptRoot "android\app\build\outputs\apk\release\app-release.apk") (Join-Path $dist "Shelf.apk") -Force
 }
 
 if ($All) {
