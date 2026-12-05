@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -82,7 +83,7 @@ func pickWatchFileDialog(ownerHwnd uintptr) string {
 	}
 
 	buf := make([]uint16, 4096)
-	filter := windows.StringToUTF16("All Files (*.*)\x00*.*\x00\x00")
+	filter := utf16.Encode([]rune("All Files (*.*)\x00*.*\x00\x00"))
 	title, _ := windows.UTF16PtrFromString("Select file to watch for live updates")
 
 	ofn := openFileNameW{
