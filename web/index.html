@@ -86,6 +86,18 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:co
 .tabs button{flex:1;height:52px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:500;color:var(--mu);transition:.2s}
 .tabs button.on{color:var(--tx)}
 .tabs em{position:absolute;bottom:-1px;left:8px;height:2px;width:calc(50% - 8px);background:var(--ac);transition:.35s cubic-bezier(.6,0,.2,1)}
+.tabs.three em{width:calc(33.333% - 5.33px)}
+.lsgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.lscard{border:1px solid var(--ln);border-radius:12px;background:var(--p2);padding:14px;display:flex;flex-direction:column;gap:8px;justify-content:space-between}
+.lscard h4{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+.lscard p{font-size:12px;color:var(--mu);line-height:1.45}
+.wflist{border:1px solid var(--ln);border-radius:12px;overflow:hidden;background:var(--p2)}
+.wfrow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--ln)}
+.wfrow:first-child{border-top:0}
+.wfrow .wfinf{flex:1;min-width:0}
+.wfrow .wfname{font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px}
+.wfrow .wfpath{font:11.5px "Geist Mono",monospace;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+@media(max-width:640px){.lsgrid{grid-template-columns:1fr}}
 .opts{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--ln);border-radius:12px;background:var(--p2);margin-bottom:14px}
 .sel{position:relative}
 .sel>button{height:32px;padding:0 10px;border-radius:8px;display:flex;align-items:center;gap:9px;font-weight:500}
@@ -310,7 +322,8 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
   <section class="card" id="add" hidden>
     <div class="tabs" id="tabs">
       <button class="on" data-p="pf"><svg class="i"><use href="#fi"/></svg>Drop files</button>
-      <button data-p="pt"><svg class="i"><use href="#tx"/></svg>Paste text</button><em id="ind"></em>
+      <button data-p="pt"><svg class="i"><use href="#tx"/></svg>Paste text</button>
+      <button data-p="pl" id="tabLive" hidden><svg class="i"><use href="#wt"/></svg>Live Sync <span class="cnt" id="liveCnt" hidden>0</span></button><em id="ind"></em>
     </div>
     <div class="pane on" id="pf">
       <div class="opts">
@@ -325,11 +338,30 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
       <input type="file" id="pick" multiple hidden>
       <input type="file" id="pickdir" webkitdirectory directory multiple hidden>
       <div class="ups" id="ups"></div>
-      <div class="foot"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="choosefolder" type="button"><svg class="i"><use href="#fo"/></svg>Choose folder</button><button class="btn" id="watchfile" type="button" hidden><svg class="i"><use href="#wt"/></svg>Watch file</button></div><span>Files over 8 MB upload in resumable 4 MiB chunks</span></div>
+      <div class="foot"><button class="btn" id="choosefolder" type="button"><svg class="i"><use href="#fo"/></svg>Choose folder</button><span>Files over 8 MB upload in resumable 4 MiB chunks</span></div>
     </div>
     <div class="pane" id="pt">
       <textarea id="txt" placeholder="Paste a link, snippet, or note…"></textarea>
       <div class="foot"><span><kbd>Ctrl</kbd> <kbd>Enter</kbd> to add</span><button class="btn pri lg" id="addt" type="button">Add text</button></div>
+    </div>
+    <div class="pane" id="pl">
+      <div class="lsgrid">
+        <div class="lscard">
+          <div>
+            <h4><svg class="i"><use href="#fo"/></svg>Active Folder</h4>
+            <p>Pick a folder on this PC. Any file added or updated inside it auto-syncs to Shelf.</p>
+          </div>
+          <div><button class="btn pri" id="watchfolder" type="button"><svg class="i"><use href="#fo"/></svg>Watch folder</button></div>
+        </div>
+        <div class="lscard">
+          <div>
+            <h4><svg class="i"><use href="#wt"/></svg>Single Live File</h4>
+            <p>Track one build artifact (APK, EXE, ZIP) and replace it in place on every rebuild.</p>
+          </div>
+          <div><button class="btn" id="watchfile" type="button"><svg class="i"><use href="#wt"/></svg>Watch file</button></div>
+        </div>
+      </div>
+      <div class="wflist" id="wfolders"></div>
     </div>
   </section>
 
@@ -367,11 +399,11 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
   <div class="mfoot"><button class="btn" id="cmCancel" type="button">Cancel</button><button class="btn dg" id="cmOk" type="button">Confirm</button></div>
 </div>
 
-<!-- Watch File Modal (Browser Host) -->
+<!-- Watch File / Folder Modal (Browser Host) -->
 <div class="card modal sm" id="wmodal">
   <div class="mb">
-    <h3>Watch a Local File</h3>
-    <p>Whenever this file changes on your PC (e.g. a new APK or build), Shelf automatically updates it in place.</p>
+    <h3 id="wmTitle">Watch a Local File</h3>
+    <p id="wmDesc">Whenever this file changes on your PC (e.g. a new APK or build), Shelf automatically updates it in place.</p>
     <input class="winp" id="wpath" type="text" placeholder="C:\path\to\Shelf.apk">
   </div>
   <div class="mfoot"><button class="btn" id="wmCancel" type="button">Cancel</button><button class="btn pri" id="wmOk" type="button">Start watching</button></div>
@@ -719,7 +751,13 @@ function render(){
   $("#add").hidden=!canAdd;
   $("#clr").hidden=!me.host||!items.length;
   $("#actb").hidden=!me.host;
-  $("#watchfile").hidden=!me.host;
+  $("#tabLive").hidden=!me.host;
+  $("#tabs").classList.toggle("three",!!me.host);
+  const folders=S.watchFolders||[];
+  const liveTotal=folders.length+items.filter(i=>i.watching).length;
+  $("#liveCnt").hidden=!liveTotal;
+  $("#liveCnt").textContent=liveTotal;
+  renderWatchFolders(folders);
   $("#tb").hidden=!items.length;
   $("#zip").hidden=items.filter(i=>i.kind==="file"||i.kind==="bundle").length<2;
 
@@ -818,17 +856,53 @@ $("#choosefolder").onclick=async()=>{
 $("#pick").onchange=e=>{handleFiles(e.target.files,false);e.target.value=""};
 $("#pickdir").onchange=e=>{handleFiles(e.target.files,true);e.target.value=""};
 
+let watchMode="file";
+function renderWatchFolders(folders){
+  const box=$("#wfolders");
+  if(!folders.length){
+    box.innerHTML='<div class="empty" style="padding:22px 16px;font-size:13px">No active folders yet — click <b>Watch folder</b> to auto-sync new and updated files.</div>';
+    return;
+  }
+  box.replaceChildren(...folders.map(wf=>{
+    const stop=h("button","btn","Stop");
+    stop.onclick=async()=>{await api("DELETE","/api/watch-folder/"+wf.id);refresh();toast("Stopped watching folder")};
+    return h("div","wfrow",
+      h("span","tag live",h("i","ldot"),"SYNC"),
+      h("div","wfinf",h("div","wfname",wf.name),h("div","wfpath",wf.path||"")),
+      stop
+    );
+  }));
+}
 async function startWatchPath(path){
-  const r=await api("POST","/api/watch",{path});
-  if(r.ok){refresh();toast("Watching for live updates")}
-  else{toast((await r.text())||"Could not watch file",true)}
+  const endpoint=watchMode==="folder"?"/api/watch-folder":"/api/watch";
+  const r=await api("POST",endpoint,{path});
+  if(r.ok){refresh();toast(watchMode==="folder"?"Watching folder for live sync":"Watching file for live updates")}
+  else{toast((await r.text())||"Could not watch path",true)}
 }
 $("#watchfile").onclick=async()=>{
+  watchMode="file";
   if(typeof window.shelfPickWatchFile==="function"){
     const p=await window.shelfPickWatchFile();
     if(p)await startWatchPath(p);
     return;
   }
+  $("#wmTitle").textContent="Watch a Local File";
+  $("#wmDesc").textContent="Whenever this file changes on your PC (e.g. a new APK or build), Shelf automatically updates it in place.";
+  $("#wpath").placeholder="C:\\path\\to\\Shelf.apk";
+  $("#wpath").value="";
+  $("#wmodal").classList.add("on");$("#scrim").classList.add("on");
+  setTimeout(()=>$("#wpath").focus(),60);
+};
+$("#watchfolder").onclick=async()=>{
+  watchMode="folder";
+  if(typeof window.shelfPickWatchFolder==="function"){
+    const p=await window.shelfPickWatchFolder();
+    if(p)await startWatchPath(p);
+    return;
+  }
+  $("#wmTitle").textContent="Watch a Local Folder";
+  $("#wmDesc").textContent="Any file dropped or updated in this folder on your PC automatically syncs to Shelf.";
+  $("#wpath").placeholder="C:\\Users\\You\\Desktop\\ToShelf";
   $("#wpath").value="";
   $("#wmodal").classList.add("on");$("#scrim").classList.add("on");
   setTimeout(()=>$("#wpath").focus(),60);

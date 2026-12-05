@@ -49,6 +49,7 @@ func main() {
 	openOnStart := flag.Bool("open", true, "automatically open http://localhost:<port> in your browser on startup")
 	plain := flag.Bool("plain", false, "use plain scrolling log output instead of the interactive TUI")
 	watchFlag := flag.String("watch", "", "local file path to watch and auto-update in place on Shelf")
+	watchDirFlag := flag.String("watch-dir", "", "local folder path to auto-sync new and updated files to Shelf")
 	flag.Parse()
 
 	maxFile, err := netutil.ParseBytes(*maxFileFlag)
@@ -75,6 +76,12 @@ func main() {
 	if *watchFlag != "" {
 		if _, err := st.WatchFile(*watchFlag, "Host (Live)"); err != nil {
 			fmt.Println("cannot watch file:", err)
+			os.Exit(1)
+		}
+	}
+	if *watchDirFlag != "" {
+		if _, err := st.WatchFolder(*watchDirFlag); err != nil {
+			fmt.Println("cannot watch folder:", err)
 			os.Exit(1)
 		}
 	}

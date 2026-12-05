@@ -39,9 +39,16 @@ data class ShelfStorage(
     val maxFileSize: Long = 0L
 )
 
+data class WatchedFolder(
+    val id: String,
+    val name: String,
+    val added: Long = 0L
+)
+
 data class ShelfState(
     val me: ShelfMe,
     val items: List<ShelfItem>,
+    val watchFolders: List<WatchedFolder> = emptyList(),
     val now: Long,
     val storage: ShelfStorage
 )

@@ -41,6 +41,7 @@ import app.shelf.android.R
 import app.shelf.android.model.BundleFile
 import app.shelf.android.model.ItemFilter
 import app.shelf.android.model.ShelfItem
+import app.shelf.android.model.WatchedFolder
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
@@ -226,6 +227,17 @@ fun ShelfApp(vm: ShelfViewModel) {
                         onFilter = vm::setFilter,
                         items = allItems
                     )
+                    val watchFolders = ui.state?.watchFolders.orEmpty()
+                    if (watchFolders.isNotEmpty()) {
+                        LiveFoldersStrip(
+                            folders = watchFolders,
+                            activeQuery = ui.query,
+                            onSelectFolder = { wf ->
+                                val tag = "Folder: ${wf.name}"
+                                vm.setQuery(if (ui.query == tag) "" else tag)
+                            }
+                        )
+                    }
                     if (filteredItems.isEmpty()) {
                         Box(
                             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -547,6 +559,69 @@ private fun SearchAndFilters(
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveFoldersStrip(
+    folders: List<WatchedFolder>,
+    activeQuery: String,
+    onSelectFolder: (WatchedFolder) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "LIVE FOLDERS",
+            color = ShelfColors.Muted,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace
+        )
+        folders.forEach { wf ->
+            val selected = activeQuery == "Folder: ${wf.name}"
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) ShelfColors.Live.copy(alpha = 0.16f) else ShelfColors.Surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (selected) ShelfColors.Live else ShelfColors.Border
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelectFolder(wf) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(ShelfColors.Live)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Outlined.Folder,
+                        contentDescription = null,
+                        tint = ShelfColors.Live,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = wf.name,
+                        color = ShelfColors.Text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }

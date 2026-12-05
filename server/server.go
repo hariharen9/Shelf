@@ -143,6 +143,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
 	mux.HandleFunc("POST /api/watch", s.cfg.Auth.HostOnly(s.handleWatch))
 	mux.HandleFunc("DELETE /api/items/{id}/watch", s.cfg.Auth.HostOnly(s.handleUnwatch))
+	mux.HandleFunc("POST /api/watch-folder", s.cfg.Auth.HostOnly(s.handleWatchFolder))
+	mux.HandleFunc("DELETE /api/watch-folder/{id}", s.cfg.Auth.HostOnly(s.handleUnwatchFolder))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
 	mux.HandleFunc("POST /api/items/{id}/reveal", s.handleReveal)
 	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
@@ -187,13 +189,20 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			items[i].WatchPath = ""
 		}
 	}
+	folders := s.cfg.Store.WatchedFolders()
+	if !isHost {
+		for i := range folders {
+			folders[i].Path = ""
+		}
+	}
 	lim := s.cfg.Store.Limits()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"me":    me,
-		"items": items,
-		"now":   time.Now().UnixMilli(),
+		"me":           me,
+		"items":        items,
+		"watchFolders": folders,
+		"now":          time.Now().UnixMilli(),
 		"storage": map[string]any{
 			"used":        s.cfg.Store.UsedBytes(),
 			"maxStorage":  lim.MaxStorage,

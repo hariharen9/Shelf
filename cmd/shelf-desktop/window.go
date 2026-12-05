@@ -72,6 +72,9 @@ func (a *appWindow) Show() {
 		_ = w.Bind("shelfPickWatchFile", func() string {
 			return pickWatchFileDialog(hwnd)
 		})
+		_ = w.Bind("shelfPickWatchFolder", func() string {
+			return pickWatchFolderDialog(hwnd)
+		})
 
 		a.mu.Lock()
 		a.view = w

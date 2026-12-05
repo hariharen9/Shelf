@@ -13,6 +13,7 @@ import app.shelf.android.model.ShelfItem
 import app.shelf.android.model.ShelfMe
 import app.shelf.android.model.ShelfState
 import app.shelf.android.model.ShelfStorage
+import app.shelf.android.model.WatchedFolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
@@ -431,9 +432,23 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                 )
             }
         }
+        val wfArr = root.optJSONArray("watchFolders") ?: JSONArray()
+        val folders = buildList {
+            for (i in 0 until wfArr.length()) {
+                val o = wfArr.getJSONObject(i)
+                add(
+                    WatchedFolder(
+                        id = o.optString("id"),
+                        name = o.optString("name", "Folder"),
+                        added = o.optLong("added", 0L)
+                    )
+                )
+            }
+        }
         return ShelfState(
             me = me,
             items = items,
+            watchFolders = folders,
             now = root.optLong("now", System.currentTimeMillis()),
             storage = storage
         )

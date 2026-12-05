@@ -17,6 +17,8 @@ var (
 	user32                     = windows.NewLazySystemDLL("user32.dll")
 	dwmapi                     = windows.NewLazySystemDLL("dwmapi.dll")
 	comdlg32                   = windows.NewLazySystemDLL("comdlg32.dll")
+	shell32                    = windows.NewLazySystemDLL("shell32.dll")
+	ole32                      = windows.NewLazySystemDLL("ole32.dll")
 	procShowWindow             = user32.NewProc("ShowWindow")
 	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
 	procSendMessageW           = user32.NewProc("SendMessageW")
@@ -24,6 +26,9 @@ var (
 	procMessageBoxW            = user32.NewProc("MessageBoxW")
 	procDwmSetWindowAttr       = dwmapi.NewProc("DwmSetWindowAttribute")
 	procGetOpenFileNameW       = comdlg32.NewProc("GetOpenFileNameW")
+	procSHBrowseForFolderW     = shell32.NewProc("SHBrowseForFolderW")
+	procSHGetPathFromIDListW   = shell32.NewProc("SHGetPathFromIDListW")
+	procCoTaskMemFree          = ole32.NewProc("CoTaskMemFree")
 )
 
 const (
@@ -101,6 +106,42 @@ func pickWatchFileDialog(ownerHwnd uintptr) string {
 		return ""
 	}
 	return windows.UTF16ToString(buf)
+}
+
+// pickWatchFolderDialog opens a native Windows folder browser dialog and returns the selected path (or "").
+func pickWatchFolderDialog(ownerHwnd uintptr) string {
+	type browseInfoW struct {
+		hwndOwner      uintptr
+		pidlRoot       uintptr
+		pszDisplayName *uint16
+		lpszTitle      *uint16
+		ulFlags        uint32
+		_              uint32 // amd64 alignment
+		lpfn           uintptr
+		lParam         uintptr
+		iImage         int32
+		_              int32
+	}
+	disp := make([]uint16, 4096)
+	title, _ := windows.UTF16PtrFromString("Select a folder to auto-sync new and updated files to Shelf")
+	bi := browseInfoW{
+		hwndOwner:      ownerHwnd,
+		pszDisplayName: &disp[0],
+		lpszTitle:      title,
+		ulFlags:        0x00000001 | 0x00000040, // BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
+	}
+	pidl, _, _ := procSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return ""
+	}
+	defer func() { _, _, _ = procCoTaskMemFree.Call(pidl) }()
+
+	pathBuf := make([]uint16, 4096)
+	ok, _, _ := procSHGetPathFromIDListW.Call(pidl, uintptr(unsafe.Pointer(&pathBuf[0])))
+	if ok == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(pathBuf)
 }
 
 func focusWindow(hwnd uintptr) {

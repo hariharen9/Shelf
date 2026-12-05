@@ -58,3 +58,26 @@ func TestWatchFileLifecycle(t *testing.T) {
 		t.Fatalf("expected 0 watched items after Unwatch")
 	}
 }
+
+func TestWatchFolderLifecycle(t *testing.T) {
+	dataDir := t.TempDir()
+	watchDir := t.TempDir()
+
+	st, err := New(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := st.WatchFolder(watchDir)
+	if err != nil {
+		t.Fatalf("WatchFolder failed: %v", err)
+	}
+	if wf.Name != filepath.Base(watchDir) || len(st.WatchedFolders()) != 1 {
+		t.Fatalf("unexpected WatchedFolder: %+v", wf)
+	}
+	if !ShouldIgnoreWatchFile(".DS_Store") || !ShouldIgnoreWatchFile("download.crdownload") || ShouldIgnoreWatchFile("Shelf.apk") {
+		t.Fatal("ShouldIgnoreWatchFile returned unexpected result")
+	}
+	if !st.UnwatchFolder(wf.ID) || len(st.WatchedFolders()) != 0 {
+		t.Fatal("expected UnwatchFolder to remove folder")
+	}
+}

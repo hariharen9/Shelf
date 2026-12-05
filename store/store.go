@@ -82,12 +82,14 @@ func ParseTTL(sec int) time.Duration {
 
 // Store is a thread-safe, disk-backed repository of Shelf items.
 type Store struct {
-	mu        sync.Mutex
-	dir       string
-	filesDir  string
-	indexPath string
-	items     []Item
-	limits    Limits
+	mu               sync.Mutex
+	dir              string
+	filesDir         string
+	indexPath        string
+	watchFoldersPath string
+	items            []Item
+	watchFolders     []WatchedFolder
+	limits           Limits
 }
 
 // New initializes a Store rooted at dir, creating the files directory and loading existing items.
@@ -97,9 +99,10 @@ func New(dir string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{
-		dir:       dir,
-		filesDir:  filesDir,
-		indexPath: filepath.Join(dir, "index.json"),
+		dir:              dir,
+		filesDir:         filesDir,
+		indexPath:        filepath.Join(dir, "index.json"),
+		watchFoldersPath: filepath.Join(dir, "watch_folders.json"),
 	}
 	s.load()
 	return s, nil
@@ -188,6 +191,9 @@ func (s *Store) load() {
 		keep = append(keep, it)
 	}
 	s.items = keep
+	if b, err := os.ReadFile(s.watchFoldersPath); err == nil {
+		_ = json.Unmarshal(b, &s.watchFolders)
+	}
 }
 
 func (s *Store) removeItemBlobs(it Item) {

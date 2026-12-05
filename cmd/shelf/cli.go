@@ -195,6 +195,10 @@ func runCLI(args []string) int {
 		return cmdWatch(rest)
 	case "unwatch":
 		return cmdUnwatch(rest)
+	case "watch-dir", "watch-folder":
+		return cmdWatchDir(rest)
+	case "unwatch-dir", "unwatch-folder":
+		return cmdUnwatchDir(rest)
 	case "pull", "get", "dl":
 		return cmdPull(rest)
 	case "rm", "del", "delete":
@@ -567,6 +571,64 @@ func cmdUnwatch(args []string) int {
 	return 0
 }
 
+func cmdWatchDir(args []string) int {
+	fset := flag.NewFlagSet("watch-dir", flag.ContinueOnError)
+	u := addURLFlag(fset)
+	if err := fset.Parse(args); err != nil {
+		return 2
+	}
+	if fset.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: shelf watch-dir <folder-path>")
+		return 2
+	}
+	abs, err := filepath.Abs(fset.Arg(0))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	payload, _ := json.Marshal(map[string]string{"path": abs})
+	resp, err := newCLIClient(*u).do(http.MethodPost, "/api/watch-folder", bytes.NewReader(payload), "application/json")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(resp.Body)
+		fmt.Fprintf(os.Stderr, "watch-dir failed (%d): %s\n", resp.StatusCode, strings.TrimSpace(string(b)))
+		return 1
+	}
+	var wf store.WatchedFolder
+	_ = json.NewDecoder(resp.Body).Decode(&wf)
+	fmt.Printf("Watching folder %s (id=%s)\n", abs, wf.ID)
+	return 0
+}
+
+func cmdUnwatchDir(args []string) int {
+	fset := flag.NewFlagSet("unwatch-dir", flag.ContinueOnError)
+	u := addURLFlag(fset)
+	if err := fset.Parse(args); err != nil {
+		return 2
+	}
+	if fset.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: shelf unwatch-dir <id>")
+		return 2
+	}
+	resp, err := newCLIClient(*u).do(http.MethodDelete, "/api/watch-folder/"+fset.Arg(0), nil, "")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(resp.Body)
+		fmt.Fprintf(os.Stderr, "unwatch-dir failed (%d): %s\n", resp.StatusCode, strings.TrimSpace(string(b)))
+		return 1
+	}
+	fmt.Println("Stopped watching folder.")
+	return 0
+}
+
 func cmdPull(args []string) int {
 	fs := flag.NewFlagSet("pull", flag.ContinueOnError)
 	u := addURLFlag(fs)
@@ -899,6 +961,8 @@ Items & Transfers:
   note <text...>     Add a text note or link (--ttl 1h, --burn, - for stdin)
   watch <file>       Watch a local file and auto-update it in place when rebuilt
   unwatch <id|name>  Stop watching a live file
+  watch-dir <dir>    Auto-sync any file added or updated in a local folder
+  unwatch-dir <id>   Stop watching a live folder
   pull <id|name>     Download a file/bundle (or reveal a note); --all downloads shelf.zip
   rm <id|name...>    Remove items from Shelf
   clear              Remove all items from Shelf

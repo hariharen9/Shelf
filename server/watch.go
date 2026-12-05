@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"shelf/hub"
+	"shelf/store"
 )
 
 type fileStamp struct {
@@ -50,14 +52,71 @@ func (s *Server) handleUnwatch(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// runWatcher monitors watched host files and atomically swaps new builds into Shelf
-// once their size and mtime stabilize across consecutive poll ticks.
+func (s *Server) handleWatchFolder(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || strings.TrimSpace(in.Path) == "" {
+		http.Error(w, "path is required", http.StatusBadRequest)
+		return
+	}
+	wf, err := s.cfg.Store.WatchFolder(in.Path)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.syncWatchedFolderNow(wf)
+	s.cfg.Hub.Ping()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(wf)
+}
+
+func (s *Server) handleUnwatchFolder(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !s.cfg.Store.UnwatchFolder(id) {
+		http.NotFound(w, r)
+		return
+	}
+	s.cfg.Hub.Ping()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) syncWatchedFolderNow(wf store.WatchedFolder) {
+	entries, err := os.ReadDir(wf.Path)
+	if err != nil {
+		return
+	}
+	existing := make(map[string]struct{})
+	for _, it := range s.cfg.Store.WatchedItems() {
+		existing[it.WatchPath] = struct{}{}
+	}
+	for _, ent := range entries {
+		if ent.IsDir() || store.ShouldIgnoreWatchFile(ent.Name()) {
+			continue
+		}
+		full := filepath.Join(wf.Path, ent.Name())
+		if _, ok := existing[full]; ok {
+			continue
+		}
+		if it, err := s.cfg.Store.WatchFile(full, "Folder: "+wf.Name); err == nil {
+			s.cfg.Hub.Emit(hub.Event{
+				Type:     hub.EventUpload,
+				Actor:    it.From,
+				ItemName: it.Name,
+				Size:     it.Size,
+			})
+		}
+	}
+}
+
+// runWatcher monitors watched host files and folders and atomically syncs changes into Shelf.
 func (s *Server) runWatcher(ctx context.Context) {
 	tick := time.NewTicker(1 * time.Second)
 	defer tick.Stop()
 
 	lastSeen := make(map[string]fileStamp)
 	pending := make(map[string]fileStamp)
+	folderPending := make(map[string]fileStamp)
 
 	for {
 		select {
@@ -66,9 +125,11 @@ func (s *Server) runWatcher(ctx context.Context) {
 		case <-tick.C:
 			watched := s.cfg.Store.WatchedItems()
 			activeIDs := make(map[string]struct{}, len(watched))
+			watchedPaths := make(map[string]struct{}, len(watched))
 
 			for _, it := range watched {
 				activeIDs[it.ID] = struct{}{}
+				watchedPaths[it.WatchPath] = struct{}{}
 				info, err := os.Stat(it.WatchPath)
 				if err != nil || info.IsDir() {
 					continue
@@ -77,8 +138,6 @@ func (s *Server) runWatcher(ctx context.Context) {
 
 				prev, known := lastSeen[it.ID]
 				if !known {
-					// Initialize baseline from disk; if disk already differs from stored size,
-					// stage it in pending so it updates cleanly on next tick.
 					if cur.size == it.Size && cur.modNano <= it.Time*int64(time.Millisecond) {
 						lastSeen[it.ID] = cur
 					} else {
@@ -93,7 +152,6 @@ func (s *Server) runWatcher(ctx context.Context) {
 					continue
 				}
 
-				// Require one stable tick (cur == pend) so in-progress builds finish writing.
 				if pend, ok := pending[it.ID]; ok && pend == cur {
 					if updated, ok, err := s.cfg.Store.RefreshWatched(it.ID); err == nil && ok {
 						lastSeen[it.ID] = cur
@@ -110,7 +168,49 @@ func (s *Server) runWatcher(ctx context.Context) {
 				}
 			}
 
-			// Prune removed items from tracking maps.
+			// Discover new files dropped into watched folders (stabilized across 1 tick).
+			seenInFolders := make(map[string]struct{})
+			for _, wf := range s.cfg.Store.WatchedFolders() {
+				entries, err := os.ReadDir(wf.Path)
+				if err != nil {
+					continue
+				}
+				for _, ent := range entries {
+					if ent.IsDir() || store.ShouldIgnoreWatchFile(ent.Name()) {
+						continue
+					}
+					full := filepath.Join(wf.Path, ent.Name())
+					if _, already := watchedPaths[full]; already {
+						continue
+					}
+					info, err := ent.Info()
+					if err != nil {
+						continue
+					}
+					seenInFolders[full] = struct{}{}
+					cur := fileStamp{size: info.Size(), modNano: info.ModTime().UnixNano()}
+					if prev, ok := folderPending[full]; ok && prev == cur {
+						delete(folderPending, full)
+						if it, err := s.cfg.Store.WatchFile(full, "Folder: "+wf.Name); err == nil {
+							watchedPaths[full] = struct{}{}
+							s.cfg.Hub.Emit(hub.Event{
+								Type:     hub.EventUpload,
+								Actor:    it.From,
+								ItemName: it.Name,
+								Size:     it.Size,
+							})
+						}
+					} else {
+						folderPending[full] = cur
+					}
+				}
+			}
+
+			for p := range folderPending {
+				if _, ok := seenInFolders[p]; !ok {
+					delete(folderPending, p)
+				}
+			}
 			for id := range lastSeen {
 				if _, ok := activeIDs[id]; !ok {
 					delete(lastSeen, id)
