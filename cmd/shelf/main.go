@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/mattn/go-isatty"
@@ -21,6 +22,21 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		arg := os.Args[1]
+		switch arg {
+		case "-h", "--help", "help":
+			printCLIHelp()
+			return
+		case "start":
+			os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
+		default:
+			if !strings.HasPrefix(arg, "-") {
+				os.Exit(runCLI(os.Args[1:]))
+			}
+		}
+	}
+
 	port := flag.Int("port", 7373, "port to listen on")
 	dir := flag.String("dir", "./shelf-data", "where shelf data is stored")
 	guest := flag.Bool("guest-upload", true, "let other devices add files/text (=false for pull-only)")
