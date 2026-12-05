@@ -146,6 +146,9 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .list{border-top:1px solid var(--ln)}
 .it{position:relative;border-bottom:1px solid var(--ln)}
 .it:last-child{border-bottom:0}
+.it.picked>.main-r{background:color-mix(in srgb,var(--ac) 8%,var(--p2))}
+.selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 18px 14px}
+.selbar .scnt{font:600 12.5px "Geist Mono",monospace;color:var(--ac);margin-right:auto}
 .main-r{display:flex;align-items:center;gap:14px;padding:14px 18px;transition:background .15s}
 .it:hover>.main-r{background:var(--p2)}
 .th{flex:none;width:44px;height:44px;border-radius:11px;border:1px solid var(--ln);display:grid;place-items:center;font:600 10px "Geist Mono",monospace;letter-spacing:.04em;overflow:hidden;color:var(--mu);background:var(--p2)}
@@ -383,12 +386,20 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 
   <section class="card" style="overflow:hidden">
     <div class="lh"><h2>Active items <span class="cnt" id="cnt">0</span></h2>
+      <button class="btn" id="selbtn" type="button" hidden><svg class="i"><use href="#ck"/></svg>Select</button>
       <a class="btn" id="zip" href="/zip" hidden><svg class="i"><use href="#dl"/></svg>Download all</a>
       <button class="btn" id="actb" type="button" hidden><svg class="i"><use href="#hi"/></svg>Activity</button>
       <button class="btn dg sq" id="clr" type="button" hidden aria-label="Clear all"><svg class="i"><use href="#tr"/></svg></button></div>
     <div class="tb" id="tb" hidden>
       <label class="search"><svg class="i"><use href="#se"/></svg><input id="q" placeholder="Filter by name, text, or device…"><kbd>/</kbd></label>
       <div class="seg" id="seg"></div>
+    </div>
+    <div class="selbar" id="selbar" hidden>
+      <span class="scnt" id="scnt">0 selected</span>
+      <button class="btn" id="selAll" type="button">Select all</button>
+      <a class="btn pri" id="selZip" href="/zip" hidden><svg class="i"><use href="#dl"/></svg>Download .zip</a>
+      <button class="btn dg" id="selDel" type="button" hidden><svg class="i"><use href="#tr"/></svg>Delete</button>
+      <button class="btn" id="selDone" type="button">Done</button>
     </div>
     <div class="list" id="list"></div>
   </section>
@@ -453,8 +464,8 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 const $=s=>document.querySelector(s),ic=n=>`<svg class="i"><use href="#${n}"/></svg>`;
 const h=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;for(const x of k.flat())if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x));return e};
 
-let S=null,skew=0,sig="",ttlVal="0",flt="all";
-const openBundles=new Set();
+let S=null,skew=0,sig="",ttlVal="0",flt="all",selectMode=false;
+const openBundles=new Set(),selectedIds=new Set();
 const now=()=>Date.now()+skew;
 
 const savedTheme=localStorage.getItem("shelf_theme");
@@ -850,7 +861,17 @@ function buildRow(it,me){
 
   const firstLine=trimmedNote.split(/\r?\n/).find(l=>l.trim())||"Text note";
   const title=it.kind==="note"?(it.maxHits?"One-time secret note":firstLine.slice(0,72)):it.name;
-  const card=h("div","it",h("div","main-r",th,h("div","inf",h("div","nm",title),mt),acts));
+  const inf=h("div","inf",h("div","nm",title),mt);
+  const row=h("div","main-r",th,inf,acts);
+  if(selectMode){
+    const cb=document.createElement("input");cb.type="checkbox";cb.checked=selectedIds.has(it.id);
+    const toggle=()=>{if(selectedIds.has(it.id))selectedIds.delete(it.id);else selectedIds.add(it.id);render()};
+    cb.onchange=toggle;
+    inf.style.cursor="pointer";inf.onclick=toggle;
+    const sEl=h("s");sEl.innerHTML=ic("ck");
+    row.prepend(h("label","ck",cb,sEl));
+  }
+  const card=h("div","it"+(selectMode&&selectedIds.has(it.id)?" picked":""),row);
 
   if(hasMoreNote)card.append(h("div","nt",trimmedNote));
   if(it.kind==="bundle"){
@@ -889,7 +910,22 @@ function render(){
   $("#liveCnt").textContent=liveTotal;
   renderWatchFolders(folders);
   $("#tb").hidden=!items.length;
-  $("#zip").hidden=items.filter(i=>i.kind==="file"||i.kind==="bundle").length<2;
+  $("#selbtn").hidden=items.length<2;
+  if(items.length<2&&selectMode){selectMode=false;selectedIds.clear()}
+  const liveIds=new Set(items.map(i=>i.id));
+  for(const id of [...selectedIds])if(!liveIds.has(id))selectedIds.delete(id);
+  $("#selbar").hidden=!selectMode;
+  $("#selbtn").classList.toggle("pri",selectMode);
+  if(selectMode){
+    const picked=items.filter(i=>selectedIds.has(i.id));
+    const dlIds=picked.filter(i=>i.kind==="file"||i.kind==="bundle").map(i=>i.id);
+    $("#scnt").textContent=picked.length+" selected";
+    $("#selZip").hidden=!dlIds.length;
+    if(dlIds.length)$("#selZip").href="/zip?ids="+encodeURIComponent(dlIds.join(","));
+    $("#selDel").hidden=!(picked.length&&(me.host||me.guestDelete));
+    $("#selAll").textContent=picked.length===items.length?"Clear":"Select all";
+  }
+  $("#zip").hidden=selectMode||items.filter(i=>i.kind==="file"||i.kind==="bundle").length<2;
 
   if(storage&&(storage.used>0||storage.maxStorage>0)){
     $("#usage").hidden=false;
@@ -960,6 +996,19 @@ $("#menu").onclick=e=>{
 addEventListener("click",e=>{if(!$("#ttlWrap").contains(e.target))$("#menu").classList.remove("on")});
 
 $("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;flt=b.dataset.k;if(S)render()};
+$("#selbtn").onclick=()=>{selectMode=!selectMode;if(!selectMode)selectedIds.clear();if(S)render()};
+$("#selDone").onclick=()=>{selectMode=false;selectedIds.clear();if(S)render()};
+$("#selAll").onclick=()=>{
+  if(!S)return;
+  if(selectedIds.size===S.items.length)selectedIds.clear();
+  else S.items.forEach(i=>selectedIds.add(i.id));
+  render();
+};
+$("#selDel").onclick=async()=>{
+  const ids=[...selectedIds];if(!ids.length)return;
+  await Promise.all(ids.map(id=>api("DELETE","/api/items/"+id)));
+  selectedIds.clear();selectMode=false;refresh();toast("Removed "+ids.length+" item(s)");
+};
 $("#q").oninput=()=>{if(S)render()};
 $("#copyurl").onclick=()=>copy(S.me.url,$("#copyurl"));
 $("#gu").onchange=e=>api("POST","/api/settings",{guestUpload:e.target.checked}).then(refresh);

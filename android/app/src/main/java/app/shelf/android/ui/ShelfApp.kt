@@ -11,9 +11,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,7 +60,7 @@ import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ShelfApp(vm: ShelfViewModel) {
     val ui by vm.ui.collectAsState()
@@ -128,39 +130,81 @@ fun ShelfApp(vm: ShelfViewModel) {
                     border = BorderStroke(1.dp, ShelfColors.Border),
                     tonalElevation = 4.dp
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { filePicker.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(13.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ShelfColors.Accent,
-                                contentColor = Color.Black
-                            )
+                    if (ui.selectedIds.isNotEmpty()) {
+                        val canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false
+                        val pickedItems = allItems.filter { it.id in ui.selectedIds }
+                        val hasFiles = pickedItems.any { it.kind == "file" || it.kind == "bundle" }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Upload Files", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(
+                                text = "${ui.selectedIds.size} selected",
+                                color = ShelfColors.Accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (hasFiles) {
+                                Button(
+                                    onClick = { vm.downloadSelected() },
+                                    shape = RoundedCornerShape(11.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Accent, contentColor = Color.Black)
+                                ) {
+                                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Download .zip", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                }
+                            }
+                            if (canDelete) {
+                                IconButton(onClick = { vm.deleteSelected() }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete selected", tint = ShelfColors.Danger)
+                                }
+                            }
+                            IconButton(onClick = { vm.clearSelection() }) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Cancel", tint = ShelfColors.Muted)
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { showNoteDialog = true },
-                            modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(13.dp),
-                            border = BorderStroke(1.dp, ShelfColors.Border),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = ShelfColors.SurfaceAlt,
-                                contentColor = ShelfColors.Text
-                            )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Note", fontWeight = FontWeight.Medium)
+                            Button(
+                                onClick = { filePicker.launch(arrayOf("*/*")) },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ShelfColors.Accent,
+                                    contentColor = Color.Black
+                                )
+                            ) {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Upload Files", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { showNoteDialog = true },
+                                modifier = Modifier.height(48.dp),
+                                shape = RoundedCornerShape(13.dp),
+                                border = BorderStroke(1.dp, ShelfColors.Border),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ShelfColors.SurfaceAlt,
+                                    contentColor = ShelfColors.Text
+                                )
+                            ) {
+                                Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Note", fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -318,6 +362,8 @@ fun ShelfApp(vm: ShelfViewModel) {
                             ) {
                                 items(filteredItems, key = { it.id }) { item ->
                                     val revealed = ui.revealedNotes[item.id]
+                                    val isSelecting = ui.selectedIds.isNotEmpty()
+                                    val isSelected = item.id in ui.selectedIds
                                     ShelfItemCard(
                                         item = item,
                                         baseUrl = baseUrl,
@@ -325,6 +371,9 @@ fun ShelfApp(vm: ShelfViewModel) {
                                         revealedText = revealed,
                                         nowMs = ui.state?.now ?: System.currentTimeMillis(),
                                         canDelete = canDelete,
+                                        isSelected = isSelected,
+                                        isSelecting = isSelecting,
+                                        onToggleSelect = { vm.toggleSelect(item.id) },
                                         onPreviewImage = { previewImageItem = item },
                                         onPreviewText = { previewTextItem = item },
                                         onDownload = { vm.downloadItem(item) },
@@ -739,6 +788,7 @@ private fun LiveFoldersStrip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShelfItemCard(
     item: ShelfItem,
@@ -747,6 +797,9 @@ private fun ShelfItemCard(
     revealedText: String?,
     nowMs: Long,
     canDelete: Boolean,
+    isSelected: Boolean,
+    isSelecting: Boolean,
+    onToggleSelect: () -> Unit,
     onPreviewImage: () -> Unit,
     onPreviewText: () -> Unit,
     onDownload: () -> Unit,
@@ -771,10 +824,18 @@ private fun ShelfItemCard(
     }
 
     Surface(
-        color = ShelfColors.Surface,
-        border = BorderStroke(1.dp, ShelfColors.Border),
+        color = if (isSelected) ShelfColors.AccentSoft else ShelfColors.Surface,
+        border = BorderStroke(1.dp, if (isSelected) ShelfColors.Accent else ShelfColors.Border),
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(
+                onClick = {
+                    if (isSelecting) onToggleSelect()
+                },
+                onLongClick = onToggleSelect
+            )
     ) {
         Column(modifier = Modifier.padding(13.dp)) {
             Row(

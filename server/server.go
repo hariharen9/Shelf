@@ -593,14 +593,30 @@ func uniqueZipName(name string, seen map[string]int) string {
 }
 
 func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
+	var filter map[string]bool
+	if raw := strings.TrimSpace(r.URL.Query().Get("ids")); raw != "" {
+		filter = make(map[string]bool)
+		for _, id := range strings.Split(raw, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				filter[id] = true
+			}
+		}
+	}
+	zipName := "shelf.zip"
+	if filter != nil {
+		zipName = "shelf-selected.zip"
+	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="shelf.zip"`)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, zipName))
 	zw := zip.NewWriter(w)
 	defer zw.Close()
 
 	seen := make(map[string]int)
 	n := 0
 	for _, it := range s.cfg.Store.List() {
+		if filter != nil && !filter[it.ID] {
+			continue
+		}
 		switch it.Kind {
 		case store.KindFile:
 			name := uniqueZipName(it.Name, seen)

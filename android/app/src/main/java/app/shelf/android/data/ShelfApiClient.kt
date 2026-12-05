@@ -379,6 +379,49 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         }
     }
 
+    suspend fun downloadSelectedZip(
+        context: Context,
+        baseUrl: String,
+        ids: List<String>
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = baseUrl.trimEnd('/')
+            val joined = URLEncoder.encode(ids.joinToString(","), "UTF-8")
+            val url = "$cleanBase/zip?ids=$joined"
+            val fileName = "shelf-selected.zip"
+            val req = Request.Builder().url(url).build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Download failed (${resp.code})")
+                val body = resp.body ?: error("Empty download")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val relPath = "${Environment.DIRECTORY_DOWNLOADS}/Shelf"
+                    val uniqueName = uniqueMediaStoreName(context.contentResolver, relPath, fileName)
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, uniqueName)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                        put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+                    }
+                    val destUri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: error("Could not create download entry")
+                    context.contentResolver.openOutputStream(destUri)?.use { out ->
+                        body.byteStream().copyTo(out)
+                    } ?: error("Could not write download")
+                    uniqueName
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Shelf"
+                    )
+                    dir.mkdirs()
+                    val destFile = uniqueLocalFile(dir, fileName)
+                    FileOutputStream(destFile).use { out -> body.byteStream().copyTo(out) }
+                    destFile.name
+                }
+            }
+        }
+    }
+
     fun subscribeEvents(
         baseUrl: String,
         onUpdate: () -> Unit,

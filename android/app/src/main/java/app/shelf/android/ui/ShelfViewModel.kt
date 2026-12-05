@@ -47,7 +47,8 @@ data class ShelfUiState(
     val uploadProgress: UploadProgress? = null,
     val pendingShare: SharePayload? = null,
     val toastMessage: String? = null,
-    val revealedNotes: Map<String, String> = emptyMap()
+    val revealedNotes: Map<String, String> = emptyMap(),
+    val selectedIds: Set<String> = emptySet()
 )
 
 class ShelfViewModel(application: Application) : AndroidViewModel(application) {
@@ -351,6 +352,42 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure {
                 showToast(it.message ?: "Delete failed")
             }
+        }
+    }
+
+    fun toggleSelect(id: String) {
+        _ui.update { st ->
+            val next = if (id in st.selectedIds) st.selectedIds - id else st.selectedIds + id
+            st.copy(selectedIds = next)
+        }
+    }
+
+    fun clearSelection() {
+        _ui.update { it.copy(selectedIds = emptySet()) }
+    }
+
+    fun downloadSelected() {
+        val target = _ui.value.paired ?: return
+        val ids = _ui.value.selectedIds.toList()
+        if (ids.isEmpty()) return
+        clearSelection()
+        viewModelScope.launch {
+            showToast("Downloading ${ids.size} item(s)...")
+            api.downloadSelectedZip(getApplication(), target.url, ids)
+                .onSuccess { name -> showToast("Saved to Downloads/Shelf/$name") }
+                .onFailure { showToast(it.message ?: "Download failed") }
+        }
+    }
+
+    fun deleteSelected() {
+        val target = _ui.value.paired ?: return
+        val ids = _ui.value.selectedIds.toList()
+        if (ids.isEmpty()) return
+        clearSelection()
+        viewModelScope.launch {
+            ids.forEach { id -> api.deleteItem(target.url, id) }
+            showToast("Removed ${ids.size} item(s)")
+            refreshState()
         }
     }
 
