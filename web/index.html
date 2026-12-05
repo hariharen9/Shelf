@@ -149,8 +149,9 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .it.picked>.main-r{background:color-mix(in srgb,var(--ac) 8%,var(--p2))}
 .it .rowck{opacity:0;width:0;overflow:hidden;margin-right:-14px;transition:.18s}
 .it:hover .rowck,.it:focus-within .rowck,.list.selecting .it .rowck,.it.picked .rowck{opacity:1;width:18px;margin-right:0}
-.it .eyehint{opacity:0;color:var(--mu);transition:.15s;flex:none}
+.it .eyehint{opacity:0;color:var(--mu);transition:.15s;flex:none;cursor:pointer;padding:6px;border-radius:8px;display:grid;place-items:center}
 .it:hover .eyehint,.it:focus-within .eyehint{opacity:1}
+.it .eyehint:hover{color:var(--tx);background:var(--p2)}
 .rmenu{position:fixed;z-index:80;min-width:180px;background:var(--p);border:1px solid var(--ln2);border-radius:12px;padding:5px;box-shadow:0 20px 50px -12px rgba(0,0,0,.55);display:none}
 .rmenu.on{display:block;animation:pop .15s}
 .rmenu button,.rmenu a{display:flex;width:100%;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:500;color:var(--tx);text-align:left;transition:.12s}
@@ -965,7 +966,8 @@ function buildRow(it,me){
   // Fixed right-edge primary action + single ⋯ menu
   const acts=h("div","acts");
   if(canPreview){
-    const hint=h("span","eyehint");hint.innerHTML=ic("eye");hint.title="Click row to preview";
+    const hint=h("button","eyehint");hint.type="button";hint.innerHTML=ic("eye");hint.title="Preview";hint.setAttribute("aria-label","Preview");
+    hint.onclick=e=>{e.stopPropagation();doDefaultAction()};
     acts.append(hint);
   }
   if(it.kind==="note"){
