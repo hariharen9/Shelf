@@ -187,6 +187,22 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .pvw audio{width:100%}
 .pvw iframe{width:100%;height:66vh;border:0;border-radius:10px;background:#fff}
 .pvw pre{width:100%;margin:0;padding:14px;background:var(--p);border:1px solid var(--ln);border-radius:10px;font:12.5px/1.6 "Geist Mono",monospace;white-space:pre-wrap;word-break:break-word;max-height:64vh;overflow:auto;text-align:left}
+.mdwrap{width:100%;max-height:64vh;overflow:auto;background:var(--p);border:1px solid var(--ln);border-radius:10px;padding:18px 20px;text-align:left;position:relative}
+.mdbar{display:flex;justify-content:flex-end;margin-bottom:8px}
+.mdv{font-size:14px;line-height:1.65;color:var(--tx);word-break:break-word}
+.mdv h1,.mdv h2,.mdv h3,.mdv h4{margin:16px 0 8px;font-weight:650;letter-spacing:-.02em;line-height:1.3}
+.mdv h1:first-child,.mdv h2:first-child,.mdv h3:first-child{margin-top:0}
+.mdv h1{font-size:21px;padding-bottom:6px;border-bottom:1px solid var(--ln)}.mdv h2{font-size:17px;padding-bottom:4px;border-bottom:1px solid var(--ln)}.mdv h3{font-size:15px}
+.mdv p{margin:8px 0}.mdv ul,.mdv ol{margin:8px 0;padding-left:22px}.mdv li{margin:3px 0}
+.mdv blockquote{margin:10px 0;padding:6px 12px;border-left:3px solid var(--ac);background:var(--p2);color:var(--mu);border-radius:0 8px 8px 0}
+.mdv code{font:12.5px "Geist Mono",monospace;background:var(--p2);border:1px solid var(--ln);padding:1px 5px;border-radius:5px}
+.mdv pre{margin:10px 0;padding:12px 14px;border-radius:9px;border:1px solid var(--ln);background:var(--p2);overflow:auto;max-height:none}
+.mdv pre code{background:none;border:0;padding:0}
+.mdv hr{border:0;border-top:1px solid var(--ln);margin:14px 0}
+.mdv a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}
+.mdv table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.mdv th,.mdv td{border:1px solid var(--ln);padding:6px 10px;text-align:left}
+.mdv th{background:var(--p2);font-weight:600}
 .tok-k{color:var(--ac);font-weight:600}.tok-s{color:var(--ok)}.tok-c{color:var(--mu);font-style:italic}.tok-n{color:var(--wr)}
 .mf{padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .mb{padding:22px}
@@ -459,7 +475,8 @@ const previewKind=n=>{const e=(n.split(".").pop()||"").toLowerCase();
   if(/^(mp4|m4v|webm|mov|mkv)$/.test(e))return"video";
   if(/^(mp3|wav|flac|m4a|ogg|aac)$/.test(e))return"audio";
   if(e==="pdf")return"pdf";
-  if(/^(txt|md|json|ya?ml|toml|xml|csv|log|go|jsx?|tsx?|py|rs|c|cpp|h|java|sh|ps1|css|html|sql|env|ini|conf|gitignore)$/.test(e))return"text";
+  if(e==="md"||e==="markdown")return"markdown";
+  if(/^(txt|json|ya?ml|toml|xml|csv|log|go|jsx?|tsx?|py|rs|c|cpp|h|java|sh|ps1|css|html|sql|env|ini|conf|gitignore)$/.test(e))return"text";
   return""};
 
 const thumbInfo=it=>{
@@ -526,6 +543,68 @@ function askConfirm(title,msg,okText){
   });
 }
 
+function renderMarkdown(src){
+  const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const inline=s=>{
+    const codes=[];
+    s=s.replace(/`([^`]+)`/g,(_,c)=>{codes.push("<code>"+esc(c)+"</code>");return"\x00C"+(codes.length-1)+"\x00"});
+    s=esc(s)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g,"<em>$1</em>")
+      .replace(/~~([^~]+)~~/g,"<del>$1</del>");
+    return s.replace(/\x00C(\d+)\x00/g,(_,i)=>codes[+i]);
+  };
+  const lines=src.replace(/\r\n?/g,"\n").split("\n");
+  let out="",i=0;
+  while(i<lines.length){
+    const l=lines[i];
+    if(/^```/.test(l)){
+      const code=[];i++;
+      while(i<lines.length&&!/^```/.test(lines[i])){code.push(lines[i]);i++}
+      if(i<lines.length)i++;
+      out+="<pre><code>"+esc(code.join("\n"))+"</code></pre>";
+      continue;
+    }
+    const hm=l.match(/^(#{1,4})\s+(.*)$/);
+    if(hm){out+=`<h${hm[1].length}>${inline(hm[2])}</h${hm[1].length}>`;i++;continue}
+    if(/^(-{3,}|\*{3,})\s*$/.test(l)){out+="<hr>";i++;continue}
+    if(/^>\s?/.test(l)){
+      const bq=[];
+      while(i<lines.length&&/^>\s?/.test(lines[i])){bq.push(inline(lines[i].replace(/^>\s?/,"")));i++}
+      out+="<blockquote>"+bq.join("<br>")+"</blockquote>";
+      continue;
+    }
+    if(l.includes("|")&&i+1<lines.length&&/^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(lines[i+1])){
+      const row=r=>r.replace(/^\s*\||\|\s*$/g,"").split("|").map(c=>c.trim());
+      const ths=row(l).map(c=>"<th>"+inline(c)+"</th>").join("");
+      i+=2;let trs="";
+      while(i<lines.length&&lines[i].includes("|")&&lines[i].trim()){
+        trs+="<tr>"+row(lines[i]).map(c=>"<td>"+inline(c)+"</td>").join("")+"</tr>";i++;
+      }
+      out+=`<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+      continue;
+    }
+    if(/^\s*[-*+]\s+/.test(l)){
+      let lis="";
+      while(i<lines.length&&/^\s*[-*+]\s+/.test(lines[i])){lis+="<li>"+inline(lines[i].replace(/^\s*[-*+]\s+/,""))+"</li>";i++}
+      out+="<ul>"+lis+"</ul>";
+      continue;
+    }
+    if(/^\s*\d+\.\s+/.test(l)){
+      let lis="";
+      while(i<lines.length&&/^\s*\d+\.\s+/.test(lines[i])){lis+="<li>"+inline(lines[i].replace(/^\s*\d+\.\s+/,""))+"</li>";i++}
+      out+="<ol>"+lis+"</ol>";
+      continue;
+    }
+    if(!l.trim()){i++;continue}
+    const p=[];
+    while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|```|>\s?|\s*[-*+]\s|\s*\d+\.\s|(-{3,}|\*{3,})\s*$)/.test(lines[i])){p.push(inline(lines[i]));i++}
+    out+="<p>"+p.join("<br>")+"</p>";
+  }
+  const d=document.createElement("div");d.className="mdv";d.innerHTML=out;return d;
+}
+
 async function openPreview(name,inlineURL,dlURL,metaText){
   const kind=previewKind(name);if(!kind)return;
   $("#pn").textContent=name;$("#pm").textContent=metaText||"";$("#pdl").href=dlURL;
@@ -534,6 +613,22 @@ async function openPreview(name,inlineURL,dlURL,metaText){
   else if(kind==="video"){const v=h("video");v.controls=true;v.autoplay=true;v.playsInline=true;v.src=inlineURL;pv.append(v)}
   else if(kind==="audio"){const a=h("audio");a.controls=true;a.autoplay=true;a.src=inlineURL;pv.append(a)}
   else if(kind==="pdf"){const f=h("iframe");f.src=inlineURL;pv.append(f)}
+  else if(kind==="markdown"){
+    const wrap=h("div","mdwrap"),bar=h("div","mdbar"),tog=h("button","btn","Raw");
+    const body=h("div",null,h("p",null,"Loading…"));
+    bar.append(tog);wrap.append(bar,body);pv.append(wrap);
+    try{
+      const r=await fetch(inlineURL);const raw=await r.text();
+      const txt=raw.length>250000?raw.slice(0,250000)+"\n\n… (truncated)":raw;
+      let isRaw=false;
+      const show=()=>{
+        if(isRaw){const p=h("pre");p.replaceChildren(highlightCode(txt));body.replaceChildren(p);tog.textContent="Rendered"}
+        else{body.replaceChildren(renderMarkdown(txt));tog.textContent="Raw"}
+      };
+      tog.onclick=()=>{isRaw=!isRaw;show()};
+      show();
+    }catch(e){body.textContent="Failed to load preview"}
+  }
   else if(kind==="text"){
     const pre=h("pre",null,"Loading…");pv.append(pre);
     try{const r=await fetch(inlineURL);const txt=await r.text();pre.replaceChildren(highlightCode(txt.length>250000?txt.slice(0,250000)+"\n\n… (truncated)":txt))}
