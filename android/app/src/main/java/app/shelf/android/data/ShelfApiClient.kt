@@ -3,11 +3,14 @@ package app.shelf.android.data
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.LruCache
 import android.webkit.MimeTypeMap
 import app.shelf.android.model.BundleFile
 import app.shelf.android.model.ShelfItem
@@ -73,6 +76,52 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
+    private val thumbCache = LruCache<String, Bitmap>(48)
+
+    suspend fun fetchBitmap(baseUrl: String, itemId: String, version: Int = 0, maxDim: Int = 240): Bitmap? =
+        withContext(Dispatchers.IO) {
+            val cacheKey = "$itemId:$version:$maxDim"
+            thumbCache.get(cacheKey)?.let { return@withContext it }
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/dl/$itemId?inline=1")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val bytes = resp.body?.bytes() ?: return@runCatching null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also { bmp ->
+                        thumbCache.put(cacheKey, bmp)
+                    }
+                }
+            }.getOrNull()
+        }
+
+    suspend fun fetchTextPreview(baseUrl: String, itemId: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/dl/$itemId?inline=1")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Preview failed (${resp.code})")
+                    val bytes = resp.body?.bytes() ?: ByteArray(0)
+                    val maxLen = 128 * 1024
+                    if (bytes.size > maxLen) {
+                        String(bytes, 0, maxLen, Charsets.UTF_8) + "\n\n… (truncated)"
+                    } else {
+                        String(bytes, Charsets.UTF_8)
+                    }
+                }
+            }
+        }
+
     suspend fun fetchState(baseUrl: String, fastProbe: Boolean = false): Result<ShelfState> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -105,12 +154,13 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         }
     }
 
-    suspend fun addNote(baseUrl: String, text: String, ttl: Int = 0): Result<Unit> =
+    suspend fun addNote(baseUrl: String, text: String, ttl: Int = 0, maxHits: Int = 0): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val payload = JSONObject()
                     .put("text", text)
                     .put("ttl", ttl)
+                    .put("maxHits", maxHits)
                     .toString()
                 val req = Request.Builder()
                     .url("${baseUrl.trimEnd('/')}/api/note")

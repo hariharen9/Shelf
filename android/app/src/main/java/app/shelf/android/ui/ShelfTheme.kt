@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 
 object ShelfColors {
     val Bg = Color(0xFF0B0B0C)
+    val SurfaceDeep = Color(0xFF101013)
     val Surface = Color(0xFF141417)
     val SurfaceAlt = Color(0xFF1B1B20)
     val Border = Color(0xFF27272E)
@@ -16,6 +17,13 @@ object ShelfColors {
     val AccentSoft = Color(0x24F97316)
     val Live = Color(0xFF22C55E)
     val Danger = Color(0xFFEF4444)
+
+    // File-type badge accents matching Web/Desktop UI
+    val PdfRed = Color(0xFFE5584A)
+    val ZipAmber = Color(0xFFF59E0B)
+    val VidTeal = Color(0xFF3FAE8C)
+    val AudPurple = Color(0xFFA855F7)
+    val CodeBlue = Color(0xFF3B82F6)
 }
 
 private val DarkScheme = darkColorScheme(

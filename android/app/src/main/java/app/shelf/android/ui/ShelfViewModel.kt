@@ -304,11 +304,11 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addNote(text: String) {
+    fun addNote(text: String, maxHits: Int = 0) {
         val target = _ui.value.paired ?: return
         if (text.isBlank()) return
         viewModelScope.launch {
-            api.addNote(target.url, text.trim()).onSuccess {
+            api.addNote(target.url, text.trim(), maxHits = maxHits).onSuccess {
                 showToast("Note added")
                 refreshState()
             }.onFailure {
