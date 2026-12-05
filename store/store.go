@@ -53,8 +53,11 @@ type Item struct {
 	From    string       `json:"from,omitempty"`
 	Hits    int          `json:"hits,omitempty"`
 	MaxHits int          `json:"maxHits,omitempty"`
-	Img     bool         `json:"img,omitempty"`
-	Files   []BundleFile `json:"files,omitempty"`
+	Img       bool         `json:"img,omitempty"`
+	Files     []BundleFile `json:"files,omitempty"`
+	WatchPath string       `json:"watchPath,omitempty"`
+	Watching  bool         `json:"watching,omitempty"`
+	Version   int          `json:"version,omitempty"`
 }
 
 // Label returns a human-friendly display name for the item.

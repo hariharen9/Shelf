@@ -424,7 +424,9 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                         hits = o.optInt("hits", 0),
                         maxHits = o.optInt("maxHits", 0),
                         img = o.optBoolean("img", false),
-                        files = files
+                        files = files,
+                        watching = o.optBoolean("watching", false),
+                        version = o.optInt("version", 0)
                     )
                 )
             }

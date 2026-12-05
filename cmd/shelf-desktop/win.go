@@ -15,12 +15,14 @@ import (
 var (
 	user32                     = windows.NewLazySystemDLL("user32.dll")
 	dwmapi                     = windows.NewLazySystemDLL("dwmapi.dll")
+	comdlg32                   = windows.NewLazySystemDLL("comdlg32.dll")
 	procShowWindow             = user32.NewProc("ShowWindow")
 	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
 	procSendMessageW           = user32.NewProc("SendMessageW")
 	procCreateIconFromResEx    = user32.NewProc("CreateIconFromResourceEx")
 	procMessageBoxW            = user32.NewProc("MessageBoxW")
 	procDwmSetWindowAttr       = dwmapi.NewProc("DwmSetWindowAttribute")
+	procGetOpenFileNameW       = comdlg32.NewProc("GetOpenFileNameW")
 )
 
 const (
@@ -49,6 +51,55 @@ func acquireSingleInstance() (windows.Handle, bool) {
 		return 0, true
 	}
 	return h, true
+}
+
+// pickWatchFileDialog opens a native Windows Open File dialog and returns the selected path (or "").
+func pickWatchFileDialog(ownerHwnd uintptr) string {
+	type openFileNameW struct {
+		lStructSize       uint32
+		hwndOwner         uintptr
+		hInstance         uintptr
+		lpstrFilter       *uint16
+		lpstrCustomFilter *uint16
+		nMaxCustFilter    uint32
+		nFilterIndex      uint32
+		lpstrFile         *uint16
+		nMaxFile          uint32
+		lpstrFileTitle    *uint16
+		nMaxFileTitle     uint32
+		lpstrInitialDir   *uint16
+		lpstrTitle        *uint16
+		flags             uint32
+		nFileOffset       uint16
+		nFileExtension    uint16
+		lpstrDefExt       *uint16
+		lCustData         uintptr
+		lpfnHook          uintptr
+		lpTemplateName    *uint16
+		pvReserved        unsafe.Pointer
+		dwReserved        uint32
+		flagsEx           uint32
+	}
+
+	buf := make([]uint16, 4096)
+	filter := windows.StringToUTF16("All Files (*.*)\x00*.*\x00\x00")
+	title, _ := windows.UTF16PtrFromString("Select file to watch for live updates")
+
+	ofn := openFileNameW{
+		lStructSize: uint32(unsafe.Sizeof(openFileNameW{})),
+		hwndOwner:   ownerHwnd,
+		lpstrFilter: &filter[0],
+		lpstrFile:   &buf[0],
+		nMaxFile:    uint32(len(buf)),
+		lpstrTitle:  title,
+		flags:       0x00001000 | 0x00000800 | 0x00000008, // OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+	}
+
+	ret, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+	if ret == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buf)
 }
 
 func focusWindow(hwnd uintptr) {

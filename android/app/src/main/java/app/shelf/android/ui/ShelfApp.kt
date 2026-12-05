@@ -641,6 +641,34 @@ private fun ShelfItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (item.watching) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            color = ShelfColors.Live.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, ShelfColors.Live.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(ShelfColors.Live)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "LIVE · v${item.version.coerceAtLeast(1)}",
+                                    color = ShelfColors.Live,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (item.kind == "note") {

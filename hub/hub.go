@@ -17,8 +17,9 @@ const (
 	EventDelete   EventType = "delete"
 	EventBurn     EventType = "burn"
 	EventClear    EventType = "clear"
-	EventExpire   EventType = "expire"
-	EventSettings EventType = "settings"
+	EventExpire      EventType = "expire"
+	EventSettings    EventType = "settings"
+	EventWatchUpdate EventType = "watch_update"
 )
 
 // Event represents a single activity or state-change event in Shelf.

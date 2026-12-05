@@ -69,6 +69,10 @@ func (a *appWindow) Show() {
 		setDarkTitleBar(hwnd)
 		setWindowIcon(hwnd, shelfIconICO())
 
+		_ = w.Bind("shelfPickWatchFile", func() string {
+			return pickWatchFileDialog(hwnd)
+		})
+
 		a.mu.Lock()
 		a.view = w
 		a.hwnd = hwnd

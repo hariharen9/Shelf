@@ -21,7 +21,9 @@ data class ShelfItem(
     val hits: Int = 0,
     val maxHits: Int = 0,
     val img: Boolean = false,
-    val files: List<BundleFile> = emptyList()
+    val files: List<BundleFile> = emptyList(),
+    val watching: Boolean = false,
+    val version: Int = 0
 )
 
 data class ShelfMe(

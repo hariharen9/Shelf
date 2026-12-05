@@ -69,6 +69,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	go s.runSweeper(bgCtx)
 	go s.runAuditRecorder(bgCtx)
 	go s.runDiscovery(bgCtx)
+	go s.runWatcher(bgCtx)
 
 	httpSrv := &http.Server{
 		Handler:           s.handler,
@@ -140,6 +141,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/upload/chunk/{id}", s.cfg.Auth.AddGate(s.handleUploadChunk))
 	mux.HandleFunc("POST /api/upload/finish/{id}", s.cfg.Auth.AddGate(s.handleUploadFinish))
 	mux.HandleFunc("POST /api/note", s.cfg.Auth.AddGate(s.handleNote))
+	mux.HandleFunc("POST /api/watch", s.cfg.Auth.HostOnly(s.handleWatch))
+	mux.HandleFunc("DELETE /api/items/{id}/watch", s.cfg.Auth.HostOnly(s.handleUnwatch))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
 	mux.HandleFunc("POST /api/items/{id}/reveal", s.handleReveal)
 	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
@@ -178,6 +181,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	for i := range items {
 		if items[i].Kind == store.KindNote && items[i].MaxHits > 0 {
 			items[i].Text = ""
+		}
+		items[i].Watching = items[i].WatchPath != ""
+		if !isHost {
+			items[i].WatchPath = ""
 		}
 	}
 	lim := s.cfg.Store.Limits()

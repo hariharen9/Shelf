@@ -32,6 +32,7 @@ func main() {
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full (false rejects uploads)")
 	openOnStart := flag.Bool("open", true, "automatically open http://localhost:<port> in your browser on startup")
 	plain := flag.Bool("plain", false, "use plain scrolling log output instead of the interactive TUI")
+	watchFlag := flag.String("watch", "", "local file path to watch and auto-update in place on Shelf")
 	flag.Parse()
 
 	maxFile, err := netutil.ParseBytes(*maxFileFlag)
@@ -55,6 +56,12 @@ func main() {
 		MaxStorage:  maxStorage,
 		EvictOldest: *evictOldest,
 	})
+	if *watchFlag != "" {
+		if _, err := st.WatchFile(*watchFlag, "Host (Live)"); err != nil {
+			fmt.Println("cannot watch file:", err)
+			os.Exit(1)
+		}
+	}
 
 	au := auth.NewManagerWithStore(*pinFlag, *guest, *gdel, filepath.Join(*dir, "sessions.json"))
 	evHub := hub.New()
