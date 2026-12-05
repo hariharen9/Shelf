@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import app.shelf.android.model.BundleFile
 import app.shelf.android.model.ShelfItem
 import app.shelf.android.model.ShelfMe
@@ -293,13 +294,15 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("Download failed (${resp.code})")
                 val body = resp.body ?: error("Empty download")
-                val mime = resp.header("Content-Type") ?: "application/octet-stream"
+                val mime = resolveDownloadMime(fileName, resp.header("Content-Type"))
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val relPath = "${Environment.DIRECTORY_DOWNLOADS}/Shelf"
+                    val uniqueName = uniqueMediaStoreName(context.contentResolver, relPath, fileName)
                     val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.DISPLAY_NAME, uniqueName)
                         put(MediaStore.Downloads.MIME_TYPE, mime)
-                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Shelf")
+                        put(MediaStore.Downloads.RELATIVE_PATH, relPath)
                     }
                     val destUri = context.contentResolver.insert(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
@@ -308,6 +311,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                     context.contentResolver.openOutputStream(destUri)?.use { out ->
                         body.byteStream().copyTo(out)
                     } ?: error("Could not write download")
+                    uniqueName
                 } else {
                     @Suppress("DEPRECATION")
                     val dir = File(
@@ -315,11 +319,12 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                         "Shelf"
                     )
                     dir.mkdirs()
-                    FileOutputStream(File(dir, fileName)).use { out ->
+                    val destFile = uniqueLocalFile(dir, fileName)
+                    FileOutputStream(destFile).use { out ->
                         body.byteStream().copyTo(out)
                     }
+                    destFile.name
                 }
-                fileName
             }
         }
     }
@@ -374,6 +379,59 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             }
         }
         return name to size
+    }
+
+    private fun resolveDownloadMime(fileName: String, serverHeader: String?): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        if (ext == "apk") return "application/vnd.android.package-archive"
+        if (ext.isNotEmpty()) {
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+        }
+        val cleanHeader = serverHeader?.substringBefore(';')?.trim()
+        return if (!cleanHeader.isNullOrBlank()) cleanHeader else "application/octet-stream"
+    }
+
+    private fun splitNameExt(fileName: String): Pair<String, String> {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot > 0 && dot < fileName.length - 1) {
+            fileName.substring(0, dot) to fileName.substring(dot)
+        } else {
+            fileName to ""
+        }
+    }
+
+    private fun uniqueMediaStoreName(resolver: ContentResolver, relPath: String, fileName: String): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return fileName
+        val (base, ext) = splitNameExt(fileName)
+        val existing = hashSetOf<String>()
+        val projection = arrayOf(MediaStore.Downloads.DISPLAY_NAME)
+        val selection = "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
+        val args = arrayOf("$relPath%")
+        resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)?.use { c ->
+            val idx = c.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+            while (idx >= 0 && c.moveToNext()) {
+                c.getString(idx)?.let { existing.add(it) }
+            }
+        }
+        if (fileName !in existing) return fileName
+        var n = 1
+        while (true) {
+            val candidate = "$base ($n)$ext"
+            if (candidate !in existing) return candidate
+            n++
+        }
+    }
+
+    private fun uniqueLocalFile(dir: File, fileName: String): File {
+        val first = File(dir, fileName)
+        if (!first.exists()) return first
+        val (base, ext) = splitNameExt(fileName)
+        var n = 1
+        while (true) {
+            val candidate = File(dir, "$base ($n)$ext")
+            if (!candidate.exists()) return candidate
+            n++
+        }
     }
 
     private fun parseState(raw: String): ShelfState {
