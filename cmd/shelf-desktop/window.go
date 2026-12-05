@@ -75,6 +75,13 @@ func (a *appWindow) Show() {
 		_ = w.Bind("shelfPickWatchFolder", func() string {
 			return pickWatchFolderDialog(hwnd)
 		})
+		_ = w.Bind("shelfCopyFile", func(id, name string) string {
+			src := filepath.Join(a.dataDir, "files", filepath.Base(id))
+			if err := copyFileToClipboard(src, name); err != nil {
+				return err.Error()
+			}
+			return ""
+		})
 
 		a.mu.Lock()
 		a.view = w

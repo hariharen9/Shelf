@@ -605,6 +605,36 @@ function renderMarkdown(src){
   const d=document.createElement("div");d.className="mdv";d.innerHTML=out;return d;
 }
 
+async function copyFileItem(it){
+  if(typeof window.shelfCopyFile==="function"){
+    const err=await window.shelfCopyFile(it.id,it.name||"file");
+    if(!err)toast("Copied file to clipboard");
+    else toast("Copy failed: "+err,true);
+    return;
+  }
+  const kind=previewKind(it.name||"");
+  if(it.img&&navigator.clipboard&&window.ClipboardItem&&window.isSecureContext){
+    try{
+      const img=new Image();img.crossOrigin="anonymous";
+      await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src="/dl/"+it.id+"?inline=1"});
+      const c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;
+      c.getContext("2d").drawImage(img,0,0);
+      const blob=await new Promise(res=>c.toBlob(res,"image/png"));
+      await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]);
+      toast("Copied image to clipboard");
+      return;
+    }catch(e){}
+  }
+  if(kind==="text"||kind==="markdown"){
+    try{
+      const r=await fetch("/dl/"+it.id+"?inline=1");
+      copy(await r.text());
+      return;
+    }catch(e){}
+  }
+  copy(location.origin+"/dl/"+it.id);
+}
+
 async function openPreview(name,inlineURL,dlURL,metaText){
   const kind=previewKind(name);if(!kind)return;
   $("#pn").textContent=name;$("#pm").textContent=metaText||"";$("#pdl").href=dlURL;
@@ -798,6 +828,11 @@ function buildRow(it,me){
       const pv=h("button","btn");pv.innerHTML=ic("eye")+"Preview";
       pv.onclick=()=>openPreview(it.name,"/dl/"+it.id+"?inline=1","/dl/"+it.id,human(it.size)+(it.from?" · "+it.from:""));
       acts.append(pv);
+    }
+    if(!it.maxHits){
+      const cp=h("button","btn sq");cp.innerHTML=ic("cp");cp.title="Copy";cp.setAttribute("aria-label","Copy");
+      cp.onclick=()=>copyFileItem(it);
+      acts.append(cp);
     }
     const dl=h("a","btn pri");dl.href="/dl/"+it.id;dl.innerHTML=ic("dl")+"Download";
     acts.append(dl);

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,6 +220,39 @@ func copyToClipboard(text string) {
 	go func() {
 		_ = runHiddenPS("Set-Clipboard -Value $env:SHELF_CLIP", "SHELF_CLIP="+text)
 	}()
+}
+
+// copyFileToClipboard stages the stored file under its real filename and puts it
+// on the Windows clipboard as a file drop list (CF_HDROP) so Ctrl+V pastes it anywhere.
+func copyFileToClipboard(srcPath, displayName string) error {
+	stageDir := filepath.Join(os.TempDir(), "ShelfCopy")
+	_ = os.MkdirAll(stageDir, 0o755)
+	dstPath := filepath.Join(stageDir, filepath.Base(displayName))
+
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(dst, src)
+	closeErr := dst.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+
+	script := `Add-Type -AssemblyName System.Windows.Forms; $sc = New-Object System.Collections.Specialized.StringCollection; $sc.Add($env:SHELF_FILE); [System.Windows.Forms.Clipboard]::SetFileDropList($sc)`
+	cmd := exec.Command("powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", script)
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	cmd.Env = append(os.Environ(), "SHELF_FILE="+dstPath)
+	return cmd.Run()
 }
 
 func openBrowser(url string) {
