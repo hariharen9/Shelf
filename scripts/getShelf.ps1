@@ -2,7 +2,7 @@
 .SYNOPSIS
     All-in-one Windows installer & updater for Shelf (Desktop app, CLI, and Android APK).
 .EXAMPLE
-    irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex
+    irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex
 #>
 param(
     [switch]$NoStartup,

@@ -100,7 +100,7 @@ Set a TTL (`10m` → `7d`) or mark it **🔥 Burn-After-Pull**. Shelf cleans up 
 **1. One-line Windows install (recommended)** — installs Desktop app, `shelf` CLI (in `PATH`), Explorer **Send to → Shelf**, Startup, and bundles `Shelf.apk` for phones:
 
 ```powershell
-irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex
+irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex
 ```
 
 Or grab a build manually from [**Releases**](https://github.com/hariharen9/Shelf/releases):
