@@ -14,14 +14,9 @@ Drop it once. Grab it from any device, any time. No accounts, no cables, no "Acc
 [![Download](https://img.shields.io/badge/Download-Latest_Release-F97316?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hariharen9/Shelf/releases)
 [![Website](https://img.shields.io/badge/Website-shelfthis.netlify.app-18181B?style=for-the-badge&logo=netlify&logoColor=FF6A2C)](https://shelfthis.netlify.app)
 
+[![Platforms](https://img.shields.io/badge/Platforms-Windows_macOS_Linux_Android_iOS-18181B?style=flat-square)](#-every-screen)
 [![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
-[![Windows](https://img.shields.io/badge/Windows-Tray_+_WebView2-0078D6?style=flat-square&logo=windows&logoColor=white)](#-windows)
-[![macOS](https://img.shields.io/badge/macOS-Menu_Bar_(Universal)-18181B?style=flat-square&logo=apple&logoColor=white)](#macos--linux)
-[![Linux](https://img.shields.io/badge/Linux-Tray_+_CLI-FCC624?style=flat-square&logo=linux&logoColor=black)](#macos--linux)
-[![Android](https://img.shields.io/badge/Android-Kotlin_+_Compose-3DDC84?style=flat-square&logo=android&logoColor=black)](#-android)
-[![iOS](https://img.shields.io/badge/iOS-Safari_PWA-007AFF?style=flat-square&logo=safari&logoColor=white)](#one-shelf-every-screen)
-[![Privacy](https://img.shields.io/badge/Traffic-100%25_LAN-F97316?style=flat-square)](#-how-it-works)
-[![Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=flat-square)](#-why-shelf)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25_LAN_and_zero_cloud-F97316?style=flat-square)](#-how-it-works)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square&logo=apache&logoColor=white)](LICENSE)
 
 <br/>
@@ -29,7 +24,7 @@ Drop it once. Grab it from any device, any time. No accounts, no cables, no "Acc
 <!-- 🎬 HERO: drop a 10–15s GIF/MP4 here (PC drop → phone pull → burn-after-pull). This one asset does 80% of the selling. -->
 <!-- <img src="assets/demo.gif" alt="Shelf demo" width="820" /> -->
 
-<sub>**[Why Shelf](#-why-shelf)** · **[Quick Start](#-quick-start)** · **[Live Sync](#-live-sync)** · **[Windows](#-windows)** · **[Android](#-android)** · **[CLI](#-cli)** · **[How it works](#-how-it-works)** · **[API](#-api)**</sub>
+<sub>**[Why Shelf](#-why-shelf)** · **[Every screen](#-every-screen)** · **[Quick Start](#-quick-start)** · **[Live Sync](#-live-sync)** · **[Features](#-features)** · **[Desktop](#-desktop-apps)** · **[Mobile](#-mobile)** · **[CLI](#-cli)** · **[How it works](#-how-it-works)** · **[Security](#-security)** · **[API](#-api)**</sub>
 
 </div>
 
@@ -41,9 +36,9 @@ Almost every local-transfer tool (LocalSend, AirDrop, Quick Share) is **push**:
 
 > Open the app on both devices → wait for discovery → send → tap **Accept** → keep both screens awake.
 
-And full device-linking suites (**KDE Connect**, **Microsoft Phone Link**, **NectarLink**) go the opposite extreme — wiring your whole phone to your PC (notifications, calls, SMS, screen mirroring, webcam) through an **always-connected background service** that drains battery even when you just want to move a file or copy a link.
+Full device-linking suites (**KDE Connect**, **Microsoft Phone Link**, **NectarLink**) go to the opposite extreme. They wire your whole phone to your PC (notifications, calls, SMS, mirroring, webcam) through an always-connected background service that drains battery even when all you wanted was to move a file or copy a link.
 
-**Shelf is a shared board on your Wi-Fi.** No always-on pairing, no background battery drain, no bloated feature set you don't need. It's a lightweight shared board on your Wi-Fi for files, folders, notes, links, and clipboard — drop it once, pull it whenever, and disconnect when you're done.
+**Shelf sits in the middle.** It is a shared board on your Wi-Fi for files, folders, notes, links and clipboard. No always-on pairing, no background drain, no feature bloat. Drop it once, pull it whenever, disconnect when you're done.
 
 <table>
 <tr>
@@ -51,7 +46,7 @@ And full device-linking suites (**KDE Connect**, **Microsoft Phone Link**, **Nec
 
 ### 1 · Drop
 
-From `Shelf.exe`, `shelf add`, a browser, or **Share → Shelf** on Android. Files, folders, notes, links.
+From the desktop app, `shelf add`, a browser, or **Share → Shelf** on Android. Files, folders, notes, links.
 
 </td>
 <td width="33%" valign="top">
@@ -82,54 +77,38 @@ Set a TTL (`10m` → `7d`) or mark it **🔥 Burn-After-Pull**. Shelf cleans up 
 | App needed on the other device | **No.** Scan a QR, use the browser                  | Yes, on both ends                     | Yes, on both ends                                          |
 | One drop, many devices         | **Yes**                                             | Push separately to each               | Paired devices only                                        |
 | Auto-updating files & folders  | **Built-in** (`LIVE`)                               | Re-send by hand                       | Manual                                                     |
-| Notes, links & clipboard       | First-class, one-click copy (`CF_HDROP`)            | Awkward                               | Always-on clipboard sync                                   |
+| Notes, links & clipboard       | First-class, one-click copy                         | Awkward                               | Always-on clipboard sync                                   |
 | Self-cleaning                  | **TTL + Burn-After-Pull**                           | Manual                                | Manual                                                     |
 
 ---
 
-## 📦 One shelf, every screen
+## 📦 Every screen
 
-|     | Surface                     | Highlights                                                                                                        |
-| :-: | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| 🖥️  | **Windows app** `Shelf.exe` | System-tray host, WebView2 window, connected-devices sidebar, Explorer **Send to → Shelf**, native clipboard copy |
-| 🍎  | **macOS app** `Shelf.app`   | Menu-bar host, opens the portal in your browser, launch-at-login, **universal** (Apple Silicon + Intel)           |
-| 🐧  | **Linux app** `shelf-desktop` | Tray icon over DBus, opens the portal in your browser, `.deb` and tarball, **no GTK build dependency**            |
-| 📱  | **Android app** `Shelf.apk` | **2.4 MB**, Kotlin + Compose, Share sheet, swipe actions, QR scanner, **zero background drain**                   |
-| 📲  | **iOS PWA**                 | Add to Home Screen from Safari, standalone, offline shell, no App Store needed                                     |
-| 🌐  | **Web portal**              | Zero install. Scan the QR and the full UI runs in any browser, with rich previews                                 |
-| ⌨️  | **CLI + TUI** `shelf`       | Scriptable subcommands and a Bubble Tea dashboard, on Windows, macOS, and Linux                                   |
+Shelf has **hosts** and **clients**. A host runs the server (usually your PC). Everything else just connects to it.
+
+|     | Surface                   | Role           | Highlights                                                                                                   |
+| :-: | :------------------------ | :------------- | :----------------------------------------------------------------------------------------------------------- |
+| 🖥️  | **Windows** `Shelf.exe`   | Host           | System tray, WebView2 window, connected-devices sidebar, Explorer **Send to → Shelf**, global clipboard drop |
+| 🍎  | **macOS** `Shelf.app`     | Host           | Menu-bar app, launch at login, **universal** (Apple Silicon + Intel)                                         |
+| 🐧  | **Linux** `shelf-desktop` | Host           | Tray icon over DBus, `.deb` and tarball, **no GTK build dependency**                                         |
+| ⌨️  | **CLI + TUI** `shelf`     | Host or client | Scriptable subcommands and a Bubble Tea dashboard on Windows, macOS and Linux                                |
+| 📱  | **Android** `Shelf.apk`   | Client         | **2.4 MB**, Kotlin + Compose, Share sheet, swipe actions, QR scanner, **zero background drain**              |
+| 📲  | **iOS** PWA               | Client         | Add to Home Screen from Safari, standalone, offline shell, no App Store needed                               |
+| 🌐  | **Web portal**            | Client         | Zero install. Scan the QR and the full UI runs in any browser, with rich previews                            |
 
 ---
 
 ## ⚡ Quick Start
 
-**1. One-line Windows install (recommended)** — installs Desktop app, `shelf` CLI (in `PATH`), Explorer **Send to → Shelf**, Startup, and bundles `Shelf.apk` for phones:
+### 1 · Install the host (your PC)
+
+**Windows** (PowerShell). Installs the desktop app, the `shelf` CLI on your `PATH`, Explorer **Send to → Shelf**, Startup, and bundles `Shelf.apk` for phones:
 
 ```powershell
 irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex
 ```
 
-Or grab a build manually from [**Releases**](https://github.com/hariharen9/Shelf/releases):
-
-| File              | What it is                                                   |
-| :---------------- | :----------------------------------------------------------- |
-| `Shelf-Setup.exe` | Windows installer (Start Menu, Startup, **Send to → Shelf**) |
-| `Shelf.exe`       | Portable Windows tray app                                    |
-| `Shelf.apk`       | Android companion                                            |
-
-**2. Run it.** Open `Shelf.exe` (or run `shelf start`). A QR code and your Wi-Fi address appear.
-
-**3. Connect.** Scan the QR with any phone. Or install the Android app, which finds your PC automatically over UDP discovery and keeps finding it even if your router changes its IP.
-
-**4. Drop something. Pull it from the other device. Done.**
-
-> [!TIP]
-> Phone can't reach your PC? Allow `Shelf.exe` through Windows Defender Firewall on **Private networks**.
-
-### macOS & Linux
-
-**One-line install (recommended)** — installs the app and the `shelf` CLI, verifying every download
-against the release's `SHA256SUMS`:
+**macOS / Linux.** Installs the app and the `shelf` CLI, verifying every download against the release's `SHA256SUMS`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh
@@ -137,66 +116,39 @@ curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/get
 
 Options: `--cli-only`, `--version vX.Y.Z`, `--dir PATH`, `--no-modify-path`, `--dry-run`.
 
-Or grab a build manually from [**Releases**](https://github.com/hariharen9/Shelf/releases):
-
-| Platform | Download |
-| :--- | :--- |
-| macOS | `Shelf.dmg` (universal, Apple Silicon + Intel) or `Shelf-macOS.zip` |
-| Linux | `Shelf-amd64.deb` or `Shelf-linux-amd64.tar.gz` |
-| Any | `shelf-<os>-<arch>` CLI binary |
-
-**macOS:** open the dmg and drag Shelf to Applications. The build is unsigned, so the first launch needs
-**right-click → Open** (or `xattr -d com.apple.quarantine /Applications/Shelf.app`). Shelf lives in the menu bar.
-
-**Linux:** `sudo dpkg -i Shelf-amd64.deb`, or extract the tarball. The app is `shelf-desktop`
-(the CLI is `shelf`). The tray uses the StatusNotifier/AppIndicator DBus protocol, so it appears on most
-desktops (on GNOME, enable an AppIndicator extension). On Wayland, clipboard paste needs `wl-clipboard`;
-on X11, `xclip`.
-
-**Either:** `shelf start` serves the portal and opens your browser. No native window is created off Windows.
-
-### iOS
-
-Open the LAN URL in **Safari**, accept the certificate prompt, then **Share → Add to Home Screen**.
-It runs standalone with an offline shell. iOS has no Web Share Target, so use the in-app upload,
-camera, or paste instead of sharing from other apps.
-
 <details>
-<summary><b>🛠️ Build from source</b></summary>
+<summary><b>Prefer manual downloads?</b></summary>
 
 <br/>
 
-Requires **Go 1.24+** (plus Android Studio / JDK 17 for the APK).
+Grab a build from [**Releases**](https://github.com/hariharen9/Shelf/releases):
 
-```powershell
-.\scripts\build.ps1            # Windows app  -> .\dist\Shelf.exe
-.\scripts\build.ps1 -Android   # + Android APK -> .\dist\Shelf.apk
-.\scripts\build.ps1 -All       # + installs the `shelf` CLI to %USERPROFILE%\go\bin
-```
-
-On macOS or Linux:
-
-```bash
-./scripts/build-unix.sh        # .\dist\shelf + .\dist\shelf-desktop (.app on macOS)
-go install ./cmd/shelf         # CLI on PATH
-```
-
-The tray builds with `CGO_ENABLED=0` on Linux (DBus, no GTK) and needs cgo on macOS (Cocoa).
-`go build ./...` works on all three platforms — keep it that way.
-
-Register as a proper Windows app (Start Menu, Installed Apps):
-
-```powershell
-.\scripts\install.ps1 -Startup     # remove anytime with .\scripts\uninstall.ps1
-```
-
-| Artifact    | Location                                                           |
-| :---------- | :----------------------------------------------------------------- |
-| Windows app | `.\dist\Shelf.exe` (installed to `%LOCALAPPDATA%\Programs\Shelf\`) |
-| Android app | `.\dist\Shelf.apk` (`adb install -r .\dist\Shelf.apk`)             |
-| CLI         | `%USERPROFILE%\go\bin\shelf.exe`                                   |
+| Platform | Files                                                           |
+| :------- | :-------------------------------------------------------------- |
+| Windows  | `Shelf-Setup.exe` (installer) · `Shelf.exe` (portable tray app) |
+| macOS    | `Shelf.dmg` (universal) · `Shelf-macOS.zip`                     |
+| Linux    | `Shelf-amd64.deb` · `Shelf-linux-amd64.tar.gz`                  |
+| Android  | `Shelf.apk`                                                     |
+| Any OS   | `shelf-<os>-<arch>` CLI binary                                  |
 
 </details>
+
+### 2 · Run it
+
+Open Shelf from the tray or menu bar, or run `shelf start`. A **QR code** and your Wi-Fi address appear.
+
+### 3 · Connect a device
+
+| Device  | How                                                                                                                 |
+| :------ | :------------------------------------------------------------------------------------------------------------------ |
+| Any     | Scan the QR with the camera. The full portal opens in the browser, nothing to install.                              |
+| Android | Install the [app](#android). It finds your PC automatically over UDP discovery, even if your router changes its IP. |
+| iPhone  | Open the URL in Safari, then **Share → Add to Home Screen**. See [iOS](#ios).                                       |
+
+### 4 · Drop something. Pull it from the other device. Done.
+
+> [!TIP]
+> Phone can't reach your PC? On Windows, allow `Shelf.exe` through Defender Firewall on **Private networks**. First-launch notes for macOS and Linux, and the one-time certificate prompt, are covered in the [platform guides](#-desktop-apps) and [Security](#-security).
 
 ---
 
@@ -219,7 +171,7 @@ shelf watch-dir .\exports
 
 ---
 
-## ✨ Everything else
+## ✨ Features
 
 <table>
 <tr>
@@ -228,7 +180,7 @@ shelf watch-dir .\exports
 **🔌 Zero-config pairing**<br/>
 UDP discovery on `:7374`. Pair once, reconnect automatically.
 
-**📲 Native Share sheet**<br/>
+**📲 Share sheet (Android)**<br/>
 Send from Gallery, Chrome, WhatsApp or Files straight to the shelf.
 
 **👀 Rich previews**<br/>
@@ -237,23 +189,26 @@ Rendered Markdown (with Raw toggle), images, `Range`-seekable video/audio, PDFs,
 **🗂️ Bundles**<br/>
 Drop a folder or many files as one collapsible bundle. Download per file, or streamed as a `.zip` on the fly.
 
+**🎯 Action Cards & one-off captures**<br/>
+Auto-detected URL cards, scannable Wi-Fi QR & contact vCards, **Snap photo** (no gallery clutter), and **Voice memo** with inline playback.
+
 </td>
 <td width="50%" valign="top">
 
 **🚚 Chunked, resumable uploads**<br/>
 Files over **8 MiB** upload in **4 MiB** chunks and resume with offset-checks across flaky Wi-Fi.
 
-**🔥 Burn-After-Pull & Masked Secrets**<br/>
+**🔥 Burn-After-Pull & masked secrets**<br/>
 Keep until removed, or expire in 10m / 1h / 24h / 7d. Mark `.env` snippets or OTPs as masked secrets, or burn after first pull.
 
 **🛡️ Controls**<br/>
 PIN lock, guest upload/delete permissions, max file size, storage budget with oldest-first eviction. All persisted, all in `⚙`.
 
-**🖱️ Power-user UX**<br/>
-Multi-select with bulk bar, right-click menus, `Ctrl+V` file/screenshot/note paste, `Ctrl+Alt+V` global Windows clipboard drop, `P` `D` `C` `Del` `/` `Ctrl+A` shortcuts, live connected-devices list.
+**🔒 HTTPS by default**<br/>
+Self-signed cert with SHA-256 pinning through the QR and discovery, or bring your own with `-cert` / `-key`. See [Security](#-security).
 
-**🎯 Action Cards & One-Off Captures**<br/>
-Auto-detected URL cards, scannable Wi-Fi QR & Contact vCards, **Snap photo** (no gallery clutter), and **Voice memo** with inline playback.
+**🖱️ Power-user UX**<br/>
+Multi-select with bulk bar, right-click menus, `Ctrl+V` file/screenshot/note paste, `Ctrl+Alt+V` global clipboard drop on Windows, `P` `D` `C` `Del` `/` `Ctrl+A` shortcuts, live connected-devices list.
 
 </td>
 </tr>
@@ -261,18 +216,45 @@ Auto-detected URL cards, scannable Wi-Fi QR & Contact vCards, **Snap photo** (no
 
 ---
 
-## 🖥️ Windows
+## 💻 Desktop apps
+
+Every desktop app is a **host**: it runs the Shelf server, shows the QR and address, and lives quietly in your tray or menu bar. `shelf start` does the same from a terminal. On Windows the app also opens its own native window; on macOS and Linux it opens the portal in your browser.
+
+### Windows
 
 `cmd/shelf-desktop` wraps the server in a lightweight native host.
 
 - **Lives in the tray.** Click to open, close to minimize back.
 - **Split-pane UI.** Pinned panel with QR, address, host controls and **Connected devices**; scrollable items on the right.
 - **Native pickers** (`GetOpenFileNameW`, `SHBrowseForFolderW`) for Live Files and Active Folders.
-- **Real clipboard.** `Copy` puts files on the Windows clipboard (`CF_HDROP`), so `Ctrl+V` pastes them anywhere. Press **`Ctrl+Alt+V`** anywhere in Windows (or click the tray menu) to drop clipboard files, screenshots, or text straight onto Shelf.
+- **Real clipboard.** `Copy` puts files on the Windows clipboard (`CF_HDROP`), so `Ctrl+V` pastes them anywhere. Press **`Ctrl+Alt+V`** anywhere in Windows (or use the tray menu) to drop clipboard files, screenshots or text straight onto Shelf.
 - **Notifications** when a device uploads while the window is minimized.
 - **Explorer integration:** right-click → **Send to → Shelf**.
 
-## 📱 Android
+### macOS
+
+- **Install:** open `Shelf.dmg` and drag Shelf to Applications. It is a **universal** build (Apple Silicon + Intel).
+- **Lives in the menu bar,** with launch-at-login.
+- **First launch:** the build is unsigned, so use **right-click → Open**, or run:
+
+```bash
+xattr -d com.apple.quarantine /Applications/Shelf.app
+```
+
+### Linux
+
+- **Install:** `sudo dpkg -i Shelf-amd64.deb`, or extract the tarball. The app is `shelf-desktop` (the CLI is `shelf`).
+- **Tray over DBus** (StatusNotifier / AppIndicator), so it appears on most desktops. On GNOME, enable an AppIndicator extension.
+- **Clipboard paste** needs `wl-clipboard` on Wayland, or `xclip` on X11.
+- Builds with `CGO_ENABLED=0`: no GTK dependency.
+
+---
+
+## 📱 Mobile
+
+Phones are **clients**. They never need to stay paired, and they use no battery while Shelf is closed.
+
+### Android
 
 `android/` · Kotlin · Jetpack Compose · OkHttp · CameraX · **2.4 MB** R8-minified release APK
 
@@ -283,15 +265,28 @@ Auto-detected URL cards, scannable Wi-Fi QR & Contact vCards, **Snap photo** (no
 - **Share → Shelf sheet:** stacked preview, `Keep for` TTL pills (`10m`–`Forever`), **Burn after pull**, **Bundle into one**.
 - 5 accent colors and compact rows in Settings.
 
+### iOS
+
+No App Store, no install. Shelf runs as a PWA.
+
+1. Open the LAN URL in **Safari** and accept the certificate prompt (see [Security](#-security) to remove it).
+2. Tap **Share → Add to Home Screen**.
+3. Launch it like any app: standalone, with an offline shell.
+
+> [!NOTE]
+> iOS has no Web Share Target, so use the in-app upload, camera or paste instead of sharing from other apps.
+
 ---
 
-## ⌨️ CLI
+## 🔧 CLI
+
+Works on Windows, macOS and Linux.
 
 ```powershell
-go install ./cmd/shelf          # or .\scripts\build.ps1 -All
+go install ./cmd/shelf          # or .\scripts\build.ps1 -All on Windows
 ```
 
-Client commands talk to your running `Shelf.exe` / `shelf start` at `$SHELF_URL` (default `http://127.0.0.1:7373`, override with `-url`).
+Client commands talk to your running desktop app / `shelf start` at `$SHELF_URL` (default `http://127.0.0.1:7373`, override with `-url`).
 
 ```powershell
 shelf add .\photos --ttl 1h                        # push a folder, expires in an hour
@@ -344,12 +339,12 @@ shelf qr                                           # QR right in the terminal
 | `-evict-oldest` | `true`         | Evict oldest when full (`false` rejects new uploads)                                          |
 | `-watch`        | `""`           | File to live-sync on startup                                                                  |
 | `-watch-dir`    | `""`           | Folder to live-sync on startup                                                                |
+| `-tls`          | `true`         | Serve HTTPS on LAN with an auto-generated self-signed cert and SHA-256 QR/UDP pinning         |
+| `-cert`         | `""`           | Use your own TLS certificate PEM (e.g. from `mkcert`) instead of the self-signed one          |
+| `-key`          | `""`           | Private key PEM for `-cert` (required together)                                               |
 | `-qr-invert`    | `false`        | Invert QR colors if a camera struggles                                                        |
 | `-open`         | `true`         | Open the browser on startup                                                                   |
 | `-plain`        | `false`        | Plain log output instead of the TUI                                                           |
-| `-tls`          | `true`         | Serve HTTPS on LAN with auto-generated self-signed cert &amp; SHA-256 QR/UDP pinning          |
-| `-cert`         | `""`           | Use your own TLS certificate PEM (e.g. from `mkcert`) instead of the self-signed one          |
-| `-key`          | `""`           | Private key PEM for `-cert` (required together)                                               |
 
 ```powershell
 shelf start -pin auto -max-storage 5GB -watch .\dist\Shelf.apk
@@ -368,14 +363,14 @@ flowchart LR
     Android["📱 Android<br/>Share Sheet · Compose"] -->|UDP :7374 probe| Discovery["runDiscovery"]
     Android -->|HTTP · chunked · SSE| Server["server.Server :7373"]
     CLI["⌨️ shelf CLI"] -->|REST| Server
-    Browser["🌐 Browser / Phone"] -->|HTTP · multipart · chunked| Server
+    Browser["🌐 Browser · iOS PWA"] -->|HTTP · multipart · chunked| Server
     Watcher["runWatcher"] -->|atomic swap| Store["store.Store"]
     Server -->|gate + PIN| Auth["auth.Manager"]
     Server -->|read · write · sweep| Store
     Server -->|emit| Hub["hub.Hub"]
     Hub -->|SSE /api/events| Browser
     Hub -->|SSE /api/events| Android
-    Hub -->|in-process| Desktop["🖥️ Shelf.exe tray / TUI"]
+    Hub -->|in-process| Desktop["🖥️ Desktop host<br/>tray · menu bar · TUI"]
     Hub -->|persist| Audit["AuditLog"]
 ```
 
@@ -390,14 +385,15 @@ shelf/
 ├── assets/            Brand icons
 ├── auth/              Host detection, guest gates, persistent PIN sessions
 ├── cmd/shelf/         CLI subcommands, flags, signals, Bubble Tea TUI
-├── cmd/shelf-desktop/ Windows tray + Edge WebView2 app
+├── cmd/shelf-desktop/ Desktop host: Windows tray + WebView2, macOS menu bar, Linux DBus tray
 ├── hub/               Pub/sub bus for SSE and in-process subscribers
 ├── netutil/           LAN IP discovery, MIME, byte parsing, sanitizing
-├── packaging/         Inno Setup installer script
+├── packaging/         Windows Inno Setup installer script
+├── scripts/           Build, install and one-line installer scripts
 ├── server/            HTTP/SSE, REST, Range/ZIP streaming, watcher, peers, UDP discovery
 ├── store/             Disk-backed items, watches, settings.json, chunked uploads, audit
-├── web/               Embedded UI (go:embed)
-└── .github/workflows/ Automated releases (exe, installer, apk)
+├── web/               Embedded UI and PWA assets (go:embed)
+└── .github/workflows/ Automated release builds
 ```
 
 </details>
@@ -431,7 +427,7 @@ shelf/
 | `POST /api/settings`                                       | Host         | `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest`                            |
 | `DELETE /api/items/{id}`                                   | `DelGate`    | Remove one item                                                                                            |
 | `DELETE /api/items`                                        | Host         | Clear everything                                                                                           |
-| `GET /dl/{id}`                                             | Authed       | Download (`Range`, `?inline=1`, `?dl=1` to count a pull) or bundle `.zip` (`?file=<fid>`)                   |
+| `GET /dl/{id}`                                             | Authed       | Download (`Range`, `?inline=1`, `?dl=1` to count a pull) or bundle `.zip` (`?file=<fid>`)                  |
 | `GET /zip`                                                 | Authed       | All (or `?ids=a,b`) as `.zip`                                                                              |
 | `GET /qr.png`                                              | Authed       | 360×360 QR for the share URL                                                                               |
 | `GET /icon.png`                                            | Public       | App icon                                                                                                   |
@@ -444,11 +440,11 @@ shelf/
 
 ---
 
-## 🔐 Security model
+## 🔐 Security
 
 Shelf is built for a **trusted LAN**, not the open internet. Traffic never leaves your network and nothing is sent to any cloud. Use `-pin`, disable guest upload/delete, and set storage limits when sharing a network with people you don't fully trust. **Do not expose Shelf to the public internet.**
 
-By default Shelf serves HTTPS with a self-signed certificate and pins its SHA-256 fingerprint in the QR code and UDP discovery. iOS and some browsers will show a warning once; that is expected. To remove it, use a locally trusted certificate:
+By default Shelf serves HTTPS with a self-signed certificate and pins its SHA-256 fingerprint in the QR code and UDP discovery. iOS and some browsers show a warning once; that is expected. To remove it, use a locally trusted certificate:
 
 ```bash
 mkcert -install                 # creates a local CA (install its root on your phone too)
@@ -460,12 +456,53 @@ The fingerprint is still computed and published, so Android and CLI pinning keep
 
 Found a vulnerability? Please report it privately via [GitHub Security Advisories](https://github.com/hariharen9/Shelf/security/advisories/new). See [SECURITY.md](SECURITY.md) for the threat model and scope.
 
+---
+
 ## 🧪 Development
+
+Requires **Go 1.24+** (plus Android Studio / JDK 17 for the APK).
 
 ```powershell
 go vet ./...
 go test -v ./...
 ```
+
+<details>
+<summary><b>Build from source</b></summary>
+
+<br/>
+
+**Windows**
+
+```powershell
+.\scripts\build.ps1            # Windows app   -> .\dist\Shelf.exe
+.\scripts\build.ps1 -Android   # + Android APK -> .\dist\Shelf.apk
+.\scripts\build.ps1 -All       # + installs the `shelf` CLI to %USERPROFILE%\go\bin
+```
+
+Register as a proper Windows app (Start Menu, Installed Apps), and remove it anytime:
+
+```powershell
+.\scripts\install.ps1 -Startup
+.\scripts\uninstall.ps1
+```
+
+**macOS / Linux**
+
+```bash
+./scripts/build-unix.sh        # ./dist/shelf + ./dist/shelf-desktop (.app on macOS)
+go install ./cmd/shelf         # CLI on PATH
+```
+
+The tray builds with `CGO_ENABLED=0` on Linux (DBus, no GTK) and needs cgo on macOS (Cocoa). `go build ./...` works on all three platforms; keep it that way.
+
+| Artifact    | Location                                                           |
+| :---------- | :----------------------------------------------------------------- |
+| Windows app | `.\dist\Shelf.exe` (installed to `%LOCALAPPDATA%\Programs\Shelf\`) |
+| Android app | `.\dist\Shelf.apk` (`adb install -r .\dist\Shelf.apk`)             |
+| CLI         | `%USERPROFILE%\go\bin\shelf.exe`                                   |
+
+</details>
 
 ## 🤝 Contributing
 
@@ -481,6 +518,6 @@ Bug reports, docs fixes, tests and focused PRs are all welcome. Start with the [
 
 **If Shelf saved you one cable or one "Accept" tap, drop it a ⭐**
 
-<sub>Built by <a href="https://github.com/hariharen9">Hariharen</a> · <a href="https://shelfthis.netlify.app">shelfthis.netlify.app</a></sub>
+<sub>Built by <a href="https://github.com/hariharen9">Hariharen</a> · <a href="https://hariharen.space">hariharen.space</a></sub>
 
 </div>
