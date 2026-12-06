@@ -6,6 +6,10 @@ on:
       - "v*"
   workflow_dispatch:
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -28,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           go vet ./...
-          go test ./...
+          go test -race ./...
 
       - name: govulncheck
         shell: pwsh
@@ -49,7 +53,7 @@ jobs:
           }
           .\scripts\build.ps1 -Android
 
-      - name: Install & Run Inno Setup (Shelf-Setup.exe)
+      - name: Package Shelf-Setup.exe (Inno Setup)
         shell: pwsh
         run: |
           $iscc = Get-Command iscc -ErrorAction SilentlyContinue
@@ -73,53 +77,25 @@ jobs:
             dist/Shelf-Setup.exe
             dist/Shelf.apk
 
-  macos-arm64:
-    runs-on: macos-14
+  macos:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
-      - name: Build (arm64)
-        run: |
-          CGO_ENABLED=1 GOARCH=arm64 go build -ldflags "-s -w" -o dist/Shelf-arm64 ./cmd/shelf-desktop
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-arm64
-          path: dist/Shelf-arm64
 
-  macos-amd64:
-    runs-on: macos-13
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.x"
-      - name: Build (amd64)
-        run: |
-          CGO_ENABLED=1 GOARCH=amd64 go build -ldflags "-s -w" -o dist/Shelf-amd64 ./cmd/shelf-desktop
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-amd64
-          path: dist/Shelf-amd64
-
-  macos-universal:
-    runs-on: macos-14
-    needs: [macos-arm64, macos-amd64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-arm64
-          path: dist/arm64
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-amd64
-          path: dist/amd64
-      - name: Bundle universal .app
+      - name: Build universal Shelf.app, .dmg & .zip
         run: |
           mkdir -p dist/app/Shelf.app/Contents/MacOS dist/app/Shelf.app/Contents/Resources
-          lipo -create dist/arm64/Shelf-arm64 dist/amd64/Shelf-amd64 -output dist/app/Shelf.app/Contents/MacOS/Shelf
+
+          CGO_ENABLED=1 GOARCH=arm64 CC="clang -arch arm64" \
+            go build -ldflags "-s -w" -o dist/Shelf-arm64 ./cmd/shelf-desktop
+          CGO_ENABLED=1 GOARCH=amd64 CC="clang -arch x86_64" \
+            go build -ldflags "-s -w" -o dist/Shelf-amd64 ./cmd/shelf-desktop
+
+          lipo -create dist/Shelf-arm64 dist/Shelf-amd64 -output dist/app/Shelf.app/Contents/MacOS/Shelf
           chmod +x dist/app/Shelf.app/Contents/MacOS/Shelf
 
           mkdir -p dist/icon.iconset
@@ -130,7 +106,10 @@ jobs:
           done
           iconutil -c icns dist/icon.iconset -o dist/app/Shelf.app/Contents/Resources/Shelf.icns
 
-          cat > dist/app/Shelf.app/Contents/Info.plist <<'PLIST'
+          ver="${GITHUB_REF_NAME#v}"
+          [ -n "$ver" ] || ver="0.0.0"
+
+          cat > dist/app/Shelf.app/Contents/Info.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
@@ -140,19 +119,16 @@ jobs:
           <key>CFBundleExecutable</key><string>Shelf</string>
           <key>CFBundleIconFile</key><string>Shelf</string>
           <key>CFBundlePackageType</key><string>APPL</string>
-          <key>CFBundleShortVersionString</key><string>1.1.0</string>
+          <key>CFBundleShortVersionString</key><string>${ver}</string>
           <key>LSMinimumSystemVersion</key><string>11.0</string>
           <key>LSUIElement</key><true/>
           <key>NSHighResolutionCapable</key><true/>
           </dict></plist>
           PLIST
 
-          ver="${GITHUB_REF_NAME#v}"
-          [ -n "$ver" ] || ver="0.0.0"
-          sed -i '' "s|<string>1.1.0</string>|<string>$ver</string>|" dist/app/Shelf.app/Contents/Info.plist
-
           ditto -c -k --keepParent dist/app/Shelf.app dist/Shelf-macOS.zip
           hdiutil create -volname Shelf -srcfolder dist/app/Shelf.app -ov -format UDZO dist/Shelf.dmg
+
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -164,20 +140,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
-      - name: Build (amd64, pure Go DBus tray)
+
+      - name: Build & package .deb + .tar.gz (amd64, pure Go DBus tray)
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o dist/shelf-desktop ./cmd/shelf-desktop
-      - name: Package tar.gz and .deb
-        run: |
+
           ver="${GITHUB_REF_NAME#v}"
           [ -n "$ver" ] || ver="0.0.0"
+
           mkdir -p dist/pkg/usr/bin dist/pkg/usr/share/applications \
                    dist/pkg/usr/share/icons/hicolor/512x512/apps dist/pkg/DEBIAN
           cp dist/shelf-desktop dist/pkg/usr/bin/shelf-desktop
           cp web/pwa/icon-512.png dist/pkg/usr/share/icons/hicolor/512x512/apps/shelf.png
+
           cat > dist/pkg/usr/share/applications/shelf.desktop <<'DESKTOP'
           [Desktop Entry]
           Type=Application
@@ -188,18 +167,20 @@ jobs:
           Terminal=false
           Categories=Utility;FileTransfer;
           DESKTOP
-          cat > dist/pkg/DEBIAN/control <<'CONTROL'
+
+          cat > dist/pkg/DEBIAN/control <<CONTROL
           Package: shelf
-          Version: 0.0.0
+          Version: ${ver}
           Section: utils
           Priority: optional
           Architecture: amd64
           Maintainer: Hariharen
           Description: Pull-first file and note board on your local network
           CONTROL
-          sed -i "s/^Version: .*/Version: $ver/" dist/pkg/DEBIAN/control
+
           dpkg-deb --build dist/pkg dist/Shelf-amd64.deb
           tar -C dist/pkg -czf dist/Shelf-linux-amd64.tar.gz usr
+
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -211,10 +192,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
-      - name: Cross-compile the CLI (pure Go)
+
+      - name: Cross-compile CLI binaries (pure Go)
         run: |
           mkdir -p dist/cli
           for os in linux darwin windows; do
@@ -225,6 +208,7 @@ jobs:
                 -o "dist/cli/shelf-$os-$arch$ext" ./cmd/shelf
             done
           done
+
       - uses: actions/upload-artifact@v4
         with:
           name: cli
@@ -233,21 +217,20 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    needs: [windows, macos-universal, linux, cli]
+    needs: [windows, macos, linux, cli]
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-      - name: Flatten artifacts
+
+      - name: Flatten artifacts & generate SHA256SUMS
         run: |
           mkdir -p out
           find dist -type f -exec cp {} out/ \;
-          ls -la out
-      - name: Checksums
-        run: |
           cd out
           sha256sum * > SHA256SUMS
-          cat SHA256SUMS
+          ls -lh
+
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
