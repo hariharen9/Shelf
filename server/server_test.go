@@ -8,6 +8,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -313,5 +315,187 @@ func TestServerChunkedResumableUpload(t *testing.T) {
 	items := srv.cfg.Store.List()
 	if len(items) != 1 || items[0].Name != "big.bin" || items[0].Size != 11 {
 		t.Fatalf("unexpected finalized item: %+v", items)
+	}
+}
+
+func TestPullCounting(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	newBurnItem := func(name string) string {
+		t.Helper()
+		it, err := srv.cfg.Store.SaveFile(name, strings.NewReader("payload-bytes"), "PC", 0, 1)
+		if err != nil {
+			t.Fatalf("SaveFile: %v", err)
+		}
+		return it.ID
+	}
+	alive := func(id string) bool {
+		_, ok := srv.cfg.Store.Get(id)
+		return ok
+	}
+	do := func(req *http.Request) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// A preview must not count, so a one-time item survives being looked at.
+	previewID := newBurnItem("preview.txt")
+	do(httptest.NewRequest(http.MethodGet, "/dl/"+previewID+"?inline=1", nil))
+	if !alive(previewID) {
+		t.Fatalf("inline preview must not burn the item")
+	}
+	if it, _ := srv.cfg.Store.Get(previewID); it.Hits != 0 {
+		t.Fatalf("inline preview incremented Hits to %d", it.Hits)
+	}
+
+	// A HEAD probe must not count either.
+	headID := newBurnItem("head.txt")
+	do(httptest.NewRequest(http.MethodHead, "/dl/"+headID, nil))
+	if !alive(headID) {
+		t.Fatalf("HEAD must not burn the item")
+	}
+
+	// A ranged request must not count (media streaming / resume).
+	rangeID := newBurnItem("range.txt")
+	rangeReq := httptest.NewRequest(http.MethodGet, "/dl/"+rangeID, nil)
+	rangeReq.Header.Set("Range", "bytes=0-")
+	do(rangeReq)
+	if !alive(rangeID) {
+		t.Fatalf("ranged GET must not burn the item")
+	}
+
+	// A bare GET is a real pull, so it burns.
+	bareID := newBurnItem("bare.txt")
+	do(httptest.NewRequest(http.MethodGet, "/dl/"+bareID, nil))
+	if alive(bareID) {
+		t.Fatalf("bare GET should burn a maxHits=1 item")
+	}
+
+	// ?dl=1 counts even when the client also sends a Range.
+	dlID := newBurnItem("explicit.txt")
+	dlReq := httptest.NewRequest(http.MethodGet, "/dl/"+dlID+"?dl=1", nil)
+	dlReq.Header.Set("Range", "bytes=0-")
+	do(dlReq)
+	if alive(dlID) {
+		t.Fatalf("?dl=1 should burn even with a Range header")
+	}
+}
+
+func TestBundleSingleFilePullCounts(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	it, err := srv.cfg.Store.AddBundle("docs", []store.BundleFile{
+		{ID: "blobAAA", Name: "a.txt", Size: 3},
+	}, "PC", 0, 1)
+	if err != nil {
+		t.Fatalf("AddBundle: %v", err)
+	}
+	dir := srv.cfg.Store.Dir()
+	if err := os.WriteFile(filepath.Join(dir, "files", "blobAAA"), []byte("abc"), 0o644); err != nil {
+		t.Fatalf("write blob: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/dl/"+it.ID+"?file=blobAAA", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("bundle member download = %d", rec.Code)
+	}
+	if _, ok := srv.cfg.Store.Get(it.ID); ok {
+		t.Fatalf("downloading a bundle member should count and burn the one-time bundle")
+	}
+}
+
+func TestConditionalGET(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	it, err := srv.cfg.Store.SaveFile("cond.txt", strings.NewReader("conditional"), "PC", 0, 0)
+	if err != nil {
+		t.Fatalf("SaveFile: %v", err)
+	}
+
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/dl/"+it.ID, nil))
+	if first.Code != http.StatusOK {
+		t.Fatalf("first GET = %d", first.Code)
+	}
+	lastMod := first.Header().Get("Last-Modified")
+	if lastMod == "" {
+		t.Fatalf("expected Last-Modified to be set")
+	}
+
+	second := httptest.NewRequest(http.MethodGet, "/dl/"+it.ID, nil)
+	second.Header.Set("If-Modified-Since", lastMod)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, second)
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for an unchanged file, got %d", rec.Code)
+	}
+}
+
+func TestPublicAssetsUnauthed(t *testing.T) {
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	srv := New(Config{
+		ShareURL: "http://127.0.0.1:8080",
+		Store:    st,
+		Hub:      hub.New(),
+		Auth:     auth.NewManager("1234", true, false),
+	})
+	h := srv.Handler()
+
+	// The login page needs its own logo before the guest is authenticated.
+	iconReq := httptest.NewRequest(http.MethodGet, "/icon.png", nil)
+	iconReq.RemoteAddr = "192.0.2.55:4321"
+	iconRec := httptest.NewRecorder()
+	h.ServeHTTP(iconRec, iconReq)
+	if iconRec.Code != http.StatusOK {
+		t.Fatalf("GET /icon.png = %d, want 200", iconRec.Code)
+	}
+
+	fontReq := httptest.NewRequest(http.MethodGet, "/fonts/geist-latin.woff2", nil)
+	fontReq.RemoteAddr = "192.0.2.55:4321"
+	fontRec := httptest.NewRecorder()
+	h.ServeHTTP(fontRec, fontReq)
+	if fontRec.Code != http.StatusOK {
+		t.Fatalf("GET /fonts/geist-latin.woff2 = %d, want 200 (login page needs it before auth)", fontRec.Code)
+	}
+
+	// API routes stay protected.
+	stateReq := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	stateReq.RemoteAddr = "192.0.2.55:4321"
+	stateRec := httptest.NewRecorder()
+	h.ServeHTTP(stateRec, stateReq)
+	if stateRec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/state = %d, want 401", stateRec.Code)
+	}
+}
+
+func TestSecurityHeadersAndCSP(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	csp := rec.Header().Get("Content-Security-Policy")
+	if csp == "" {
+		t.Fatalf("expected a Content-Security-Policy header")
+	}
+	for _, want := range []string{"default-src 'self'", "object-src 'none'", "'sha256-"} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("CSP missing %q: %s", want, csp)
+		}
+	}
+	if pp := rec.Header().Get("Permissions-Policy"); !strings.Contains(pp, "camera=") {
+		t.Fatalf("expected Permissions-Policy, got %q", pp)
 	}
 }

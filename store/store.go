@@ -49,18 +49,18 @@ type BundleFile struct {
 
 // Item represents a single shared file, text note, or multi-file bundle on the shelf.
 type Item struct {
-	ID      string       `json:"id"`
-	Kind    string       `json:"kind"` // "file" | "note" | "bundle"
-	SubKind string       `json:"subKind,omitempty"`
-	Secret  bool         `json:"secret,omitempty"`
-	Name    string       `json:"name,omitempty"`
-	Text    string       `json:"text,omitempty"`
-	Size    int64        `json:"size,omitempty"`
-	Time    int64        `json:"time"`              // unix ms
-	Expires int64        `json:"expires,omitempty"` // unix ms, 0 = never
-	From    string       `json:"from,omitempty"`
-	Hits    int          `json:"hits,omitempty"`
-	MaxHits int          `json:"maxHits,omitempty"`
+	ID        string       `json:"id"`
+	Kind      string       `json:"kind"` // "file" | "note" | "bundle"
+	SubKind   string       `json:"subKind,omitempty"`
+	Secret    bool         `json:"secret,omitempty"`
+	Name      string       `json:"name,omitempty"`
+	Text      string       `json:"text,omitempty"`
+	Size      int64        `json:"size,omitempty"`
+	Time      int64        `json:"time"`              // unix ms
+	Expires   int64        `json:"expires,omitempty"` // unix ms, 0 = never
+	From      string       `json:"from,omitempty"`
+	Hits      int          `json:"hits,omitempty"`
+	MaxHits   int          `json:"maxHits,omitempty"`
 	Img       bool         `json:"img,omitempty"`
 	Files     []BundleFile `json:"files,omitempty"`
 	WatchPath string       `json:"watchPath,omitempty"`
@@ -98,6 +98,7 @@ type Store struct {
 	items            []Item
 	watchFolders     []WatchedFolder
 	limits           Limits
+	lastUploadGC     time.Time
 }
 
 // New initializes a Store rooted at dir, creating the files directory and loading existing items.
@@ -113,6 +114,8 @@ func New(dir string) (*Store, error) {
 		watchFoldersPath: filepath.Join(dir, "watch_folders.json"),
 	}
 	s.load()
+	// Clear chunked-upload leftovers from a previous run that never finished.
+	s.SweepUploads(StaleUploadAge)
 	return s, nil
 }
 
@@ -138,6 +141,26 @@ func (s *Store) UsedBytes() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.usedBytesLocked()
+}
+
+// TmpBytes returns the disk used by in-flight chunked uploads. It is reported
+// for visibility only and is deliberately excluded from the storage quota, so an
+// upload cannot reject itself while it is being received.
+func (s *Store) TmpBytes() int64 {
+	entries, err := os.ReadDir(s.tmpDir())
+	if err != nil {
+		return 0
+	}
+	var total int64
+	for _, ent := range entries {
+		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".part") {
+			continue
+		}
+		if info, err := ent.Info(); err == nil {
+			total += info.Size()
+		}
+	}
+	return total
 }
 
 func (s *Store) usedBytesLocked() int64 {
@@ -493,10 +516,10 @@ func (s *Store) Hit(id string) (burned bool, it Item) {
 	return false, Item{}
 }
 
-// Sweep removes all expired items and returns them.
+// Sweep removes all expired items and returns them. Upload-leftover collection is
+// rate-limited to once an hour so the frequent sweeper tick stays cheap.
 func (s *Store) Sweep() []Item {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now().UnixMilli()
 	var gone []Item
 	keep := s.items[:0]
@@ -512,5 +535,90 @@ func (s *Store) Sweep() []Item {
 	if len(gone) > 0 {
 		s.save()
 	}
+	due := time.Since(s.lastUploadGC) >= time.Hour
+	if due {
+		s.lastUploadGC = time.Now()
+	}
+	s.mu.Unlock()
+
+	if due {
+		s.SweepUploads(StaleUploadAge)
+	}
 	return gone
+}
+
+// SweepUploads deletes chunked-upload leftovers older than olderThan: a stale
+// .part and its .json metadata, plus orphaned halves with no counterpart.
+// A .part is considered live while it keeps receiving bytes, because
+// AppendChunk rewrites it on every chunk.
+func (s *Store) SweepUploads(olderThan time.Duration) int {
+	entries, err := os.ReadDir(s.tmpDir())
+	if err != nil {
+		return 0
+	}
+	now := time.Now()
+	type pair struct {
+		partMod time.Time
+		jsonMod time.Time
+		hasPart bool
+		hasJSON bool
+	}
+	files := make(map[string]*pair)
+	get := func(base string) *pair {
+		p, ok := files[base]
+		if !ok {
+			p = &pair{}
+			files[base] = p
+		}
+		return p
+	}
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		name := ent.Name()
+		info, err := ent.Info()
+		if err != nil {
+			continue
+		}
+		switch {
+		case strings.HasSuffix(name, ".part"):
+			p := get(strings.TrimSuffix(name, ".part"))
+			p.hasPart, p.partMod = true, info.ModTime()
+		case strings.HasSuffix(name, ".json"):
+			p := get(strings.TrimSuffix(name, ".json"))
+			p.hasJSON, p.jsonMod = true, info.ModTime()
+		}
+	}
+
+	removed := 0
+	for base, p := range files {
+		partPath := filepath.Join(s.tmpDir(), base+".part")
+		jsonPath := filepath.Join(s.tmpDir(), base+".json")
+		switch {
+		case p.hasPart && p.hasJSON:
+			if now.Sub(p.partMod) <= olderThan {
+				continue
+			}
+		case p.hasPart || p.hasJSON:
+			// Orphaned half: use the newest timestamp of whichever half exists.
+			newest := p.jsonMod
+			if p.hasPart {
+				newest = p.partMod
+			}
+			if now.Sub(newest) <= olderThan {
+				continue
+			}
+		default:
+			continue
+		}
+		if p.hasPart {
+			_ = os.Remove(partPath)
+			removed++
+		}
+		if p.hasJSON {
+			_ = os.Remove(jsonPath)
+		}
+	}
+	return removed
 }

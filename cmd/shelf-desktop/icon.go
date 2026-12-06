@@ -29,7 +29,7 @@ func fallbackShelfIconICO() []byte {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 
 	bg := color.NRGBA{R: 18, G: 18, B: 17, A: 255}       // #121211
-	border := color.NRGBA{R: 51, G: 51, B: 46, A: 255}  // #33332e
+	border := color.NRGBA{R: 51, G: 51, B: 46, A: 255}   // #33332e
 	accent := color.NRGBA{R: 255, G: 106, B: 44, A: 255} // #ff6a2c
 	bar := color.NRGBA{R: 236, G: 234, B: 228, A: 255}   // #eceae4
 

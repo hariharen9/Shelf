@@ -287,7 +287,7 @@ shelf qr                                           # QR right in the terminal
 | `-dir`          | `./shelf-data` | Data dir: `index.json`, `watch_folders.json`, `files/`, `tmp/`, `sessions.json`, `audit.json` |
 | `-guest-upload` | `true`         | Let other devices upload (`false` = pull-only)                                                |
 | `-guest-delete` | `false`        | Let other devices delete items                                                                |
-| `-pin`          | `""`           | Require a PIN on non-host devices (`auto` = random 4 digits)                                  |
+| `-pin`          | `""`           | Require a PIN on non-host devices (`auto` = random 6 digits)                                  |
 | `-max-file`     | `""`           | Max single upload, e.g. `500MB`                                                               |
 | `-max-storage`  | `""`           | Total storage budget, e.g. `5GB`                                                              |
 | `-evict-oldest` | `true`         | Evict oldest when full (`false` rejects new uploads)                                          |
@@ -378,10 +378,11 @@ shelf/
 | `POST /api/settings`                                       | Host         | `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest`                            |
 | `DELETE /api/items/{id}`                                   | `DelGate`    | Remove one item                                                                                            |
 | `DELETE /api/items`                                        | Host         | Clear everything                                                                                           |
-| `GET /dl/{id}`                                             | Authed       | Download (`Range`, `?inline=1`) or bundle `.zip` (`?file=<fid>`)                                           |
+| `GET /dl/{id}`                                             | Authed       | Download (`Range`, `?inline=1`, `?dl=1` to count a pull) or bundle `.zip` (`?file=<fid>`)                   |
 | `GET /zip`                                                 | Authed       | All (or `?ids=a,b`) as `.zip`                                                                              |
 | `GET /qr.png`                                              | Authed       | 360×360 QR for the share URL                                                                               |
 | `GET /icon.png`                                            | Public       | App icon                                                                                                   |
+| `GET /fonts/{name}`                                        | Authed       | Self-hosted Geist woff2 files (no CDN, no external requests)                                               |
 
 </details>
 

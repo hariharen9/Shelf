@@ -4,13 +4,11 @@ package server
 import (
 	"archive/zip"
 	"context"
-	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"mime"
 	"net"
 	"net/http"
@@ -62,15 +60,19 @@ func New(cfg Config) *Server {
 		audit:  store.NewAuditLog(cfg.Store.Dir()),
 		stopCh: make(chan struct{}),
 	}
-	s.handler = securityHeaders(cfg.Auth.Guard(web.LoginHTML, s.routes()))
+	// The CSP is computed once: the inline-script hashes are derived from the
+	// embedded pages, which never change at runtime.
+	s.handler = securityHeaders(web.CSP(), cfg.Auth.Guard(web.LoginHTML, s.routes()))
 	return s
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(csp string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", csp)
+		w.Header().Set("Permissions-Policy", "camera=(self), microphone=(self), clipboard-write=(self)")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -177,8 +179,23 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /zip", s.handleZip)
 	mux.HandleFunc("GET /qr.png", s.handleQR)
 	mux.HandleFunc("GET /icon.png", s.handleIcon)
+	mux.HandleFunc("GET /fonts/{name}", s.handleFont)
 	mux.HandleFunc("GET /Shelf.apk", s.handleAPK)
 	return mux
+}
+
+// handleFont serves the embedded self-hosted fonts. The filename is checked
+// against an allow-list inside web.FontFile, so the path cannot be used to read
+// arbitrary embedded files.
+func (s *Server) handleFont(w http.ResponseWriter, r *http.Request) {
+	b, ok := web.FontFile(r.PathValue("name"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "font/woff2")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	_, _ = w.Write(b)
 }
 
 func (s *Server) handleAPK(w http.ResponseWriter, r *http.Request) {
@@ -251,6 +268,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"now":          time.Now().UnixMilli(),
 		"storage": map[string]any{
 			"used":        s.cfg.Store.UsedBytes(),
+			"tmp":         s.cfg.Store.TmpBytes(),
 			"maxStorage":  lim.MaxStorage,
 			"maxFileSize": lim.MaxFileSize,
 			"evictOldest": lim.EvictOldest,
@@ -546,7 +564,9 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer f.Close()
-			s.serveFileContent(w, r, f, filepath.Base(bf.Name))
+			if s.serveFileContent(w, r, f, filepath.Base(bf.Name)) {
+				s.recordPullHit(r, id, filepath.Base(bf.Name))
+			}
 			return
 		}
 		s.serveBundleZip(w, r, it)
@@ -565,25 +585,29 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.ReadSeeker, name string) (isDownload bool) {
+// serveFileContent streams a stored file and reports whether the request counts as
+// a pull. Only a full, non-previewing GET counts: previews, HEAD probes, and ranged
+// or resumed transfers must never burn a one-time item.
+func (s *Server) serveFileContent(w http.ResponseWriter, r *http.Request, f io.ReadSeeker, name string) (counts bool) {
 	var modTime time.Time
-	if osf, ok := f.(interface{ Stat() (interface{ ModTime() time.Time }, error) }); ok {
+	if osf, ok := f.(*os.File); ok {
 		if info, err := osf.Stat(); err == nil {
 			modTime = info.ModTime()
 		}
 	}
-	if ct, _, ok := netutil.InlineMIME(name); ok && r.URL.Query().Get("inline") == "1" {
+	explicit := r.URL.Query().Get("dl") == "1"
+	inline := r.URL.Query().Get("inline") == "1"
+	counts = r.Method == http.MethodGet && (explicit || (r.Header.Get("Range") == "" && !inline))
+
+	if ct, _, ok := netutil.InlineMIME(name); ok && inline {
 		w.Header().Set("Content-Type", ct)
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
 	} else {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-		if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
-			isDownload = true
-		}
 	}
 	http.ServeContent(w, r, name, modTime, f)
-	return isDownload
+	return counts
 }
 
 func (s *Server) recordPullHit(r *http.Request, id, name string) {
@@ -771,10 +795,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if in.PIN != nil {
 		pin := strings.TrimSpace(*in.PIN)
 		if pin == "auto" {
-			n, _ := rand.Int(rand.Reader, big.NewInt(10000))
-			pin = fmt.Sprintf("%04d", n.Int64())
+			pin = auth.RandomPIN()
 		}
 		s.cfg.Auth.SetPIN(pin)
+		// Re-keying or clearing the PIN must invalidate guest sessions, or a lost
+		// device stays authenticated for up to seven days.
+		s.cfg.Auth.RevokeSessions()
 		ps.PIN = &pin
 		msg := "PIN disabled"
 		if pin != "" {

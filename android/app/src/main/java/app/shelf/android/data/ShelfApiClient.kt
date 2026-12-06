@@ -51,6 +51,13 @@ import javax.net.ssl.X509TrustManager
 
 class PinRequiredException : Exception("PIN required")
 
+/** Outcome of one chunk PUT, keeping expected offsets away from transport errors. */
+private sealed interface ChunkOutcome {
+    data class Accepted(val offset: Long) : ChunkOutcome
+    data class Mismatch(val offset: Long) : ChunkOutcome
+    object SessionGone : ChunkOutcome
+}
+
 class ShelfApiClient(private val prefs: PrefsStore) {
 
     private val cookieJar = object : CookieJar {
@@ -395,6 +402,14 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         }
     }
 
+    /**
+     * Uploads [uri] in chunks, resuming across flaky Wi-Fi.
+     *
+     * The server's offset is authoritative: a 409 rewinds or fast-forwards the
+     * stream to it, and a 404 re-initialises a session the sweeper reclaimed. The
+     * input stream is kept open and repositioned rather than reopened per chunk,
+     * because seeking from zero for every chunk is O(n^2) on large files.
+     */
     private fun uploadChunked(
         baseUrl: String,
         resolver: ContentResolver,
@@ -405,52 +420,132 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         maxHits: Int,
         onProgress: (Long, Long, String) -> Unit
     ) {
-        val initJson = JSONObject()
-            .put("name", name)
-            .put("size", size)
-            .put("ttl", ttl)
-            .put("maxHits", maxHits)
-            .toString()
-        val initReq = Request.Builder()
-            .url("${baseUrl.trimEnd('/')}/api/upload/init")
-            .post(initJson.toRequestBody("application/json".toMediaType()))
-            .build()
-        val (uploadId, chunkSize) = http.newCall(initReq).execute().use { resp ->
-            if (resp.code == 401) throw PinRequiredException()
-            if (!resp.isSuccessful) error("Upload init failed (${resp.code})")
-            val j = JSONObject(resp.body?.string() ?: "{}")
-            j.getString("uploadId") to j.optInt("chunkSize", 4 * 1024 * 1024)
+        fun init(existingUploadId: String): Pair<String, Long> {
+            val initJson = JSONObject()
+                .put("uploadId", existingUploadId)
+                .put("name", name)
+                .put("size", size)
+                .put("ttl", ttl)
+                .put("maxHits", maxHits)
+                .toString()
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/upload/init")
+                .post(initJson.toRequestBody("application/json".toMediaType()))
+                .build()
+            return http.newCall(req).execute().use { resp ->
+                if (resp.code == 401) throw PinRequiredException()
+                if (!resp.isSuccessful) error("Upload init failed (${resp.code})")
+                val j = JSONObject(resp.body?.string() ?: "{}")
+                j.getString("uploadId") to j.optLong("offset", 0L)
+            }
         }
 
-        resolver.openInputStream(uri)?.use { input ->
-            val buf = ByteArray(chunkSize)
-            var offset = 0L
-            while (true) {
+        fun sendChunk(uploadId: String, offset: Long, buf: ByteArray, filled: Int): ChunkOutcome {
+            val body = buf.toRequestBody("application/octet-stream".toMediaType(), 0, filled)
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/upload/chunk/$uploadId?offset=$offset")
+                .put(body)
+                .build()
+            return http.newCall(req).execute().use { resp ->
+                when {
+                    resp.code == 401 -> throw PinRequiredException()
+                    resp.code == 409 -> {
+                        val j = JSONObject(resp.body?.string() ?: "{}")
+                        ChunkOutcome.Mismatch(j.optLong("offset", offset))
+                    }
+                    resp.code == 404 -> ChunkOutcome.SessionGone
+                    resp.isSuccessful -> {
+                        val j = JSONObject(resp.body?.string() ?: "{}")
+                        ChunkOutcome.Accepted(j.optLong("offset", offset + filled))
+                    }
+                    else -> error("Chunk failed (${resp.code})")
+                }
+            }
+        }
+
+        val started = init("")
+        var uploadId = started.first
+        var offset = started.second
+        val chunkSize = 4 * 1024 * 1024
+        val buf = ByteArray(chunkSize)
+        var input = resolver.openInputStream(uri) ?: error("Cannot open file $name")
+        var streamPos = 0L
+
+        // Advances the stream by exactly what was consumed; skip() may under-deliver
+        // and may return 0 even with data remaining, so a read is the fallback.
+        fun skipFully(target: Long) {
+            var remaining = target - streamPos
+            while (remaining > 0) {
+                val skipped = input.skip(remaining)
+                val consumed = if (skipped > 0) skipped else {
+                    if (input.read() < 0) break
+                    1L
+                }
+                remaining -= consumed
+                streamPos += consumed
+            }
+        }
+
+        // Repositions to an absolute offset, reopening the stream only when the
+        // server asks for bytes we have already passed (a lost-chunk 409).
+        fun seekTo(target: Long) {
+            if (target < streamPos) {
+                runCatching { input.close() }
+                input = resolver.openInputStream(uri) ?: error("Cannot reopen file $name")
+                streamPos = 0L
+            }
+            skipFully(target)
+        }
+
+        try {
+            var retries = 0
+            while (offset < size) {
+                seekTo(offset)
                 var filled = 0
                 while (filled < chunkSize) {
                     val n = input.read(buf, filled, chunkSize - filled)
                     if (n <= 0) break
                     filled += n
                 }
-                if (filled == 0) break
-                val chunkBody = buf.toRequestBody("application/octet-stream".toMediaType(), 0, filled)
-                val putReq = Request.Builder()
-                    .url("${baseUrl.trimEnd('/')}/api/upload/chunk/$uploadId?offset=$offset")
-                    .put(chunkBody)
-                    .build()
-                http.newCall(putReq).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Chunk failed (${resp.code})")
+                if (filled == 0) error("File ended early at $offset of $size bytes")
+                streamPos += filled
+
+                val outcome = try {
+                    sendChunk(uploadId, offset, buf, filled)
+                } catch (e: Exception) {
+                    if (e is PinRequiredException) throw e
+                    if (++retries > 5) throw e
+                    Thread.sleep(1000L * retries)
+                    // The loop top seeks back to `offset`; streamPos is still past
+                    // it, so seekTo rewinds and re-sends this chunk.
+                    continue
                 }
-                offset += filled
-                onProgress(offset, size, name)
+                retries = 0
+
+                when (outcome) {
+                    is ChunkOutcome.Accepted -> {
+                        offset = outcome.offset
+                        onProgress(offset, size, name)
+                    }
+                    // Adopt the server's offset; the loop top repositions the stream.
+                    is ChunkOutcome.Mismatch -> offset = outcome.offset
+                    ChunkOutcome.SessionGone -> {
+                        val fresh = init("")
+                        uploadId = fresh.first
+                        offset = fresh.second
+                    }
+                }
             }
-        } ?: error("Cannot open file $name")
+        } finally {
+            runCatching { input.close() }
+        }
 
         val finReq = Request.Builder()
             .url("${baseUrl.trimEnd('/')}/api/upload/finish/$uploadId")
             .post("".toRequestBody(null))
             .build()
         http.newCall(finReq).execute().use { resp ->
+            if (resp.code == 401) throw PinRequiredException()
             if (!resp.isSuccessful) error("Upload finish failed (${resp.code})")
         }
     }

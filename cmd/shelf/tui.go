@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -180,14 +179,14 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.setStatus("Guest delete: " + state)
 		case "p":
 			if m.cfg.auth.PIN() == "" {
-				b := make([]byte, 2)
-				_, _ = rand.Read(b)
-				pin := fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
+				pin := auth.RandomPIN()
 				m.cfg.auth.SetPIN(pin)
+				m.cfg.auth.RevokeSessions()
 				m.cfg.hub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN enabled: " + pin})
 				return m, m.setStatus("PIN set: " + pin)
 			}
 			m.cfg.auth.SetPIN("")
+			m.cfg.auth.RevokeSessions()
 			m.cfg.hub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN disabled"})
 			return m, m.setStatus("PIN disabled")
 		case "d", "backspace", "delete":

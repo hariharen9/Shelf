@@ -13,6 +13,10 @@ import (
 
 const DefaultChunkSize = 4 << 20 // 4 MiB
 
+// StaleUploadAge is how long an abandoned chunked upload is kept before the
+// sweeper reclaims its .part and .json files from <dir>/tmp.
+const StaleUploadAge = 24 * time.Hour
+
 var (
 	ErrUploadNotFound = errors.New("upload session not found")
 	ErrOffsetMismatch = errors.New("upload offset mismatch")

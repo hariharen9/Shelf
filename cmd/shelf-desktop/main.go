@@ -6,7 +6,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"flag"
@@ -239,12 +238,14 @@ func main() {
 			if au.PIN() == "" {
 				pin := randomPIN()
 				au.SetPIN(pin)
+				au.RevokeSessions()
 				mPIN.SetTitle(pinMenuTitle(pin))
 				mPIN.Check()
 				evHub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN enabled: " + pin})
 				showNotification("Shelf PIN Enabled", "PIN for other devices: "+pin)
 			} else {
 				au.SetPIN("")
+				au.RevokeSessions()
 				mPIN.SetTitle(pinMenuTitle(""))
 				mPIN.Uncheck()
 				evHub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN disabled"})
@@ -316,9 +317,7 @@ func pinMenuTitle(pin string) string {
 }
 
 func randomPIN() string {
-	b := make([]byte, 2)
-	_, _ = rand.Read(b)
-	return fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
+	return auth.RandomPIN()
 }
 
 func defaultDataDir() string {

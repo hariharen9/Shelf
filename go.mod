@@ -2,6 +2,8 @@ module shelf
 
 go 1.24.0
 
+toolchain go1.26.3
+
 require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shelf — Enter PIN</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:"Geist";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/geist-latin.woff2") format("woff2")}
+@font-face{font-family:"Geist Mono";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/geist-mono-latin.woff2") format("woff2")}
 :root{--bg:#f5f4f0;--p:#fff;--p2:#faf9f6;--ln:#e6e3db;--ln2:#d3cfc4;--tx:#1a1814;--mu:#77736a;--ac:#e5531f;--acs:rgba(229,83,31,.1);--bad:#e5484d;--dot:rgba(26,24,20,.09);--sh:0 1px 2px rgba(26,24,20,.04),0 16px 40px -16px rgba(26,24,20,.15);color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0a;--p:#121211;--p2:#171715;--ln:#242421;--ln2:#33332e;--tx:#eceae4;--mu:#8d8b82;--ac:#ff6a2c;--acs:rgba(255,106,44,.12);--dot:rgba(255,255,255,.07);--sh:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -20px #000;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0b0b0a;--p:#121211;--p2:#171715;--ln:#242421;--ln2:#33332e;--tx:#eceae4;--mu:#8d8b82;--ac:#ff6a2c;--acs:rgba(255,106,44,.12);--dot:rgba(255,255,255,.07);--sh:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -20px #000;color-scheme:dark}
@@ -27,7 +27,7 @@ button:hover{opacity:.88}
 </head>
 <body>
 <form id="f">
-  <div class="mark"><img src="/icon.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><svg style="display:none" width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="3" rx="1" fill="#ff6a2c"/><rect x="4" y="10.5" width="16" height="3" rx="1" fill="#eceae4"/><rect x="4" y="16" width="16" height="3" rx="1" fill="#eceae4"/></svg></div>
+  <div class="mark"><img src="/icon.png" alt="" data-fallback style="width:100%;height:100%;object-fit:cover;display:block"><svg style="display:none" width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="3" rx="1" fill="#ff6a2c"/><rect x="4" y="10.5" width="16" height="3" rx="1" fill="#eceae4"/><rect x="4" y="16" width="16" height="3" rx="1" fill="#eceae4"/></svg></div>
   <h1>Shelf</h1>
   <p>Enter the PIN shown on the host PC</p>
   <input id="p" inputmode="numeric" autocomplete="off" autofocus>
@@ -37,11 +37,22 @@ button:hover{opacity:.88}
 <script>
 const saved=localStorage.getItem("shelf_theme");
 if(saved)document.documentElement.dataset.theme=saved;
+document.querySelectorAll("img[data-fallback]").forEach(img=>{
+  const showFallback=()=>{img.style.display="none";const s=img.nextElementSibling;if(s)s.style.display="block"};
+  if(img.complete&&img.naturalWidth===0)showFallback();
+  else img.addEventListener("error",showFallback,{once:true});
+});
 const e_=document.getElementById("e"),p=document.getElementById("p");
 document.getElementById("f").onsubmit=async e=>{
   e.preventDefault();
   const r=await fetch("/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:p.value})});
-  if(r.ok)location.reload();else{e_.textContent="Wrong PIN";p.value="";p.focus()}
+  if(r.ok){location.reload();return}
+  let msg="Wrong PIN";
+  if(r.status===429){
+    const wait=parseInt(r.headers.get("Retry-After")||"60",10);
+    msg="Too many attempts. Try again in "+wait+"s.";
+  }
+  e_.textContent=msg;p.value="";p.focus();
 };
 </script>
 </body>

@@ -12,12 +12,12 @@ import (
 
 func TestParseTTLFlag(t *testing.T) {
 	cases := map[string]int{
-		"":     0,
-		"0":    0,
-		"10m":  600,
-		"1h":   3600,
-		"7d":   604800,
-		"120":  120,
+		"":    0,
+		"0":   0,
+		"10m": 600,
+		"1h":  3600,
+		"7d":  604800,
+		"120": 120,
 	}
 	for in, want := range cases {
 		got, err := parseTTLFlag(in)

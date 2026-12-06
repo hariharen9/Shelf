@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,11 +21,41 @@ import (
 
 const sessionCookieName = "shelf"
 
+const (
+	// maxPINLen bounds the login body so an oversized PIN is rejected outright.
+	maxPINLen = 64
+	// lockoutAfter is the number of consecutive failures before a device is throttled.
+	lockoutAfter = 5
+	// maxLockout caps the exponential backoff applied to a failing device.
+	maxLockout = 5 * time.Minute
+	// attemptTTL is how long an idle failure record is kept.
+	attemptTTL = time.Hour
+	// maxAttemptKeys bounds the failure map so a hostile client cannot grow it without limit.
+	maxAttemptKeys = 1024
+)
+
+// publicPaths are served without authentication so the login page can render
+// itself (logo and self-hosted fonts) and a guest can still download the
+// companion app. Everything else requires a PIN session.
+var publicPaths = map[string]bool{
+	"/icon.png":                     true,
+	"/Shelf.apk":                    true,
+	"/fonts/geist-latin.woff2":      true,
+	"/fonts/geist-mono-latin.woff2": true,
+}
+
 // Session represents a persisted guest authentication session.
 type Session struct {
 	Token     string `json:"token"`
 	Device    string `json:"device,omitempty"`
 	ExpiresAt int64  `json:"expiresAt"` // unix ms
+}
+
+// attemptState tracks consecutive failed PIN attempts for one device.
+type attemptState struct {
+	fails     int
+	lockedTil time.Time
+	last      time.Time
 }
 
 // Manager encapsulates Shelf's host/guest access control and PIN sessions.
@@ -37,9 +69,13 @@ type Manager struct {
 	sessMu       sync.Mutex
 	sessionsPath string
 	sessions     map[string]Session
+
+	attMu    sync.Mutex
+	attempts map[string]*attemptState
+	lastGC   time.Time
 }
 
-// NewManager creates an auth Manager. If pinFlag is "auto", a random 4-digit PIN is generated.
+// NewManager creates an auth Manager. If pinFlag is "auto", a random 6-digit PIN is generated.
 func NewManager(pinFlag string, guestUpload, guestDelete bool) *Manager {
 	return NewManagerWithStore(pinFlag, guestUpload, guestDelete, "")
 }
@@ -48,20 +84,28 @@ func NewManager(pinFlag string, guestUpload, guestDelete bool) *Manager {
 func NewManagerWithStore(pinFlag string, guestUpload, guestDelete bool, sessionsPath string) *Manager {
 	pin := pinFlag
 	if pinFlag == "auto" {
-		b := make([]byte, 2)
-		_, _ = rand.Read(b)
-		pin = fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
+		pin = RandomPIN()
 	}
 	m := &Manager{
 		pin:          pin,
 		localIPs:     netutil.LocalIPSet(),
 		sessionsPath: sessionsPath,
 		sessions:     make(map[string]Session),
+		attempts:     make(map[string]*attemptState),
 	}
 	m.guestUpload.Store(guestUpload)
 	m.guestDelete.Store(guestDelete)
 	m.loadSessions()
 	return m
+}
+
+// RandomPIN returns a cryptographically random 6-digit PIN.
+func RandomPIN() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		return "000000"
+	}
+	return fmt.Sprintf("%06d", n.Int64())
 }
 
 func (m *Manager) loadSessions() {
@@ -112,10 +156,22 @@ func (m *Manager) PIN() string {
 }
 
 // SetPIN updates the active PIN at runtime (empty disables PIN auth).
+// It deliberately does not revoke sessions: startup restores the persisted PIN
+// through this method, and callers that change the PIN interactively should
+// also call RevokeSessions.
 func (m *Manager) SetPIN(pin string) {
 	m.pinMu.Lock()
 	m.pin = pin
 	m.pinMu.Unlock()
+}
+
+// RevokeSessions invalidates every persisted guest session. Host requests bypass
+// PIN auth entirely, so the host stays connected.
+func (m *Manager) RevokeSessions() {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	m.sessions = make(map[string]Session)
+	m.saveSessionsLocked()
 }
 
 // GuestUpload reports whether non-host devices may add items.
@@ -194,6 +250,10 @@ func (m *Manager) Guard(loginHTML string, next http.Handler) http.Handler {
 			return
 		}
 		if !m.Authed(r) {
+			if publicPaths[r.URL.Path] {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if r.URL.Path == "/" {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				_, _ = io.WriteString(w, loginHTML)
@@ -210,12 +270,25 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PIN string `json:"pin"`
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in)
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil || len(in.PIN) > maxPINLen {
+		http.Error(w, "bad login", http.StatusBadRequest)
+		return
+	}
+
+	key := clientKey(r.RemoteAddr)
+	if wait, locked := m.lockoutRemaining(key); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		http.Error(w, "too many attempts, try again shortly", http.StatusTooManyRequests)
+		return
+	}
+
 	if subtle.ConstantTimeCompare([]byte(in.PIN), []byte(m.PIN())) != 1 {
-		time.Sleep(time.Second)
+		m.recordFailure(key)
 		http.Error(w, "wrong PIN", http.StatusForbidden)
 		return
 	}
+	m.clearFailures(key)
+
 	tok := netutil.RandomHex(16)
 	m.sessMu.Lock()
 	m.sessions[tok] = Session{
@@ -234,4 +307,82 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   7 * 86400,
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// clientKey reduces a RemoteAddr to the address used to track failed attempts.
+func clientKey(remoteAddr string) string {
+	if h, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		return h
+	}
+	return remoteAddr
+}
+
+// lockoutRemaining reports how long the device must wait and whether it is locked.
+func (m *Manager) lockoutRemaining(key string) (time.Duration, bool) {
+	m.attMu.Lock()
+	defer m.attMu.Unlock()
+	st, ok := m.attempts[key]
+	if !ok {
+		return 0, false
+	}
+	wait := time.Until(st.lockedTil)
+	if wait <= 0 {
+		return 0, false
+	}
+	return wait, true
+}
+
+// recordFailure increments the failure counter and applies exponential backoff.
+func (m *Manager) recordFailure(key string) {
+	now := time.Now()
+	m.attMu.Lock()
+	defer m.attMu.Unlock()
+	m.pruneAttemptsLocked(now)
+
+	st, ok := m.attempts[key]
+	if !ok {
+		if len(m.attempts) >= maxAttemptKeys {
+			return
+		}
+		st = &attemptState{}
+		m.attempts[key] = st
+	}
+	st.fails++
+	st.last = now
+	if st.fails >= lockoutAfter {
+		backoff := maxLockout
+		// 1s, 2s, 4s, ... doubling per extra failure, capped at maxLockout.
+		if shift := st.fails - lockoutAfter; shift < 30 {
+			if d := time.Duration(1<<uint(shift)) * time.Second; d < maxLockout {
+				backoff = d
+			}
+		}
+		st.lockedTil = now.Add(backoff)
+	}
+}
+
+// clearFailures drops the failure record for a device after a successful login.
+func (m *Manager) clearFailures(key string) {
+	m.attMu.Lock()
+	defer m.attMu.Unlock()
+	delete(m.attempts, key)
+}
+
+// pruneAttemptsLocked drops idle records and bounds the map size.
+func (m *Manager) pruneAttemptsLocked(now time.Time) {
+	if now.Sub(m.lastGC) < 10*time.Minute && len(m.attempts) < maxAttemptKeys {
+		return
+	}
+	m.lastGC = now
+	for k, st := range m.attempts {
+		if now.Sub(st.last) > attemptTTL && now.After(st.lockedTil) {
+			delete(m.attempts, k)
+		}
+	}
+	for k := range m.attempts {
+		if len(m.attempts) < maxAttemptKeys {
+			break
+		}
+		delete(m.attempts, k)
+	}
 }

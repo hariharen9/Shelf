@@ -123,3 +123,89 @@ func TestAuditLogPersistence(t *testing.T) {
 		t.Fatalf("expected persisted audit entry, got %+v", list)
 	}
 }
+
+func TestSweepStaleUploads(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writePair := func(base string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(tmp, base+".part"), []byte("partial"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, base+".json"), []byte(`{}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	age := func(base string, d time.Duration) {
+		t.Helper()
+		when := time.Now().Add(-d)
+		for _, ext := range []string{".part", ".json"} {
+			p := filepath.Join(tmp, base+ext)
+			if err := os.Chtimes(p, when, when); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// Stale pair: should be collected.
+	writePair("stale")
+	age("stale", 48*time.Hour)
+	// Fresh pair: an upload still in flight.
+	writePair("fresh")
+	// Orphaned half written long ago.
+	if err := os.WriteFile(filepath.Join(tmp, "orphan.part"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(filepath.Join(tmp, "orphan.part"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	// Orphaned metadata written long ago.
+	if err := os.WriteFile(filepath.Join(tmp, "orphanjson.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(tmp, "orphanjson.json"), old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	// A fresh orphan must survive: it may be the first half of an upload in flight.
+	if err := os.WriteFile(filepath.Join(tmp, "pending.part"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed := s.SweepUploads(StaleUploadAge)
+	if removed != 2 {
+		t.Fatalf("expected 2 stale .part files removed, got %d", removed)
+	}
+
+	exists := func(name string) bool {
+		_, err := os.Stat(filepath.Join(tmp, name))
+		return err == nil
+	}
+	for _, gone := range []string{"stale.part", "stale.json", "orphan.part", "orphanjson.json"} {
+		if exists(gone) {
+			t.Fatalf("%s should have been collected", gone)
+		}
+	}
+	for _, kept := range []string{"fresh.part", "fresh.json", "pending.part"} {
+		if !exists(kept) {
+			t.Fatalf("%s should have been kept", kept)
+		}
+	}
+
+	// TmpBytes counts in-flight .part bytes without touching the quota.
+	if got := s.TmpBytes(); got == 0 {
+		t.Fatalf("expected TmpBytes to report in-flight upload bytes")
+	}
+	if used := s.UsedBytes(); used != 0 {
+		t.Fatalf("tmp uploads must not count toward the stored quota, got %d", used)
+	}
+}
