@@ -1,304 +1,400 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="Shelf Icon" width="96" height="96" />
+<img src="assets/icon.png" alt="Shelf" width="110" height="110" />
 
 # Shelf
 
-**Your personal, zero-cloud local-network dropbox for instant file, folder, and note transfers across PC, Browser, Android, and CLI.**
+### Stop *sending* files. Start *shelving* them.
 
-Run Shelf on your PC, pair once, and move files, folders, live builds, and snippets across every device on your Wi-Fi — **no cloud, no accounts, no cables, no compression, no limits.**
+**A zero-cloud, pull-first dropbox on your Wi-Fi.**<br/>
+Drop it once. Grab it from any device, any time. No accounts, no cables, no "Accept" popups.
 
-[![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://go.dev/)
-[![Windows](https://img.shields.io/badge/Windows-WebView2%20%2B%20Tray-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#windows-desktop--tray-app)
-[![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=black)](#android-companion-app)
-[![LAN Only](https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi-F97316?style=for-the-badge)](#architecture)
-[![Zero Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=for-the-badge)](#the-idea-a-shared-shelf-not-another-push-popup)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge&logo=apache&logoColor=white)](LICENSE)
-[![Website](https://img.shields.io/badge/Website-shelfthis.netlify.app-FF6A2C?style=for-the-badge&logo=netlify&logoColor=white)](https://shelfthis.netlify.app)
+<br/>
 
-<br />
+[![Download](https://img.shields.io/badge/Download-Latest_Release-F97316?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hariharen9/Shelf/releases)
+[![Website](https://img.shields.io/badge/Website-shelfthis.netlify.app-18181B?style=for-the-badge&logo=netlify&logoColor=FF6A2C)](https://shelfthis.netlify.app)
 
-[The Idea](#-the-idea-a-shared-shelf-not-another-push-popup) · [Quick Start](#-quick-start) · [Windows App](#-windows-desktop--tray-app) · [Android App](#-android-companion-app) · [CLI](#-shelf-cli) · [Architecture](#-architecture) · [API](#-http--discovery-api) · [Website](https://shelfthis.netlify.app)
+[![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![Windows](https://img.shields.io/badge/Windows-Tray_+_WebView2-0078D6?style=flat-square&logo=windows&logoColor=white)](#-windows)
+[![Android](https://img.shields.io/badge/Android-Kotlin_+_Compose-3DDC84?style=flat-square&logo=android&logoColor=black)](#-android)
+[![Privacy](https://img.shields.io/badge/Traffic-100%25_LAN-F97316?style=flat-square)](#-how-it-works)
+[![Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=flat-square)](#-why-shelf)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square&logo=apache&logoColor=white)](LICENSE)
+
+<br/>
+
+<!-- 🎬 HERO: drop a 10–15s GIF/MP4 here (PC drop → phone pull → burn-after-pull). This one asset does 80% of the selling. -->
+<!-- <img src="assets/demo.gif" alt="Shelf demo" width="820" /> -->
+
+<sub>**[Why Shelf](#-why-shelf)** · **[Quick Start](#-quick-start)** · **[Live Sync](#-live-sync)** · **[Windows](#-windows)** · **[Android](#-android)** · **[CLI](#-cli)** · **[How it works](#-how-it-works)** · **[API](#-api)**</sub>
 
 </div>
 
+<br/>
+
+## 🎯 Why Shelf
+
+Almost every local-transfer tool (LocalSend, AirDrop, Quick Share) is **push**:
+
+> Open the app on both devices → wait for discovery → send → tap **Accept** → keep both screens awake.
+
+That's fine for one photo. It falls apart the moment you actually *work* across devices.
+
+**Shelf is a shared board on your Wi-Fi.** You put things on it. Anyone on your network takes them off, whenever they like.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 1 · Drop
+From `Shelf.exe`, `shelf add`, a browser, or **Share → Shelf** on Android. Files, folders, notes, links.
+
+</td>
+<td width="33%" valign="top">
+
+### 2 · Pull
+From *any* device, *any* time. No accept prompts. No resending. Drop once, pull from as many devices as you want.
+
+</td>
+<td width="33%" valign="top">
+
+### 3 · Vanish
+Set a TTL (`10m` → `7d`) or mark it **🔥 Burn-After-Pull**. Shelf cleans up after itself.
+
+</td>
+</tr>
+</table>
+
+### Shelf vs. push-style tools
+
+| | **Shelf** | **LocalSend / AirDrop / Quick Share** |
+| :-- | :-- | :-- |
+| Model | **Pull + Push**, shared board | Push only |
+| Receiver must be present | **No**, pull whenever | Yes, and must tap Accept |
+| App needed on the other device | **No.** Scan a QR, use the browser | Yes, on both ends |
+| One drop, many devices | **Yes** | Push separately to each |
+| Auto-updating files & folders | **Built-in** (`LIVE · vN`) | Re-send by hand |
+| Notes & links | First-class, one-click copy | Awkward |
+| Self-cleaning | **TTL + Burn-After-Pull** | Manual |
+
 ---
 
-## ✨ The Idea: A Shared Shelf, Not Another Push Popup
+## 📦 One shelf, every screen
 
-Most local-transfer tools (**LocalSend**, AirDrop, Quick Share) are built around **synchronous push**:
-
-> *"Open the app on Device B → Wait for discovery → Send from Device A → Tap Accept on Device B → Keep both screens awake until it finishes."*
-
-That's fine for a one-off photo, but annoying the moment you're working across devices:
-- You have to **initiate from the sender** and **be ready on the receiver at the exact same second**.
-- Want to grab a file from your PC while walking away with your phone? You can't *pull* — you have to walk back and push it.
-- Want to share a folder, 3 links, and an updated file with two devices? You have to push it twice.
-- The other person doesn't have the app installed? You're stuck.
-
-**Shelf flips the model to an asynchronous, pull-first shared board on your Wi-Fi:**
-
-1. **Drop it on the shelf** from your PC (`Shelf.exe`), terminal (`shelf add`), browser, or Android (`Share → Shelf`).
-2. **Pull it whenever you're ready** from any device on your network — no "Accept" prompts, no keeping both apps open, no resending.
-3. **Zero-install for guests** — any phone or laptop without the app just scans the QR code and uses the full portal in its browser.
-4. **Live Sync (Active Folders & Live Files)** — pick a folder or file on your PC and Shelf automatically keeps the newest version ready (`LIVE · v2`, `v3`…) whenever you save or add files.
-5. **Self-cleaning** — set a TTL (`10m` / `1h` / `24h` / `7d`) or mark sensitive items **Burn-After-Pull (`🔥`)** so they vanish after one download.
-
-### Shelf vs. LocalSend / Traditional Push Tools
-
-| | **Shelf** | **LocalSend / AirDrop / Push Tools** |
-| :--- | :--- | :--- |
-| **Transfer model** | **Pull + Push** (shared Wi-Fi shelf) | **Push-only** (both devices must be active together) |
-| **Receiving device** | Pulls anytime — **zero accept popups** | Must be open and manually tap **Accept** |
-| **App required on other device?** | **No** — any browser works via QR | **Yes** — sender & receiver both need the app |
-| **Live folders & auto-updating files** | **Built-in** (`Live Sync` tab & `LIVE · vN`) | Not supported — must re-send manually |
-| **Notes & Links** | First-class text/link shelf + one-click copy | Awkward or requires separate clipboard/text flow |
-| **1-to-Many sharing** | Drop once, any number of devices can pull | Must push separately to each device |
-| **Auto-cleanup** | Built-in TTL expiry & **Burn-After-Pull (`🔥`)** | Manual cleanup in Downloads |
-
----
-
-## 🧩 One Ecosystem, Every Screen
-
-| Surface | What it does |
-| :--- | :--- |
-| **🖥️ Windows Desktop & Tray (`Shelf.exe`)** | Always-ready system tray host with a split-pane Edge WebView2 window, live **Connected devices** sidebar, in-app **Settings (`⚙`)**, Windows notifications, **Send to → Shelf** in Explorer, native file clipboard copy (`Ctrl+V`), and native pickers for **Live Sync**. |
-| **📱 Android Companion (`Shelf.apk`)** | **2.4 MB** release-signed Kotlin + Compose app with a 4-tab floating dock (**Shelf**, **Live**, **Devices**, **Settings**), `+` speed dial, swipe-to-download/delete, **Item Detail** & **Share → Shelf** sheets, CameraX QR scanner, and **zero background drain**. |
-| **🌐 Zero-Install Web Portal** | Any phone, tablet, or laptop on your Wi-Fi can scan the QR code and use the full UI in its browser — complete with rendered Markdown, PDF, media, and code previews. |
-| **⌨️ `shelf` CLI & TUI** | Dedicated subcommand CLI (`shelf ls`, `shelf add`, `shelf pull`, `shelf watch-dir`, `shelf devices`, `shelf qr`, …) plus an interactive Bubble Tea terminal dashboard (`shelf start`). |
-
----
-
-## 🚀 Key Features
-
-- **Pair Once, Auto-Connect on Wi-Fi** — Shelf's server runs a lightweight UDP LAN discovery responder (`:7374`), so the Android app finds your PC automatically even if your router reassigns its local IP.
-- **Live Sync (Active Folders & Live Files)** — Dedicated **Live Sync** tab lets you watch a local folder (Dropbox-style auto-upload of new/updated files) or a single file (atomic in-place replacement with `LIVE · vN` versioning).
-- **Native Android Share Sheet (`Share → Shelf`)** — Send photos, videos, documents, or links directly from Gallery, Chrome, WhatsApp, or Files without opening a browser.
-- **Rich Previews (including Rendered Markdown)** — Preview `.md`/`.markdown` files (with a Rendered/Raw toggle), images, `Range`-seeked video/audio, PDFs, and syntax-highlighted code right in the UI.
-- **Folder & Multi-File Bundles** — Drop a folder or multiple files to group them into a single collapsible bundle, downloadable file-by-file or streamed on the fly as a `.zip`.
-- **Chunked & Resumable Uploads** — Files larger than **8 MiB** automatically upload in **4 MiB** chunks with retry/offset resume across flaky Wi-Fi.
-- **Burn-After-Pull (`🔥`) & TTL Expiration** — Keep items until removed or auto-expire in 10m / 1h / 24h / 7d; one-time items self-destruct after the first pull.
-- **In-App Settings & Persisted Quotas** — Manage PIN lock, guest permissions, max storage/file size, oldest-first eviction (`settings.json`), upload defaults, themes, and Windows desktop integration right from `⚙` in the UI.
-- **Live Connected Devices** — Real-time SSE peer tracking (`server/peers.go`) shows connected phones (`Shelf-Android/<Model>`) and browsers in the host sidebar.
-- **Multi-Select & Keyboard Shortcuts** — Hover checkboxes + floating bulk bar (`Download .zip` / `Remove`), right-click / `⋯` menu, click-to-preview, `Ctrl+V` file clipboard copy in `Shelf.exe`, and `P` / `D` / `C` / `Del` / `/` / `Ctrl+A` shortcuts.
+| | Surface | Highlights |
+| :-: | :-- | :-- |
+| 🖥️ | **Windows app** `Shelf.exe` | System-tray host, WebView2 window, connected-devices sidebar, Explorer **Send to → Shelf**, native clipboard copy |
+| 📱 | **Android app** `Shelf.apk` | **2.4 MB**, Kotlin + Compose, Share sheet, swipe actions, QR scanner, **zero background drain** |
+| 🌐 | **Web portal** | Zero install. Scan the QR and the full UI runs in any browser, with rich previews |
+| ⌨️ | **CLI + TUI** `shelf` | Scriptable subcommands and a Bubble Tea dashboard |
 
 ---
 
 ## ⚡ Quick Start
 
-### Download Prebuilt Releases
+**1. Grab a build** from [**Releases**](https://github.com/hariharen9/Shelf/releases)
 
-Grab the latest builds directly from [**GitHub Releases**](https://github.com/hariharen9/Shelf/releases):
-- **`Shelf-Setup.exe`** — Windows installer (Start Menu, Startup, **Send to → Shelf** in Explorer)
-- **`Shelf.exe`** — Portable Windows Desktop & Tray app
-- **`Shelf.apk`** — Android companion app
+| File | What it is |
+| :-- | :-- |
+| `Shelf-Setup.exe` | Windows installer (Start Menu, Startup, **Send to → Shelf**) |
+| `Shelf.exe` | Portable Windows tray app |
+| `Shelf.apk` | Android companion |
 
-### Build & Install from Source
+**2. Run it.** Open `Shelf.exe` (or run `shelf start`). A QR code and your Wi-Fi address appear.
 
-Requires **Go 1.24+** (and Android Studio / JDK 17 if building the Android APK):
+**3. Connect.** Scan the QR with any phone. Or install the Android app, which finds your PC automatically over UDP discovery and keeps finding it even if your router changes its IP.
+
+**4. Drop something. Pull it from the other device. Done.**
+
+> [!TIP]
+> Phone can't reach your PC? Allow `Shelf.exe` through Windows Defender Firewall on **Private networks**.
+
+<details>
+<summary><b>🛠️ Build from source</b></summary>
+
+<br/>
+
+Requires **Go 1.24+** (plus Android Studio / JDK 17 for the APK).
 
 ```powershell
-# Build Windows Desktop app into .\dist\ (Shelf.exe + Shelf.ico)
-.\build.ps1
-
-# Also build Android APK into .\dist\Shelf.apk
-.\build.ps1 -Android
-
-# Build Windows + Android AND install the `shelf` CLI to %USERPROFILE%\go\bin\shelf.exe
-.\build.ps1 -All
+.\build.ps1            # Windows app  -> .\dist\Shelf.exe
+.\build.ps1 -Android   # + Android APK -> .\dist\Shelf.apk
+.\build.ps1 -All       # + installs the `shelf` CLI to %USERPROFILE%\go\bin
 ```
 
-To install **Shelf** as a registered Windows app (Start Menu, Windows Installed Apps, optional `-Desktop` / `-Startup`):
+Register as a proper Windows app (Start Menu, Installed Apps):
+
 ```powershell
-.\install.ps1 -Startup
+.\install.ps1 -Startup     # remove anytime with .\uninstall.ps1
 ```
-Remove anytime with `.\uninstall.ps1`.
 
-### Where Everything Lands
+| Artifact | Location |
+| :-- | :-- |
+| Windows app | `.\dist\Shelf.exe` (installed to `%LOCALAPPDATA%\Programs\Shelf\`) |
+| Android app | `.\dist\Shelf.apk` (`adb install -r .\dist\Shelf.apk`) |
+| CLI | `%USERPROFILE%\go\bin\shelf.exe` |
 
-| Artifact | Location | Purpose |
-| :--- | :--- | :--- |
-| **Windows Desktop App** | `.\dist\Shelf.exe` (installed to `%LOCALAPPDATA%\Programs\Shelf\Shelf.exe`) | System tray + WebView2 desktop app |
-| **Android App** | `.\dist\Shelf.apk` | **2.4 MB** release-signed APK (`adb install -r .\dist\Shelf.apk`) |
-| **CLI Tool** | `%USERPROFILE%\go\bin\shelf.exe` | Run `shelf` commands from any terminal |
-
-> **Windows Firewall tip:** If your phone cannot reach your PC, allow `Shelf.exe` through Windows Defender Firewall for **Private networks**.
+</details>
 
 ---
 
-## 🖥️ Windows Desktop & Tray App
+## 🔴 Live Sync
 
-`cmd/shelf-desktop` wraps the Shelf server inside a lightweight native Windows host:
-- **System Tray Resident**: Lives quietly in the tray; click to open/focus the Edge WebView2 window, close to minimize back to tray.
-- **Split-Pane Desktop UI**: Pinned left panel for QR / Wi-Fi address / Host Controls / **Connected devices**, independent scrollable items area on the right.
-- **Live Sync Tab**: Native Windows file (`GetOpenFileNameW`) and folder (`SHBrowseForFolderW`) pickers for watching live files and active folders.
-- **In-App Settings (`⚙`) & Clipboard**: Persisted storage limits, PIN, startup/Explorer toggles, and `Copy` in row `⋯` menus puts files directly onto the Windows clipboard (`CF_HDROP`) so `Ctrl+V` pastes them anywhere.
-- **Native Notifications**: Pops a Windows notification when a connected device uploads a file or note while the window is minimized.
+The feature push-tools simply can't do.
 
----
+| | |
+| :-- | :-- |
+| 📄 **Live File** | Point Shelf at a file. Every time you save, it is atomically replaced in place and tagged `LIVE · v2`, `v3`… Phones always pull the newest build. |
+| 📁 **Active Folder** | Point Shelf at a folder. New and updated files appear on the shelf automatically, Dropbox-style. |
 
-## 📱 Android Companion App
+```powershell
+# Serve your freshly built APK to every phone in the house, always up to date
+shelf start -watch .\dist\Shelf.apk
 
-Built in `android/` with **Kotlin**, **Jetpack Compose**, **OkHttp**, and **CameraX** (`2.4 MB` R8-minified release APK):
-- **Zero Background Drain**: No `Service`, no `ForegroundService`, no `WorkManager`. Connects only while open (or via Share Sheet) and closes its SSE stream on exit.
-- **Floating Dock & `+` Speed Dial**: Switch between **Shelf**, **Live**, **Devices**, and **Settings** (with 5 live accent swatches & compact rows), or tap **`+`** to upload files, add a note, or scan a QR code.
-- **Swipe Actions & Item Detail Sheet**: Swipe right to download/copy, swipe left to delete, long-press to multi-select `.zip`, or tap any row for an in-app Image / Rendered Markdown preview and 4-column stats.
-- **Share → Shelf Sheet**: Stacked preview, `Keep for` TTL pills (`10m`–`Forever`), **Burn after pull**, and **Bundle into one** switches.
+# Or watch a whole folder
+shelf watch-dir .\exports
+```
 
 ---
 
-## ⌨️ `shelf` CLI
+## ✨ Everything else
 
-Install via `go install ./cmd/shelf` (or `.\build.ps1 -All`). Client subcommands talk to your running `Shelf.exe` or `shelf start` at `$SHELF_URL` (default `http://127.0.0.1:7373`, override with `-url`).
+<table>
+<tr>
+<td width="50%" valign="top">
 
-### Subcommands
+**🔌 Zero-config pairing**<br/>
+UDP discovery on `:7374`. Pair once, reconnect automatically.
+
+**📲 Native Share sheet**<br/>
+Send from Gallery, Chrome, WhatsApp or Files straight to the shelf.
+
+**👀 Rich previews**<br/>
+Rendered Markdown (with Raw toggle), images, `Range`-seekable video/audio, PDFs, syntax-highlighted code.
+
+**🗂️ Bundles**<br/>
+Drop a folder or many files as one collapsible bundle. Download per file, or streamed as a `.zip` on the fly.
+
+</td>
+<td width="50%" valign="top">
+
+**🚚 Chunked, resumable uploads**<br/>
+Files over **8 MiB** upload in **4 MiB** chunks and resume with offset-checks across flaky Wi-Fi.
+
+**🔥 Burn-After-Pull & TTL**<br/>
+Keep until removed, or expire in 10m / 1h / 24h / 7d. One-time items self-destruct after the first pull.
+
+**🛡️ Controls**<br/>
+PIN lock, guest upload/delete permissions, max file size, storage budget with oldest-first eviction. All persisted, all in `⚙`.
+
+**🖱️ Power-user UX**<br/>
+Multi-select with bulk bar, right-click menus, `Ctrl+V` file paste, `P` `D` `C` `Del` `/` `Ctrl+A` shortcuts, live connected-devices list.
+
+</td>
+</tr>
+</table>
+
+---
+
+## 🖥️ Windows
+
+`cmd/shelf-desktop` wraps the server in a lightweight native host.
+
+- **Lives in the tray.** Click to open, close to minimize back.
+- **Split-pane UI.** Pinned panel with QR, address, host controls and **Connected devices**; scrollable items on the right.
+- **Native pickers** (`GetOpenFileNameW`, `SHBrowseForFolderW`) for Live Files and Active Folders.
+- **Real clipboard.** `Copy` puts files on the Windows clipboard (`CF_HDROP`), so `Ctrl+V` pastes them anywhere.
+- **Notifications** when a device uploads while the window is minimized.
+- **Explorer integration:** right-click → **Send to → Shelf**.
+
+## 📱 Android
+
+`android/` · Kotlin · Jetpack Compose · OkHttp · CameraX · **2.4 MB** R8-minified release APK
+
+- **Zero background drain.** No `Service`, no `ForegroundService`, no `WorkManager`. It connects while open (or via Share) and closes its SSE stream on exit.
+- **Floating dock:** **Shelf · Live · Devices · Settings**, with a `+` speed dial (upload, note, scan QR).
+- **Gestures:** swipe right to download/copy, swipe left to delete, long-press to multi-select as `.zip`.
+- **Item Detail sheet:** image / rendered-Markdown preview and a 4-column stat row.
+- **Share → Shelf sheet:** stacked preview, `Keep for` TTL pills (`10m`–`Forever`), **Burn after pull**, **Bundle into one**.
+- 5 accent colors and compact rows in Settings.
+
+---
+
+## ⌨️ CLI
+
+```powershell
+go install ./cmd/shelf          # or .\build.ps1 -All
+```
+
+Client commands talk to your running `Shelf.exe` / `shelf start` at `$SHELF_URL` (default `http://127.0.0.1:7373`, override with `-url`).
+
+```powershell
+shelf add .\photos --ttl 1h                        # push a folder, expires in an hour
+echo "https://example.com" | shelf note --burn     # one-time link
+shelf pull report.pdf                              # grab it from another machine
+shelf qr                                           # QR right in the terminal
+```
+
+<details>
+<summary><b>All commands</b></summary>
+
+<br/>
 
 | Command | Description |
-| :--- | :--- |
-| `shelf start` *(or `shelf`)* | Start the Shelf server & interactive Bubble Tea TUI |
-| `shelf ls` | List active items (`ID`, `TYPE`, `NAME`, `SIZE`, `FROM`, `LIVE vN` / `burn`), or `-json` |
-| `shelf add <path...>` | Upload files or folders (auto-bundles directories; supports `--ttl 1h`, `--burn`, `--bundle`, `-` for stdin) |
-| `shelf note <text...>` | Add a text note or link (`--ttl`, `--burn`, or piped stdin) |
-| `shelf watch <file>` | Watch a local file and auto-update it in place when changed |
-| `shelf unwatch <id\|name>` | Stop watching a live file without removing it |
-| `shelf watch-dir <dir>` | Auto-sync any file added or updated in a local folder |
-| `shelf unwatch-dir <id>` | Stop watching a live folder |
-| `shelf pull <id\|name>` | Download a file/bundle `.zip` (or reveal a note); `--all` downloads `shelf.zip` |
-| `shelf rm <id\|name...>` | Remove items by ID prefix or name |
-| `shelf clear` | Remove all items from Shelf |
-| `shelf status` | Show share URL, storage usage, PIN, and guest permissions |
-| `shelf devices` | List devices seen on Shelf and their recent activity |
-| `shelf qr` | Print a scannable ASCII QR code in the terminal |
-| `shelf open` | Open Shelf in your default browser |
-| `shelf settings` | Toggle `-guest-upload=true/false` and `-guest-delete=true/false` live |
+| :-- | :-- |
+| `shelf start` *(or `shelf`)* | Start the server and interactive Bubble Tea TUI |
+| `shelf ls` | List items (`ID`, `TYPE`, `NAME`, `SIZE`, `FROM`, `LIVE vN` / `burn`); `-json` for scripts |
+| `shelf add <path...>` | Upload files/folders (`--ttl`, `--burn`, `--bundle`, `-` for stdin) |
+| `shelf note <text...>` | Add a note or link (`--ttl`, `--burn`, or piped stdin) |
+| `shelf watch <file>` / `unwatch <id\|name>` | Live-sync a single file, or stop |
+| `shelf watch-dir <dir>` / `unwatch-dir <id>` | Live-sync a folder, or stop |
+| `shelf pull <id\|name>` | Download a file/bundle `.zip` or reveal a note; `--all` → `shelf.zip` |
+| `shelf rm <id\|name...>` | Remove by ID prefix or name |
+| `shelf clear` | Remove everything |
+| `shelf status` | Share URL, storage, PIN, guest permissions |
+| `shelf devices` | Devices seen and their recent activity |
+| `shelf qr` | ASCII QR in the terminal |
+| `shelf open` | Open in your default browser |
+| `shelf settings` | Toggle `-guest-upload` / `-guest-delete` live |
 
-### `shelf start` Flags
+</details>
+
+<details>
+<summary><b>`shelf start` flags</b></summary>
+
+<br/>
 
 | Flag | Default | Description |
-| :--- | :--- | :--- |
-| `-port` | `7373` | TCP port to listen on (`0.0.0.0`) |
-| `-dir` | `./shelf-data` | Directory for `index.json`, `watch_folders.json`, `files/`, `tmp/`, `sessions.json`, and `audit.json` |
-| `-guest-upload` | `true` | Allow other devices to upload files/notes (`false` for pull-only mode) |
-| `-guest-delete` | `false` | Allow other devices to remove individual items |
-| `-pin` | `""` | Require a PIN on non-host devices (`"auto"` generates a random 4-digit PIN) |
-| `-max-file` | `""` | Max single file upload size (e.g. `"500MB"`, `"2GB"`) |
-| `-max-storage` | `""` | Max total storage budget (e.g. `"5GB"`) |
-| `-evict-oldest` | `true` | Evict oldest items when `-max-storage` is full (`false` rejects new uploads) |
-| `-watch` | `""` | Local file path to watch and auto-update on startup |
-| `-watch-dir` | `""` | Local folder path to auto-sync on startup |
-| `-qr-invert` | `false` | Invert terminal QR colors if a camera struggles to scan it |
-| `-open` | `true` | Open `http://localhost:<port>` in your browser on startup |
-| `-plain` | `false` | Plain scrolling log output instead of the interactive TUI |
+| :-- | :-- | :-- |
+| `-port` | `7373` | TCP port (`0.0.0.0`) |
+| `-dir` | `./shelf-data` | Data dir: `index.json`, `watch_folders.json`, `files/`, `tmp/`, `sessions.json`, `audit.json` |
+| `-guest-upload` | `true` | Let other devices upload (`false` = pull-only) |
+| `-guest-delete` | `false` | Let other devices delete items |
+| `-pin` | `""` | Require a PIN on non-host devices (`auto` = random 4 digits) |
+| `-max-file` | `""` | Max single upload, e.g. `500MB` |
+| `-max-storage` | `""` | Total storage budget, e.g. `5GB` |
+| `-evict-oldest` | `true` | Evict oldest when full (`false` rejects new uploads) |
+| `-watch` | `""` | File to live-sync on startup |
+| `-watch-dir` | `""` | Folder to live-sync on startup |
+| `-qr-invert` | `false` | Invert QR colors if a camera struggles |
+| `-open` | `true` | Open the browser on startup |
+| `-plain` | `false` | Plain log output instead of the TUI |
 
 ```powershell
-# Start with auto-PIN, 5 GB storage cap, and a live-watched APK
 shelf start -pin auto -max-storage 5GB -watch .\dist\Shelf.apk
-
-# Push a folder with 1-hour expiry to your running Shelf.exe
-shelf add .\photos --ttl 1h
 ```
+
+</details>
 
 ---
 
-## 🧱 Architecture
+## 🧱 How it works
 
-```text
-shelf/
-├── .github/workflows/ # Automated GitHub Releases (Shelf.exe, Shelf-Setup.exe, Shelf.apk)
-├── android/           # Native Kotlin + Jetpack Compose Android app (Share Sheet + CameraX QR)
-├── assets/            # Brand icons (icon.png, icon-nobg.png)
-├── auth/              # Host IP detection, guest permission gates, persistent PIN sessions
-├── cmd/shelf/         # `shelf` CLI subcommands, flag parsing, signal handling, Bubble Tea TUI
-├── cmd/shelf-desktop/ # Windows system tray + native Edge WebView2 desktop app
-├── hub/               # Pub/sub event bus for SSE pings and in-process subscribers
-├── netutil/           # LAN IP discovery, MIME classification, byte parsing, sanitization
-├── packaging/         # Windows Inno Setup installer script
-├── server/            # HTTP/SSE server, REST handlers, Range/ZIP streaming, watcher, live peers, UDP :7374 discovery
-├── store/             # Disk-backed item store, watched files/folders, settings.json, chunked uploads, audit log
-└── web/               # Embedded web UI assets (index.html, login.html, icon.png) via go:embed
-```
-
-### Core Data Flow
+Shelf is a single Go server. Every surface is just a client of the same HTTP + SSE API.
 
 ```mermaid
 flowchart LR
-    Android["Android App (Share Sheet / Compose)"] -->|UDP :7374 Probe| Discovery["server.runDiscovery"]
-    Android -->|HTTP / Chunked / SSE| Server["server.Server (:7373)"]
-    CLI["shelf CLI"] -->|HTTP REST| Server
-    Browser["Phone / Browser"] -->|HTTP / Multipart / Chunked| Server
-    Watcher["server.runWatcher"] -->|Atomic Swap| Store["store.Store"]
-    Server -->|Gate & PIN Check| Auth["auth.Manager"]
-    Server -->|Read / Write / Sweep| Store
-    Server -->|Emit Activity| Hub["hub.Hub"]
+    Android["📱 Android<br/>Share Sheet · Compose"] -->|UDP :7374 probe| Discovery["runDiscovery"]
+    Android -->|HTTP · chunked · SSE| Server["server.Server :7373"]
+    CLI["⌨️ shelf CLI"] -->|REST| Server
+    Browser["🌐 Browser / Phone"] -->|HTTP · multipart · chunked| Server
+    Watcher["runWatcher"] -->|atomic swap| Store["store.Store"]
+    Server -->|gate + PIN| Auth["auth.Manager"]
+    Server -->|read · write · sweep| Store
+    Server -->|emit| Hub["hub.Hub"]
     Hub -->|SSE /api/events| Browser
     Hub -->|SSE /api/events| Android
-    Hub -->|In-Process Events| Desktop["Shelf.exe Tray / TUI"]
-    Hub -->|Persist| Audit["store.AuditLog"]
+    Hub -->|in-process| Desktop["🖥️ Shelf.exe tray / TUI"]
+    Hub -->|persist| Audit["AuditLog"]
 ```
 
+<details>
+<summary><b>Project layout</b></summary>
+
+<br/>
+
+```text
+shelf/
+├── android/           Kotlin + Compose app (Share Sheet, CameraX QR)
+├── assets/            Brand icons
+├── auth/              Host detection, guest gates, persistent PIN sessions
+├── cmd/shelf/         CLI subcommands, flags, signals, Bubble Tea TUI
+├── cmd/shelf-desktop/ Windows tray + Edge WebView2 app
+├── hub/               Pub/sub bus for SSE and in-process subscribers
+├── netutil/           LAN IP discovery, MIME, byte parsing, sanitizing
+├── packaging/         Inno Setup installer script
+├── server/            HTTP/SSE, REST, Range/ZIP streaming, watcher, peers, UDP discovery
+├── store/             Disk-backed items, watches, settings.json, chunked uploads, audit
+├── web/               Embedded UI (go:embed)
+└── .github/workflows/ Automated releases (exe, installer, apk)
+```
+
+</details>
+
 ---
 
-## 🔌 HTTP & Discovery API
+## 🔌 API
+
+<details>
+<summary><b>HTTP & discovery endpoints</b></summary>
+
+<br/>
 
 | Endpoint | Access | Purpose |
-| :--- | :--- | :--- |
-| `UDP :7374` (`SHELF_DISCOVER_V1`) | LAN | Responds with `{ proto, name, url, port, pinRequired }` for zero-config Wi-Fi discovery |
-| `GET /` | Public (or PIN) | Serves the web UI (or PIN login page when unauthenticated) |
-| `POST /login` | Public | Validates PIN and sets an `HttpOnly` 7-day `shelf` session cookie |
-| `GET /api/state` | Authed | Returns `{ me, items, watchFolders, peers, now, storage }` (host paths & one-time note text redacted for guests) |
-| `GET /api/events` | Authed | Server-Sent Events stream (`data: u`) for live UI updates |
-| `GET /api/audit` | Host only | Returns up to 200 recent activity events |
-| `POST /api/upload` | `AddGate` | Multipart file or bundle (`?bundle=1&ttl=...&maxHits=...`) upload |
-| `POST /api/upload/init` | `AddGate` | Starts or resumes a chunked upload session |
-| `PUT /api/upload/chunk/{id}` | `AddGate` | Appends a chunk at `?offset=...` (returns `409` with server offset on mismatch) |
-| `POST /api/upload/finish/{id}` | `AddGate` | Finalizes a chunked upload into the store |
-| `POST /api/note` | `AddGate` | Creates a text note (`{ text, ttl, maxHits }`) |
-| `POST /api/items/{id}/reveal` | Authed | Reveals a one-time note and burns it if `maxHits` is reached |
-| `POST /api/watch` | Host only | Registers a local file (`{ path }`) for live atomic updates |
-| `DELETE /api/items/{id}/watch` | Host only | Stops watching a live file without deleting it |
-| `POST /api/watch-folder` | Host only | Registers a local folder (`{ path }`) for Dropbox-style live sync |
-| `DELETE /api/watch-folder/{id}` | Host only | Stops watching a live folder |
-| `POST /api/settings` | Host only | Updates & persists `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest` |
-| `DELETE /api/items/{id}` | `DelGate` | Removes a single item and its backing files |
-| `DELETE /api/items` | Host only | Clears all items and backing files |
-| `GET /dl/{id}` | Authed | Downloads a file (supports `Range` & `?inline=1`) or streams a bundle `.zip` (`?file=<fid>`) |
-| `GET /zip` | Authed | Streams all (or `?ids=id1,id2`) stored files and bundles as `.zip` |
-| `GET /qr.png` | Authed | Returns a 360×360 PNG QR code for the share URL |
-| `GET /icon.png` | Public | Serves the embedded Shelf app icon |
+| :-- | :-- | :-- |
+| `UDP :7374` (`SHELF_DISCOVER_V1`) | LAN | Replies `{ proto, name, url, port, pinRequired }` |
+| `GET /` | Public / PIN | Web UI, or PIN login page |
+| `POST /login` | Public | Validate PIN, set `HttpOnly` 7-day `shelf` cookie |
+| `GET /api/state` | Authed | `{ me, items, watchFolders, peers, now, storage }` (host paths and one-time note text redacted for guests) |
+| `GET /api/events` | Authed | SSE stream (`data: u`) for live updates |
+| `GET /api/audit` | Host | Up to 200 recent events |
+| `POST /api/upload` | `AddGate` | Multipart file/bundle (`?bundle=1&ttl=...&maxHits=...`) |
+| `POST /api/upload/init` | `AddGate` | Start or resume a chunked upload |
+| `PUT /api/upload/chunk/{id}` | `AddGate` | Append chunk at `?offset=` (`409` + server offset on mismatch) |
+| `POST /api/upload/finish/{id}` | `AddGate` | Finalize chunked upload |
+| `POST /api/note` | `AddGate` | Create note `{ text, ttl, maxHits }` |
+| `POST /api/items/{id}/reveal` | Authed | Reveal a one-time note; burns at `maxHits` |
+| `POST /api/watch` · `DELETE /api/items/{id}/watch` | Host | Start / stop live file |
+| `POST /api/watch-folder` · `DELETE /api/watch-folder/{id}` | Host | Start / stop live folder |
+| `POST /api/settings` | Host | `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest` |
+| `DELETE /api/items/{id}` | `DelGate` | Remove one item |
+| `DELETE /api/items` | Host | Clear everything |
+| `GET /dl/{id}` | Authed | Download (`Range`, `?inline=1`) or bundle `.zip` (`?file=<fid>`) |
+| `GET /zip` | Authed | All (or `?ids=a,b`) as `.zip` |
+| `GET /qr.png` | Authed | 360×360 QR for the share URL |
+| `GET /icon.png` | Public | App icon |
+
+</details>
 
 ---
 
-## 🧪 Development & Testing
+## 🔐 Security model
+
+Shelf is built for a **trusted LAN**, not the open internet. Traffic never leaves your network and nothing is sent to any cloud. Use `-pin`, disable guest upload/delete, and set storage limits when sharing a network with people you don't fully trust. **Do not expose Shelf to the public internet.**
+
+Found a vulnerability? Please report it privately via [GitHub Security Advisories](https://github.com/hariharen9/Shelf/security/advisories/new). See [SECURITY.md](SECURITY.md) for the threat model and scope.
+
+## 🧪 Development
 
 ```powershell
 go vet ./...
 go test -v ./...
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development setup, build commands, project layout, and pull-request guidelines.
-
----
-
 ## 🤝 Contributing
 
-Contributions are welcome — bug reports, docs fixes, tests, and focused pull requests. Start with the [bug report](https://github.com/hariharen9/Shelf/issues/new?template=bug_report.yml) or [feature request](https://github.com/hariharen9/Shelf/issues/new?template=feature_request.yml) forms, and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
-
-## 🔐 Security
-
-Shelf is a trusted-LAN tool, not a hardened internet-facing service. Please report vulnerabilities privately through [GitHub Security Advisories](https://github.com/hariharen9/Shelf/security/advisories/new), not in a public issue. See [SECURITY.md](SECURITY.md) for scope, the threat model, and response expectations.
+Bug reports, docs fixes, tests and focused PRs are all welcome. Start with the [bug report](https://github.com/hariharen9/Shelf/issues/new?template=bug_report.yml) or [feature request](https://github.com/hariharen9/Shelf/issues/new?template=feature_request.yml) form, then read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📄 License
 
-Shelf is released under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE) · Copyright 2026 Hariharen · see [NOTICE](NOTICE) for attribution.
 
-```text
-Copyright 2026 Hariharen
+<br/>
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+<div align="center">
 
-    http://www.apache.org/licenses/LICENSE-2.0
-```
+**If Shelf saved you one cable or one "Accept" tap, drop it a ⭐**
 
-Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the [LICENSE](LICENSE) file for the full text, and [NOTICE](NOTICE) for attribution.
+<sub>Built by <a href="https://github.com/hariharen9">Hariharen</a> · <a href="https://shelfthis.netlify.app">shelfthis.netlify.app</a></sub>
+
+</div>
