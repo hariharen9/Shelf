@@ -186,14 +186,17 @@ Drop a folder or many files as one collapsible bundle. Download per file, or str
 **🚚 Chunked, resumable uploads**<br/>
 Files over **8 MiB** upload in **4 MiB** chunks and resume with offset-checks across flaky Wi-Fi.
 
-**🔥 Burn-After-Pull & TTL**<br/>
-Keep until removed, or expire in 10m / 1h / 24h / 7d. One-time items self-destruct after the first pull.
+**🔥 Burn-After-Pull & Masked Secrets**<br/>
+Keep until removed, or expire in 10m / 1h / 24h / 7d. Mark `.env` snippets or OTPs as masked secrets, or burn after first pull.
 
 **🛡️ Controls**<br/>
 PIN lock, guest upload/delete permissions, max file size, storage budget with oldest-first eviction. All persisted, all in `⚙`.
 
 **🖱️ Power-user UX**<br/>
-Multi-select with bulk bar, right-click menus, `Ctrl+V` file paste, `P` `D` `C` `Del` `/` `Ctrl+A` shortcuts, live connected-devices list.
+Multi-select with bulk bar, right-click menus, `Ctrl+V` file/screenshot/note paste, `Ctrl+Alt+V` global Windows clipboard drop, `P` `D` `C` `Del` `/` `Ctrl+A` shortcuts, live connected-devices list.
+
+**🎯 Action Cards & One-Off Captures**<br/>
+Auto-detected URL cards, scannable Wi-Fi QR & Contact vCards, **Snap photo** (no gallery clutter), and **Voice memo** with inline playback.
 
 </td>
 </tr>
@@ -208,7 +211,7 @@ Multi-select with bulk bar, right-click menus, `Ctrl+V` file paste, `P` `D` `C` 
 - **Lives in the tray.** Click to open, close to minimize back.
 - **Split-pane UI.** Pinned panel with QR, address, host controls and **Connected devices**; scrollable items on the right.
 - **Native pickers** (`GetOpenFileNameW`, `SHBrowseForFolderW`) for Live Files and Active Folders.
-- **Real clipboard.** `Copy` puts files on the Windows clipboard (`CF_HDROP`), so `Ctrl+V` pastes them anywhere.
+- **Real clipboard.** `Copy` puts files on the Windows clipboard (`CF_HDROP`), so `Ctrl+V` pastes them anywhere. Press **`Ctrl+Alt+V`** anywhere in Windows (or click the tray menu) to drop clipboard files, screenshots, or text straight onto Shelf.
 - **Notifications** when a device uploads while the window is minimized.
 - **Explorer integration:** right-click → **Send to → Shelf**.
 
@@ -217,7 +220,7 @@ Multi-select with bulk bar, right-click menus, `Ctrl+V` file paste, `P` `D` `C` 
 `android/` · Kotlin · Jetpack Compose · OkHttp · CameraX · **2.4 MB** R8-minified release APK
 
 - **Zero background drain.** No `Service`, no `ForegroundService`, no `WorkManager`. It connects while open (or via Share) and closes its SSE stream on exit.
-- **Floating dock:** **Shelf · Live · Devices · Settings**, with a `+` speed dial (upload, note, scan QR).
+- **Floating dock:** **Shelf · Live · Devices · Settings**, with a `+` speed dial (upload, **Snap photo**, **Voice memo**, **Paste clipboard**, new note/card, scan QR) plus a **Paste to Shelf** Quick Settings Tile.
 - **Gestures:** swipe right to download/copy, swipe left to delete, long-press to multi-select as `.zip`.
 - **Item Detail sheet:** image / rendered-Markdown preview and a 4-column stat row.
 - **Share → Shelf sheet:** stacked preview, `Keep for` TTL pills (`10m`–`Forever`), **Burn after pull**, **Bundle into one**.
@@ -250,7 +253,10 @@ shelf qr                                           # QR right in the terminal
 | `shelf start` _(or `shelf`)_                 | Start the server and interactive Bubble Tea TUI                                            |
 | `shelf ls`                                   | List items (`ID`, `TYPE`, `NAME`, `SIZE`, `FROM`, `LIVE vN` / `burn`); `-json` for scripts |
 | `shelf add <path...>`                        | Upload files/folders (`--ttl`, `--burn`, `--bundle`, `-` for stdin)                        |
-| `shelf note <text...>`                       | Add a note or link (`--ttl`, `--burn`, or piped stdin)                                     |
+| `shelf note <text...>`                       | Add a note, link, or masked secret (`--ttl`, `--burn`, `--secret`, or piped stdin)         |
+| `shelf wifi <ssid> [pw]`                     | Add a scannable Wi-Fi QR card (`--auth WPA\|WEP\|nopass`, `--ttl`)                         |
+| `shelf contact <name>`                       | Add a contact vCard (`--phone`, `--email`, `--ttl`)                                        |
+| `shelf paste`                                | Paste clipboard files, screenshot, or text to Shelf (`--ttl`, `--burn`)                    |
 | `shelf watch <file>` / `unwatch <id\|name>`  | Live-sync a single file, or stop                                                           |
 | `shelf watch-dir <dir>` / `unwatch-dir <id>` | Live-sync a folder, or stop                                                                |
 | `shelf pull <id\|name>`                      | Download a file/bundle `.zip` or reveal a note; `--all` → `shelf.zip`                      |
@@ -357,8 +363,9 @@ shelf/
 | `POST /api/upload/init`                                    | `AddGate`    | Start or resume a chunked upload                                                                           |
 | `PUT /api/upload/chunk/{id}`                               | `AddGate`    | Append chunk at `?offset=` (`409` + server offset on mismatch)                                             |
 | `POST /api/upload/finish/{id}`                             | `AddGate`    | Finalize chunked upload                                                                                    |
-| `POST /api/note`                                           | `AddGate`    | Create note `{ text, ttl, maxHits }`                                                                       |
+| `POST /api/note`                                           | `AddGate`    | Create note / action card `{ text, subKind, secret, ttl, maxHits }`                                        |
 | `POST /api/items/{id}/reveal`                              | Authed       | Reveal a one-time note; burns at `maxHits`                                                                 |
+| `GET /api/items/{id}/qr.png`                               | Authed       | 320×320 QR for Wi-Fi, vCard, note, or item download                                                        |
 | `POST /api/watch` · `DELETE /api/items/{id}/watch`         | Host         | Start / stop live file                                                                                     |
 | `POST /api/watch-folder` · `DELETE /api/watch-folder/{id}` | Host         | Start / stop live folder                                                                                   |
 | `POST /api/settings`                                       | Host         | `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest`                            |

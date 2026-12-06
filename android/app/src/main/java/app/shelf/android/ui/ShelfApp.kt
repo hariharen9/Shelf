@@ -1,13 +1,18 @@
 package app.shelf.android.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -60,8 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.shelf.android.R
 import app.shelf.android.data.ShelfApiClient
-import app.shelf.android.model.ShelfItem
-import app.shelf.android.model.WatchedFolder
+import app.shelf.android.model.*
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.ln
@@ -81,15 +85,70 @@ fun ShelfApp(vm: ShelfViewModel) {
     var homeFilter by remember { mutableStateOf(HomeFilter.ALL) }
     var fabOpen by remember { mutableStateOf(false) }
     var showNoteSheet by remember { mutableStateOf(false) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<ShelfItem?>(null) }
     var fullImageItem by remember { mutableStateOf<ShelfItem?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) vm.uploadPickedUris(uris)
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { ok ->
+        val file = pendingPhotoFile
+        pendingPhotoFile = null
+        if (ok && file != null && file.exists()) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            vm.uploadPickedUris(listOf(uri))
+        } else {
+            file?.delete()
+        }
+    }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showVoiceSheet = true
+        else vm.showToast("Microphone permission required for voice memos")
+    }
+
+    fun pasteFromClipboard() {
+        if (ui.status != ConnStatus.CONNECTED) {
+            vm.showToast("Connect to a PC first")
+            return
+        }
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = cm?.primaryClip
+        if (clip == null || clip.itemCount == 0) {
+            vm.showToast("Clipboard is empty")
+            return
+        }
+        val item = clip.getItemAt(0)
+        val uri = item.uri
+        if (uri != null) {
+            vm.uploadPickedUris(listOf(uri))
+            return
+        }
+        val txt = item.coerceToText(context)?.toString().orEmpty()
+        if (txt.isNotBlank()) {
+            vm.addNote(txt)
+        } else {
+            vm.showToast("Clipboard is empty")
+        }
+    }
+
+    val windowFocus = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(ui.pendingClipboardPaste, windowFocus, ui.status) {
+        if (ui.pendingClipboardPaste && windowFocus && ui.status == ConnStatus.CONNECTED) {
+            vm.consumeClipboardPaste()
+            pasteFromClipboard()
+        }
     }
 
     LaunchedEffect(ui.toastMessage) {
@@ -217,7 +276,31 @@ fun ShelfApp(vm: ShelfViewModel) {
                     if (ui.status == ConnStatus.CONNECTED) filePicker.launch(arrayOf("*/*"))
                     else vm.showToast("Connect to a PC first")
                 }
-                SpeedDialPill(Icons.Outlined.EditNote, "New note") {
+                SpeedDialPill(Icons.Outlined.PhotoCamera, "Snap photo") {
+                    fabOpen = false
+                    if (ui.status == ConnStatus.CONNECTED) {
+                        val photoFile = File(context.cacheDir, "snap-${System.currentTimeMillis()}.jpg")
+                        pendingPhotoFile = photoFile
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+                        cameraLauncher.launch(uri)
+                    } else {
+                        vm.showToast("Connect to a PC first")
+                    }
+                }
+                SpeedDialPill(Icons.Outlined.Mic, "Voice memo") {
+                    fabOpen = false
+                    if (ui.status == ConnStatus.CONNECTED) {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted) showVoiceSheet = true else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        vm.showToast("Connect to a PC first")
+                    }
+                }
+                SpeedDialPill(Icons.Outlined.ContentPaste, "Paste clipboard") {
+                    fabOpen = false
+                    pasteFromClipboard()
+                }
+                SpeedDialPill(Icons.Outlined.EditNote, "New note / card") {
                     fabOpen = false
                     if (ui.status == ConnStatus.CONNECTED) showNoteSheet = true
                     else vm.showToast("Connect to a PC first")
@@ -328,9 +411,20 @@ fun ShelfApp(vm: ShelfViewModel) {
     if (showNoteSheet) {
         NewNoteSheet(
             onDismiss = { showNoteSheet = false },
-            onAdd = { text, burn ->
-                vm.addNote(text, maxHits = if (burn) 1 else 0)
+            onAdd = { text, burn, subKind, secret ->
+                vm.addNote(text, maxHits = if (burn) 1 else 0, subKind = subKind, secret = secret)
                 showNoteSheet = false
+            }
+        )
+    }
+
+    if (showVoiceSheet) {
+        VoiceMemoSheet(
+            onDismiss = { showVoiceSheet = false },
+            onRecorded = { file ->
+                showVoiceSheet = false
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                vm.uploadPickedUris(listOf(uri))
             }
         )
     }
@@ -987,8 +1081,21 @@ private fun ShelfFeedRow(
 
                 Column(modifier = Modifier.weight(1f)) {
                     val noteBody = (revealedText ?: item.text).trim()
+                    val subKind = effectiveSubKind(item, noteBody)
                     val title = when (item.kind) {
-                        "note" -> if (item.maxHits > 0 && revealedText == null) "One-time secret note" else noteBody.lineSequence().firstOrNull { it.isNotBlank() }?.take(64) ?: "Note"
+                        "note" -> when {
+                            item.maxHits > 0 && revealedText == null -> "One-time secret note"
+                            item.secret || subKind == "secret" -> "•••••••••••• (Secret)"
+                            subKind == "wifi" -> {
+                                val w = parseWifiPayload(noteBody)
+                                if (w != null) "Wi-Fi · ${w.ssid}" else "Wi-Fi Network"
+                            }
+                            subKind == "vcard" -> {
+                                val c = parseVCardPayload(noteBody)
+                                if (c != null && c.fn.isNotBlank()) "Contact · ${c.fn}" else "Contact Card"
+                            }
+                            else -> noteBody.lineSequence().firstOrNull { it.isNotBlank() }?.take(64) ?: "Note"
+                        }
                         else -> item.name.ifBlank { "Untitled" }
                     }
                     Text(title, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

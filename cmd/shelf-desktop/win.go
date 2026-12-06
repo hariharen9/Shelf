@@ -3,10 +3,15 @@
 package main
 
 import (
+	"context"
+	"encoding/base64"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -30,6 +35,12 @@ var (
 	procSHBrowseForFolderW     = shell32.NewProc("SHBrowseForFolderW")
 	procSHGetPathFromIDListW   = shell32.NewProc("SHGetPathFromIDListW")
 	procCoTaskMemFree          = ole32.NewProc("CoTaskMemFree")
+	procRegisterHotKey         = user32.NewProc("RegisterHotKey")
+	procUnregisterHotKey       = user32.NewProc("UnregisterHotKey")
+	procGetMessageW            = user32.NewProc("GetMessageW")
+	procPostThreadMessageW     = user32.NewProc("PostThreadMessageW")
+	kernel32                   = windows.NewLazySystemDLL("kernel32.dll")
+	procGetCurrentThreadId     = kernel32.NewProc("GetCurrentThreadId")
 )
 
 const (
@@ -333,4 +344,126 @@ func setSendToEnabled(enable bool) error {
 	_ = os.WriteFile(icoPath, shelfIconICO(), 0o644)
 	script := `$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($env:SHELF_LNK); $s.TargetPath = $env:SHELF_EXE; $s.WorkingDirectory = (Split-Path $env:SHELF_EXE); $s.Arguments = '-send'; $s.IconLocation = $env:SHELF_ICO; $s.Save()`
 	return runHiddenPS(script, "SHELF_LNK="+p, "SHELF_EXE="+exe, "SHELF_ICO="+icoPath)
+}
+
+type clipboardPayload struct {
+	Kind  string // "file" | "image" | "text" | "empty"
+	Paths []string
+	Text  string
+}
+
+func readWindowsClipboard() (clipboardPayload, error) {
+	stageDir := filepath.Join(os.TempDir(), "ShelfCopy")
+	_ = os.MkdirAll(stageDir, 0o755)
+	imgPath := filepath.Join(stageDir, "screenshot-"+time.Now().Format("20060102-150405")+".png")
+
+	script := `
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {
+  Write-Output "FILE"
+  foreach ($f in [System.Windows.Forms.Clipboard]::GetFileDropList()) { Write-Output $f }
+} elseif ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+  $img = [System.Windows.Forms.Clipboard]::GetImage()
+  $img.Save($env:SHELF_IMG, [System.Drawing.Imaging.ImageFormat]::Png)
+  Write-Output "IMAGE"
+  Write-Output $env:SHELF_IMG
+} elseif ([System.Windows.Forms.Clipboard]::ContainsText()) {
+  $t = [System.Windows.Forms.Clipboard]::GetText()
+  $b = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($t))
+  Write-Output "TEXT"
+  Write-Output $b
+} else {
+  Write-Output "EMPTY"
+}
+`
+	cmd := exec.Command("powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", script)
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	cmd.Env = append(os.Environ(), "SHELF_IMG="+imgPath)
+	out, err := cmd.Output()
+	if err != nil {
+		return clipboardPayload{}, err
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) == 0 {
+		return clipboardPayload{Kind: "empty"}, nil
+	}
+	kind := strings.TrimSpace(lines[0])
+	switch kind {
+	case "FILE":
+		var paths []string
+		for _, l := range lines[1:] {
+			if p := strings.TrimSpace(l); p != "" {
+				paths = append(paths, p)
+			}
+		}
+		if len(paths) == 0 {
+			return clipboardPayload{Kind: "empty"}, nil
+		}
+		return clipboardPayload{Kind: "file", Paths: paths}, nil
+	case "IMAGE":
+		if len(lines) < 2 {
+			return clipboardPayload{Kind: "empty"}, nil
+		}
+		return clipboardPayload{Kind: "image", Paths: []string{strings.TrimSpace(lines[1])}}, nil
+	case "TEXT":
+		if len(lines) < 2 {
+			return clipboardPayload{Kind: "empty"}, nil
+		}
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(lines[1]))
+		if err != nil {
+			return clipboardPayload{}, err
+		}
+		return clipboardPayload{Kind: "text", Text: string(raw)}, nil
+	default:
+		return clipboardPayload{Kind: "empty"}, nil
+	}
+}
+
+// registerPasteHotKey registers Ctrl+Alt+V globally on Windows and invokes onTrigger when pressed.
+func registerPasteHotKey(ctx context.Context, onTrigger func()) {
+	const (
+		modAlt     = 0x0001
+		modControl = 0x0002
+		modNoRep   = 0x4000
+		vkV        = 0x56
+		wmHotKey   = 0x0312
+		wmQuit     = 0x0012
+		hotKeyID   = 1
+	)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		tid, _, _ := procGetCurrentThreadId.Call()
+		ret, _, _ := procRegisterHotKey.Call(0, hotKeyID, modControl|modAlt|modNoRep, vkV)
+		if ret == 0 {
+			return
+		}
+		defer procUnregisterHotKey.Call(0, hotKeyID)
+
+		go func() {
+			<-ctx.Done()
+			_, _, _ = procPostThreadMessageW.Call(tid, wmQuit, 0, 0)
+		}()
+
+		type winMsg struct {
+			hwnd    uintptr
+			message uint32
+			wParam  uintptr
+			lParam  uintptr
+			time    uint32
+			pt      struct{ x, y int32 }
+		}
+		var msg winMsg
+		for {
+			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+			if int32(r) <= 0 {
+				break
+			}
+			if msg.message == wmHotKey && msg.wParam == hotKeyID {
+				go onTrigger()
+			}
+		}
+	}()
 }

@@ -4,8 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 
 	"github.com/energye/systray"
@@ -145,6 +148,7 @@ func main() {
 		mOpen := systray.AddMenuItem("Open Shelf", "Open the Shelf desktop window")
 		mBrowser := systray.AddMenuItem("Open in Browser", "Open "+localURL+" in default browser")
 		mCopy := systray.AddMenuItem("Copy Share URL", "Copy "+shareURL)
+		mPaste := systray.AddMenuItem("Paste Clipboard to Shelf (Ctrl+Alt+V)", "Drop clipboard files, screenshot, or text onto Shelf")
 		systray.AddSeparator()
 		mPIN := systray.AddMenuItemCheckbox(pinMenuTitle(au.PIN()), "Require a PIN on other devices", au.PIN() != "")
 		mGuestUp := systray.AddMenuItemCheckbox("Guests can upload", "Allow other devices to upload", au.GuestUpload())
@@ -206,6 +210,16 @@ func main() {
 		mOpen.Click(func() { win.Show() })
 		mBrowser.Click(func() { openBrowser(localURL) })
 		mCopy.Click(func() { copyToClipboard(shareURL) })
+		triggerPaste := func() {
+			summary, err := pasteClipboardToShelf(localURL)
+			if err != nil {
+				showNotification("Shelf Clipboard", err.Error())
+			} else {
+				showNotification("Shelved from Clipboard", summary)
+			}
+		}
+		mPaste.Click(triggerPaste)
+		registerPasteHotKey(ctx, triggerPaste)
 		mPIN.Click(func() {
 			if au.PIN() == "" {
 				pin := randomPIN()
@@ -397,4 +411,44 @@ func uploadFolder(baseURL, root string) error {
 		return fmt.Errorf("bundle upload failed (%s)", resp.Status)
 	}
 	return nil
+}
+
+func pasteClipboardToShelf(baseURL string) (string, error) {
+	clip, err := readWindowsClipboard()
+	if err != nil {
+		return "", err
+	}
+	switch clip.Kind {
+	case "file":
+		if err := sendPaths(baseURL, clip.Paths); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Added %d file(s) from clipboard", len(clip.Paths)), nil
+	case "image":
+		defer func() {
+			for _, p := range clip.Paths {
+				_ = os.Remove(p)
+			}
+		}()
+		if err := sendPaths(baseURL, clip.Paths); err != nil {
+			return "", err
+		}
+		return "Added screenshot from clipboard", nil
+	case "text":
+		if strings.TrimSpace(clip.Text) == "" {
+			return "", fmt.Errorf("clipboard is empty")
+		}
+		body, _ := json.Marshal(map[string]any{"text": clip.Text})
+		resp, err := http.Post(baseURL+"/api/note", "application/json", bytes.NewReader(body))
+		if err != nil {
+			return "", err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode >= 300 {
+			return "", fmt.Errorf("note upload failed (%s)", resp.Status)
+		}
+		return fmt.Sprintf("Added note (%d chars)", len([]rune(clip.Text))), nil
+	default:
+		return "", fmt.Errorf("clipboard is empty")
+	}
 }

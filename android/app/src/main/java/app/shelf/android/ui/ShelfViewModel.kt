@@ -46,6 +46,7 @@ data class ShelfUiState(
     val query: String = "",
     val uploadProgress: UploadProgress? = null,
     val pendingShare: SharePayload? = null,
+    val pendingClipboardPaste: Boolean = false,
     val toastMessage: String? = null,
     val revealedNotes: Map<String, String> = emptyMap(),
     val selectedIds: Set<String> = emptySet(),
@@ -358,12 +359,20 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addNote(text: String, maxHits: Int = 0) {
+    fun requestClipboardPaste() {
+        _ui.update { it.copy(pendingClipboardPaste = true) }
+    }
+
+    fun consumeClipboardPaste() {
+        _ui.update { it.copy(pendingClipboardPaste = false) }
+    }
+
+    fun addNote(text: String, maxHits: Int = 0, subKind: String = "", secret: Boolean = false) {
         val target = _ui.value.paired ?: return
         if (text.isBlank()) return
         viewModelScope.launch {
-            api.addNote(target.url, text.trim(), maxHits = maxHits).onSuccess {
-                showToast("Note added")
+            api.addNote(target.url, text.trim(), maxHits = maxHits, subKind = subKind, secret = secret).onSuccess {
+                showToast("Added to shelf")
                 refreshState()
             }.onFailure {
                 showToast(it.message ?: "Failed to add note")

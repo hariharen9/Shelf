@@ -85,6 +85,12 @@ func (a *appWindow) Show() {
 			}
 			return ""
 		})
+		_ = w.Bind("shelfPasteClipboard", func() string {
+			if _, err := pasteClipboardToShelf(a.url); err != nil {
+				return err.Error()
+			}
+			return ""
+		})
 		_ = w.Bind("shelfGetDesktopSettings", func() map[string]any {
 			return map[string]any{
 				"isDesktop":     true,

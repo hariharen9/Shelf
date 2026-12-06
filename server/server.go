@@ -152,6 +152,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/watch-folder/{id}", s.cfg.Auth.HostOnly(s.handleUnwatchFolder))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
 	mux.HandleFunc("POST /api/items/{id}/reveal", s.handleReveal)
+	mux.HandleFunc("GET /api/items/{id}/qr.png", s.handleItemQR)
 	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
 	mux.HandleFunc("DELETE /api/items", s.cfg.Auth.HostOnly(s.handleClear))
 	mux.HandleFunc("GET /dl/{id}", s.handleDownload)
@@ -441,6 +442,8 @@ func (s *Server) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text    string `json:"text"`
+		SubKind string `json:"subKind"`
+		Secret  bool   `json:"secret"`
 		TTL     int    `json:"ttl"`
 		MaxHits int    `json:"maxHits"`
 	}
@@ -449,7 +452,7 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from := netutil.DeviceName(r.UserAgent(), r.RemoteAddr)
-	it := s.cfg.Store.AddNote(in.Text, from, store.ParseTTL(in.TTL), in.MaxHits)
+	it := s.cfg.Store.AddStructuredNote(in.Text, in.SubKind, in.Secret, from, store.ParseTTL(in.TTL), in.MaxHits)
 	s.cfg.Hub.Emit(hub.Event{
 		Type:  hub.EventNote,
 		Actor: it.From,
@@ -787,5 +790,35 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "max-age=3600")
+	_, _ = w.Write(png)
+}
+
+func (s *Server) handleItemQR(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.cfg.Store.Get(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	payload := s.cfg.ShareURL + "/dl/" + it.ID
+	if it.Kind == store.KindNote {
+		if it.MaxHits > 0 {
+			http.Error(w, "one-time notes cannot be exported as QR", http.StatusForbidden)
+			return
+		}
+		payload = it.Text
+	}
+	q, err := qrcode.New(payload, qrcode.Medium)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	q.DisableBorder = true
+	png, err := q.PNG(320)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(png)
 }

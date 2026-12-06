@@ -1,6 +1,12 @@
 package app.shelf.android.ui
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.media.MediaRecorder
+import android.os.Build
+import android.provider.ContactsContract
+import kotlinx.coroutines.delay
+import java.io.File
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,10 +44,32 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.shelf.android.R
 import app.shelf.android.data.ShelfApiClient
-import app.shelf.android.model.BundleFile
-import app.shelf.android.model.SharePayload
-import app.shelf.android.model.ShelfItem
+import app.shelf.android.model.*
 import java.util.Locale
+
+@Composable
+private fun ItemQrImage(
+    url: String,
+    api: ShelfApiClient,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val bmp by produceState<Bitmap?>(null, url) {
+        value = api.fetchUrlBitmap(url)
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp!!.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+        )
+    } else {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -195,11 +223,78 @@ fun ItemDetailSheet(
                             }
                             item.kind == "note" -> {
                                 val noteText = (revealedText ?: item.text).trim()
-                                Box(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                                    if (noteText.isBlank() && item.maxHits > 0) {
-                                        Text("Hidden one-time note — tap Reveal below.", color = ShelfColors.Muted, fontSize = 13.sp)
-                                    } else {
-                                        Text(noteText, color = ShelfColors.Text, fontSize = 13.sp, fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                                val subKind = effectiveSubKind(item, noteText)
+                                val wifi = if (subKind == "wifi") parseWifiPayload(noteText) else null
+                                val vcard = if (subKind == "vcard") parseVCardPayload(noteText) else null
+                                var showSecret by remember(item.id) { mutableStateOf(false) }
+                                var showQr by remember(item.id) { mutableStateOf(false) }
+
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    when {
+                                        noteText.isBlank() && item.maxHits > 0 -> {
+                                            Text("Hidden one-time note — tap Reveal below.", color = ShelfColors.Muted, fontSize = 13.sp)
+                                        }
+                                        wifi != null -> {
+                                            Text("Wi-Fi Network: ${wifi.ssid}", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                            Text("Security: ${wifi.auth}", color = ShelfColors.Muted, fontSize = 12.sp)
+                                            if (wifi.pass.isNotBlank()) {
+                                                Text(
+                                                    if (showSecret) "Password: ${wifi.pass}" else "Password: ••••••••••",
+                                                    color = ShelfColors.Text,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 12.5.sp
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (wifi.pass.isNotBlank()) {
+                                                    TextButton(onClick = { showSecret = !showSecret }) {
+                                                        Text(if (showSecret) "Hide password" else "Show password")
+                                                    }
+                                                }
+                                                TextButton(onClick = { showQr = !showQr }) {
+                                                    Text(if (showQr) "Hide QR" else "Show Wi-Fi QR")
+                                                }
+                                            }
+                                            if (showQr) {
+                                                ItemQrImage(
+                                                    url = "${baseUrl.trimEnd('/')}/api/items/${item.id}/qr.png",
+                                                    api = api,
+                                                    contentDescription = "Wi-Fi QR",
+                                                    modifier = Modifier.size(200.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(8.dp)
+                                                )
+                                            }
+                                        }
+                                        vcard != null -> {
+                                            Text("Contact: ${vcard.fn.ifBlank { "vCard" }}", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                            if (vcard.tel.isNotBlank()) Text("Phone: ${vcard.tel}", color = ShelfColors.Muted, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
+                                            if (vcard.email.isNotBlank()) Text("Email: ${vcard.email}", color = ShelfColors.Muted, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
+                                            TextButton(onClick = { showQr = !showQr }) {
+                                                Text(if (showQr) "Hide QR" else "Show Contact QR")
+                                            }
+                                            if (showQr) {
+                                                ItemQrImage(
+                                                    url = "${baseUrl.trimEnd('/')}/api/items/${item.id}/qr.png",
+                                                    api = api,
+                                                    contentDescription = "Contact QR",
+                                                    modifier = Modifier.size(200.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(8.dp)
+                                                )
+                                            }
+                                        }
+                                        (item.secret || subKind == "secret") && item.maxHits == 0 -> {
+                                            Text(
+                                                if (showSecret) noteText else "••••••••••••••••••••",
+                                                color = ShelfColors.Text,
+                                                fontSize = 13.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                lineHeight = 19.sp
+                                            )
+                                            TextButton(onClick = { showSecret = !showSecret }) {
+                                                Text(if (showSecret) "Hide secret" else "Reveal secret")
+                                            }
+                                        }
+                                        else -> {
+                                            Text(noteText, color = ShelfColors.Text, fontSize = 13.sp, fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                                        }
                                     }
                                 }
                             }
@@ -257,28 +352,81 @@ fun ItemDetailSheet(
             // Primary CTA
             Spacer(Modifier.height(16.dp))
             val noteText = (revealedText ?: item.text).trim()
+            val subKind = effectiveSubKind(item, noteText)
+            val wifi = if (item.kind == "note" && subKind == "wifi") parseWifiPayload(noteText) else null
+            val vcard = if (item.kind == "note" && subKind == "vcard") parseVCardPayload(noteText) else null
+            val context = LocalContext.current
+
             if (item.kind == "note") {
-                if (noteText.isBlank() && item.maxHits > 0) {
-                    Button(
-                        onClick = onRevealNote,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
-                    ) {
-                        Icon(Icons.Outlined.Visibility, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Reveal one-time note", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                when {
+                    noteText.isBlank() && item.maxHits > 0 -> {
+                        Button(
+                            onClick = onRevealNote,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                        ) {
+                            Icon(Icons.Outlined.Visibility, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Reveal one-time note", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        }
                     }
-                } else {
-                    Button(
-                        onClick = { onCopyText(noteText); onDismiss() },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Copy note", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    subKind == "url" -> {
+                        Button(
+                            onClick = { onOpenUrl(noteText); onDismiss() },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open in browser", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        }
+                    }
+                    wifi != null -> {
+                        Button(
+                            onClick = { onCopyText(wifi.pass.ifBlank { wifi.ssid }); onDismiss() },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                        ) {
+                            Icon(Icons.Outlined.Wifi, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (wifi.pass.isNotBlank()) "Copy Wi-Fi password" else "Copy network name", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        }
+                    }
+                    vcard != null -> {
+                        Button(
+                            onClick = {
+                                val intent = Intent(ContactsContract.Intents.Insert.ACTION).apply {
+                                    type = ContactsContract.RawContacts.CONTENT_TYPE
+                                    if (vcard.fn.isNotBlank()) putExtra(ContactsContract.Intents.Insert.NAME, vcard.fn)
+                                    if (vcard.tel.isNotBlank()) putExtra(ContactsContract.Intents.Insert.PHONE, vcard.tel)
+                                    if (vcard.email.isNotBlank()) putExtra(ContactsContract.Intents.Insert.EMAIL, vcard.email)
+                                }
+                                runCatching { context.startActivity(intent) }
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                        ) {
+                            Icon(Icons.Outlined.PersonAdd, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Save contact", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        }
+                    }
+                    else -> {
+                        Button(
+                            onClick = { onCopyText(noteText); onDismiss() },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Copy note", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        }
                     }
                 }
             } else {
@@ -578,11 +726,25 @@ fun ShareToShelfSheet(
 @Composable
 fun NewNoteSheet(
     onDismiss: () -> Unit,
-    onAdd: (text: String, burn: Boolean) -> Unit
+    onAdd: (text: String, burn: Boolean, subKind: String, secret: Boolean) -> Unit
 ) {
     val accent = shelfAccent()
+    var mode by remember { mutableStateOf("note") } // "note" | "wifi" | "vcard"
     var text by remember { mutableStateOf("") }
+    var wfSsid by remember { mutableStateOf("") }
+    var wfPass by remember { mutableStateOf("") }
+    var wfAuth by remember { mutableStateOf("WPA") }
+    var vcName by remember { mutableStateOf("") }
+    var vcPhone by remember { mutableStateOf("") }
+    var vcEmail by remember { mutableStateOf("") }
     var burn by remember { mutableStateOf(false) }
+    var secret by remember { mutableStateOf(false) }
+
+    val canSubmit = when (mode) {
+        "wifi" -> wfSsid.isNotBlank()
+        "vcard" -> vcName.isNotBlank() || vcPhone.isNotBlank() || vcEmail.isNotBlank()
+        else -> text.isNotBlank()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -596,26 +758,99 @@ fun NewNoteSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 4.dp)
         ) {
-            Text("New note", color = ShelfColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text("Paste a link, snippet, or note…", color = ShelfColors.Muted) },
-                minLines = 4,
-                maxLines = 8,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = ShelfColors.SurfaceAlt,
-                    unfocusedContainerColor = ShelfColors.SurfaceAlt,
-                    focusedBorderColor = accent,
-                    unfocusedBorderColor = ShelfColors.Border,
-                    focusedTextColor = ShelfColors.Text,
-                    unfocusedTextColor = ShelfColors.Text
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Text("Add to shelf", color = ShelfColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("note" to "Note / Link", "wifi" to "Wi-Fi QR", "vcard" to "Contact").forEach { (id, lbl) ->
+                    FilterChip(
+                        selected = mode == id,
+                        onClick = { mode = id },
+                        label = { Text(lbl, fontSize = 12.5.sp) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            when (mode) {
+                "wifi" -> {
+                    OutlinedTextField(
+                        value = wfSsid,
+                        onValueChange = { wfSsid = it },
+                        label = { Text("Network name (SSID)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = wfPass,
+                        onValueChange = { wfPass = it },
+                        label = { Text("Password (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("WPA", "WEP", "nopass").forEach { a ->
+                            FilterChip(
+                                selected = wfAuth == a,
+                                onClick = { wfAuth = a },
+                                label = { Text(if (a == "nopass") "Open" else a, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                }
+                "vcard" -> {
+                    OutlinedTextField(
+                        value = vcName,
+                        onValueChange = { vcName = it },
+                        label = { Text("Full name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = vcPhone,
+                        onValueChange = { vcPhone = it },
+                        label = { Text("Phone") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = vcEmail,
+                        onValueChange = { vcEmail = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                else -> {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = { Text("Paste a link, snippet, .env secret, or note…", color = ShelfColors.Muted) },
+                        minLines = 4,
+                        maxLines = 8,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = ShelfColors.SurfaceAlt,
+                            unfocusedContainerColor = ShelfColors.SurfaceAlt,
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = ShelfColors.Border,
+                            focusedTextColor = ShelfColors.Text,
+                            unfocusedTextColor = ShelfColors.Text
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
+            SheetSwitchRow(
+                icon = Icons.Outlined.Lock,
+                title = "Mask secret",
+                subtitle = "Hide text on screen until revealed",
+                checked = secret,
+                onChecked = { secret = it }
+            )
             SheetSwitchRow(
                 icon = Icons.Outlined.LocalFireDepartment,
                 title = "Burn after pull",
@@ -625,8 +860,22 @@ fun NewNoteSheet(
             )
             Spacer(Modifier.height(12.dp))
             Button(
-                onClick = { onAdd(text, burn) },
-                enabled = text.isNotBlank(),
+                onClick = {
+                    val finalText = when (mode) {
+                        "wifi" -> "WIFI:T:$wfAuth;S:${wfSsid.trim()};P:${if (wfAuth == "nopass") "" else wfPass};;"
+                        "vcard" -> buildList {
+                            add("BEGIN:VCARD")
+                            add("VERSION:3.0")
+                            if (vcName.isNotBlank()) add("FN:${vcName.trim()}")
+                            if (vcPhone.isNotBlank()) add("TEL:${vcPhone.trim()}")
+                            if (vcEmail.isNotBlank()) add("EMAIL:${vcEmail.trim()}")
+                            add("END:VCARD")
+                        }.joinToString("\n")
+                        else -> text
+                    }
+                    onAdd(finalText, burn, if (mode == "note") "" else mode, secret)
+                },
+                enabled = canSubmit,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
@@ -634,6 +883,126 @@ fun NewNoteSheet(
                 Icon(Icons.Outlined.ArrowUpward, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Add to shelf", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceMemoSheet(
+    onDismiss: () -> Unit,
+    onRecorded: (File) -> Unit
+) {
+    val context = LocalContext.current
+    val accent = shelfAccent()
+    var recording by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableStateOf(0) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val outFile = remember {
+        File(context.cacheDir, "voice-memo-${System.currentTimeMillis()}.m4a")
+    }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+
+    DisposableEffect(Unit) {
+        val r = runCatching {
+            val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            mr.setOutputFile(outFile.absolutePath)
+            mr.prepare()
+            mr.start()
+            mr
+        }.onFailure {
+            errorMsg = it.message ?: "Could not start microphone"
+        }.getOrNull()
+        recorder = r
+        recording = r != null
+        onDispose {
+            runCatching { r?.stop() }
+            runCatching { r?.release() }
+        }
+    }
+
+    LaunchedEffect(recording) {
+        while (recording) {
+            delay(1000)
+            elapsedSec++
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = {
+            runCatching { recorder?.stop() }
+            runCatching { recorder?.release() }
+            outFile.delete()
+            onDismiss()
+        },
+        containerColor = ShelfColors.Surface,
+        contentColor = ShelfColors.Text,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Outlined.Mic, contentDescription = null, tint = if (recording) Color(0xFFEF4444) else accent, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (errorMsg != null) errorMsg!! else "Recording voice memo…",
+                color = ShelfColors.Text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            val mm = (elapsedSec / 60).toString().padStart(2, '0')
+            val ss = (elapsedSec % 60).toString().padStart(2, '0')
+            Text("$mm:$ss", color = ShelfColors.Muted, fontSize = 28.sp, fontFamily = FontFamily.Monospace)
+            Spacer(Modifier.height(18.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        recording = false
+                        runCatching { recorder?.stop() }
+                        runCatching { recorder?.release() }
+                        outFile.delete()
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    enabled = recording,
+                    onClick = {
+                        recording = false
+                        runCatching { recorder?.stop() }
+                        runCatching { recorder?.release() }
+                        recorder = null
+                        if (outFile.exists() && outFile.length() > 0) {
+                            onRecorded(outFile)
+                        } else {
+                            outFile.delete()
+                            onDismiss()
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                ) {
+                    Text("Stop & Shelf", fontWeight = FontWeight.SemiBold)
+                }
             }
             Spacer(Modifier.height(16.dp))
         }

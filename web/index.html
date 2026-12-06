@@ -243,6 +243,17 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 .mb p{color:var(--mu);font-size:13.5px;margin-top:6px;line-height:1.5}
 .mpre{margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--ln);background:var(--p2);font:13px/1.55 "Geist Mono",monospace;white-space:pre-wrap;word-break:break-word;max-height:42vh;overflow:auto}
 .mfoot{display:flex;justify-content:flex-end;gap:8px;padding:0 22px 18px}
+.nmodes{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.nmodes button{padding:5px 11px;border-radius:8px;border:1px solid var(--ln2);background:var(--p2);color:var(--mu);font-size:12.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.nmodes button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.nform{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.nform input,.nform select{height:36px;padding:0 11px;border-radius:9px;border:1px solid var(--ln2);background:var(--p2);color:var(--tx);font-size:13px;outline:none}
+.nform input:focus,.nform select:focus{border-color:var(--ac)}
+.btn.rec{background:#ef4444;color:#fff;border-color:#ef4444}
+.th.url{background:color-mix(in srgb,#3b82f6 14%,var(--p2));color:#3b82f6;border-color:color-mix(in srgb,#3b82f6 35%,transparent)}
+.th.wifi{background:color-mix(in srgb,#10b981 14%,var(--p2));color:#10b981;border-color:color-mix(in srgb,#10b981 35%,transparent)}
+.th.vcard{background:color-mix(in srgb,#8b5cf6 14%,var(--p2));color:#8b5cf6;border-color:color-mix(in srgb,#8b5cf6 35%,transparent)}
+.th.sec{background:color-mix(in srgb,#f59e0b 14%,var(--p2));color:#f59e0b;border-color:color-mix(in srgb,#f59e0b 35%,transparent)}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,90px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:11px;font-weight:500;z-index:70;transition:.35s cubic-bezier(.2,1.3,.4,1);display:flex;gap:8px;align-items:center}.toast.on{transform:translate(-50%,0)}
 .toast.bad{background:var(--bad);color:#fff}
 .ft{max-width:1180px;width:100%;margin:0 auto;padding:14px 24px 20px;border-top:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mu)}
@@ -332,6 +343,11 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 <symbol id="lk" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
 <symbol id="co" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
 <symbol id="wf" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.01"/></symbol>
+<symbol id="cam" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></symbol>
+<symbol id="ext" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M20 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4"/></symbol>
+<symbol id="usr" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+<symbol id="clip" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/></symbol>
 </defs></svg>
 
 <div class="veil" id="veil">Drop files or folders to add to Shelf</div>
@@ -392,12 +408,44 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
       <div class="zone" id="zone"><div><div class="up"><svg class="i"><use href="#up"/></svg></div><b id="zt">Drag &amp; drop files or folders here</b><small>or click to browse files</small></div></div>
       <input type="file" id="pick" multiple hidden>
       <input type="file" id="pickdir" webkitdirectory directory multiple hidden>
+      <input type="file" id="pickcam" accept="image/*" capture="environment" hidden>
       <div class="ups" id="ups"></div>
-      <div class="foot"><button class="btn" id="choosefolder" type="button"><svg class="i"><use href="#fo"/></svg>Choose folder</button><span>Files over 8 MB upload in resumable 4 MiB chunks</span></div>
+      <div class="foot" style="flex-wrap:wrap;gap:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="choosefolder" type="button"><svg class="i"><use href="#fo"/></svg>Folder</button>
+          <button class="btn" id="snapbtn" type="button"><svg class="i"><use href="#cam"/></svg>Snap</button>
+          <button class="btn" id="recbtn" type="button"><svg class="i"><use href="#mic"/></svg><span>Voice memo</span></button>
+          <button class="btn" id="pastebtn" type="button"><svg class="i"><use href="#clip"/></svg>Paste</button>
+        </div>
+        <span>Ctrl+V pastes files, screenshots &amp; notes</span>
+      </div>
     </div>
     <div class="pane" id="pt">
-      <textarea id="txt" placeholder="Paste a link, snippet, or note…"></textarea>
-      <div class="foot"><span><kbd>Ctrl</kbd> <kbd>Enter</kbd> to add</span><button class="btn pri lg" id="addt" type="button">Add text</button></div>
+      <div class="nmodes" id="nmodes">
+        <button type="button" class="on" data-m="note"><svg class="i"><use href="#tx"/></svg>Note / Link</button>
+        <button type="button" data-m="wifi"><svg class="i"><use href="#wf"/></svg>Wi-Fi QR</button>
+        <button type="button" data-m="vcard"><svg class="i"><use href="#usr"/></svg>Contact</button>
+      </div>
+      <div id="nmNote">
+        <textarea id="txt" placeholder="Paste a link, snippet, .env secret, or note…"></textarea>
+      </div>
+      <div id="nmWifi" class="nform" hidden>
+        <input id="wfSsid" type="text" placeholder="Network name (SSID)">
+        <input id="wfPass" type="text" placeholder="Password (leave blank if open)">
+        <select id="wfAuth"><option value="WPA">WPA / WPA2 / WPA3</option><option value="WEP">WEP</option><option value="nopass">Open (no password)</option></select>
+      </div>
+      <div id="nmVcard" class="nform" hidden>
+        <input id="vcName" type="text" placeholder="Full name">
+        <input id="vcPhone" type="tel" placeholder="Phone number">
+        <input id="vcEmail" type="email" placeholder="Email address" style="grid-column:1/-1">
+      </div>
+      <div class="foot">
+        <div style="display:flex;gap:14px;align-items:center">
+          <label class="ck"><input type="checkbox" id="sec"><s><svg class="i"><use href="#ck"/></svg></s><svg class="i"><use href="#lk"/></svg>Mask secret</label>
+          <span class="hide-sm"><kbd>Ctrl</kbd> <kbd>Enter</kbd> to add</span>
+        </div>
+        <button class="btn pri lg" id="addt" type="button">Add to shelf</button>
+      </div>
     </div>
     <div class="pane" id="pl">
       <div class="lsgrid">
@@ -626,7 +674,15 @@ const previewKind=n=>{const e=(n.split(".").pop()||"").toLowerCase();
   return""};
 
 const thumbInfo=it=>{
-  if(it.kind==="note")return{cls:it.maxHits?"fire":"note",lbl:it.maxHits?"🔥":"TXT"};
+  if(it.kind==="note"){
+    if(it.maxHits)return{cls:"fire",lbl:"🔥"};
+    const sk=it.subKind||"";
+    if(sk==="url")return{cls:"url",lbl:"URL"};
+    if(sk==="wifi")return{cls:"wifi",lbl:"WIFI"};
+    if(sk==="vcard")return{cls:"vcard",lbl:"CARD"};
+    if(sk==="secret"||it.secret)return{cls:"sec",lbl:"KEY"};
+    return{cls:"note",lbl:"TXT"};
+  }
   if(it.kind==="bundle")return{cls:"zip",lbl:"ZIP"};
   const e=(it.name.split(".").pop()||"").toLowerCase();
   if(e==="pdf")return{cls:"pdf",lbl:"PDF"};
@@ -911,6 +967,28 @@ function readDirEntry(entry,prefix,out){
   });
 }
 
+function parseWifi(t){
+  const m=/^WIFI:(.*)$/i.exec(t.trim());if(!m)return null;
+  const parts=m[1].split(";");const out={ssid:"",pass:"",auth:"WPA"};
+  for(const p of parts){
+    if(p.startsWith("S:"))out.ssid=p.slice(2);
+    else if(p.startsWith("P:"))out.pass=p.slice(2);
+    else if(p.startsWith("T:"))out.auth=p.slice(2)||"nopass";
+  }
+  return out.ssid?out:null;
+}
+function parseVCard(t){
+  if(!/^BEGIN:VCARD/i.test(t.trim()))return null;
+  const out={fn:"",tel:"",email:""};
+  for(const line of t.split(/\r?\n/)){
+    const u=line.toUpperCase();
+    if(u.startsWith("FN:"))out.fn=line.slice(3).trim();
+    else if(u.startsWith("TEL")&&line.includes(":"))out.tel=out.tel||line.split(":").slice(1).join(":").trim();
+    else if(u.startsWith("EMAIL")&&line.includes(":"))out.email=out.email||line.split(":").slice(1).join(":").trim();
+  }
+  return out;
+}
+
 function buildRow(it,me){
   const th=h("div","th");
   if(it.img&&!it.maxHits){
@@ -933,14 +1011,31 @@ function buildRow(it,me){
   if(it.watching){const wEl=h("span","tag live",h("i","ldot"),"LIVE · v"+(it.version||1));addM(wEl,false)}
 
   const trimmedNote=it.kind==="note"?(it.text||"").trim():"";
-  const isURL=it.kind==="note"&&!it.maxHits&&/^https?:\/\/\S+$/i.test(trimmedNote);
-  const hasMoreNote=it.kind==="note"&&!it.maxHits&&(trimmedNote.includes("\n")||trimmedNote.length>72);
+  const subKind=it.kind==="note"?(it.subKind||( /^https?:\/\/\S+$/i.test(trimmedNote)?"url":/^wifi:/i.test(trimmedNote)?"wifi":/^BEGIN:VCARD/i.test(trimmedNote)?"vcard":"")):"";
+  const isSecret=it.kind==="note"&&!it.maxHits&&(!!it.secret||subKind==="secret");
+  const isURL=it.kind==="note"&&!it.maxHits&&subKind==="url";
+  const wifiInfo=subKind==="wifi"&&!it.maxHits?parseWifi(trimmedNote):null;
+  const vcardInfo=subKind==="vcard"&&!it.maxHits?parseVCard(trimmedNote):null;
+  const hasMoreNote=it.kind==="note"&&!it.maxHits&&!isSecret&&!wifiInfo&&!vcardInfo&&(trimmedNote.includes("\n")||trimmedNote.length>72);
   const canPreview=it.kind==="file"&&!it.maxHits&&!!previewKind(it.name);
 
   const openNoteModal=()=>{
-    $("#rmTitle").textContent="Text Note";$("#rmSub").textContent=(it.from?it.from+" · ":"")+ago(now()-it.time);
+    $("#rmTitle").textContent=isSecret?"Secret Note":"Text Note";$("#rmSub").textContent=(it.from?it.from+" · ":"")+ago(now()-it.time);
     $("#rmText").textContent=trimmedNote;$("#rmCopy").onclick=()=>copy(it.text,$("#rmCopy"));
     $("#rmodal").classList.add("on");$("#scrim").classList.add("on");
+  };
+  const openItemQR=label=>{
+    $("#pmTitle").textContent=label;$("#pmSub").textContent="Scan with any phone camera";
+    $("#pmDl").hidden=true;
+    const img=h("img");img.src="/api/items/"+it.id+"/qr.png";img.alt=label;img.style.background="#fff";img.style.padding="12px";img.style.borderRadius="12px";
+    $("#pv").replaceChildren(img);
+    $("#pmodal").classList.add("on");$("#scrim").classList.add("on");
+  };
+  const dlVCard=()=>{
+    const blob=new Blob([trimmedNote],{type:"text/vcard"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download=(vcardInfo&&vcardInfo.fn?vcardInfo.fn.replace(/[^a-z0-9_-]+/gi,"_"):"contact")+".vcf";
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   };
   const revealNote=async btn=>{
     const r=await api("POST","/api/items/"+it.id+"/reveal");if(!r.ok)return;
@@ -954,6 +1049,8 @@ function buildRow(it,me){
     if(it.kind==="note"){
       if(it.maxHits)revealNote();
       else if(isURL)window.open(trimmedNote,"_blank","noopener,noreferrer");
+      else if(wifiInfo)openItemQR("Wi-Fi · "+(wifiInfo.ssid||"Network"));
+      else if(vcardInfo)openItemQR("Contact · "+(vcardInfo.fn||"vCard"));
       else openNoteModal();
     }else if(it.kind==="bundle"){
       const subEl=card.querySelector(".sub");
@@ -975,6 +1072,33 @@ function buildRow(it,me){
       const b=h("button","btn fire");b.innerHTML=ic("eye")+"<span>Reveal &amp; Copy</span>";
       b.onclick=e=>{e.stopPropagation();revealNote(b)};
       acts.append(b);
+    }else if(isURL){
+      const o=h("a","btn pri");o.href=trimmedNote;o.target="_blank";o.rel="noopener noreferrer";o.innerHTML=ic("ext")+"<span>Open</span>";
+      o.onclick=e=>e.stopPropagation();
+      const b=h("button","btn");b.innerHTML=ic("cp")+"<span>Copy</span>";
+      b.onclick=e=>{e.stopPropagation();copy(it.text,b)};
+      acts.append(o,b);
+    }else if(wifiInfo){
+      const q=h("button","btn pri");q.innerHTML=ic("qr")+"<span>QR</span>";
+      q.onclick=e=>{e.stopPropagation();openItemQR("Wi-Fi · "+(wifiInfo.ssid||"Network"))};
+      acts.append(q);
+      if(wifiInfo.pass){
+        const b=h("button","btn");b.innerHTML=ic("cp")+"<span>Pass</span>";
+        b.onclick=e=>{e.stopPropagation();copy(wifiInfo.pass,b)};
+        acts.append(b);
+      }
+    }else if(vcardInfo){
+      const d=h("button","btn pri");d.innerHTML=ic("dl")+"<span>.vcf</span>";
+      d.onclick=e=>{e.stopPropagation();dlVCard()};
+      const q=h("button","btn");q.innerHTML=ic("qr")+"<span>QR</span>";
+      q.onclick=e=>{e.stopPropagation();openItemQR("Contact · "+(vcardInfo.fn||"vCard"))};
+      acts.append(d,q);
+    }else if(isSecret){
+      const rev=h("button","btn");rev.innerHTML=ic("eye")+"<span>Reveal</span>";
+      rev.onclick=e=>{e.stopPropagation();openNoteModal()};
+      const b=h("button","btn pri");b.innerHTML=ic("cp")+"<span>Copy</span>";
+      b.onclick=e=>{e.stopPropagation();copy(it.text,b)};
+      acts.append(rev,b);
     }else{
       const b=h("button","btn pri");b.innerHTML=ic("cp")+"<span>Copy</span>";
       b.onclick=e=>{e.stopPropagation();copy(it.text,b)};
@@ -1004,8 +1128,9 @@ function buildRow(it,me){
       addAct("ch",isOpen?"Hide files":"Show files",doDefaultAction);
     }
     if(it.kind==="note"){
-      if(isURL)addAct("eye","Open link",()=>window.open(trimmedNote,"_blank","noopener,noreferrer"));
+      if(isURL)addAct("ext","Open link",()=>window.open(trimmedNote,"_blank","noopener,noreferrer"));
       else if(!it.maxHits)addAct("eye","View full note",openNoteModal);
+      if(!it.maxHits)addAct("qr","Show QR",()=>openItemQR("Note QR"));
       if(!it.maxHits)addAct("cp","Copy text",()=>copy(it.text));
     }else if(!it.maxHits){
       addAct("cp","Copy",()=>copyFileItem(it));
@@ -1030,7 +1155,14 @@ function buildRow(it,me){
   acts.append(more);
 
   const firstLine=trimmedNote.split(/\r?\n/).find(l=>l.trim())||"Text note";
-  const title=it.kind==="note"?(it.maxHits?"One-time secret note":firstLine.slice(0,72)):it.name;
+  let title=it.name;
+  if(it.kind==="note"){
+    if(it.maxHits)title="One-time secret note";
+    else if(isSecret)title="•••••••••••• (Secret note)";
+    else if(wifiInfo)title="Wi-Fi · "+(wifiInfo.ssid||"Network")+(wifiInfo.auth&&wifiInfo.auth!=="nopass"?" ("+wifiInfo.auth+")":" (Open)");
+    else if(vcardInfo)title="Contact · "+(vcardInfo.fn||vcardInfo.tel||vcardInfo.email||"vCard");
+    else title=firstLine.slice(0,72);
+  }
   const inf=h("div","inf",h("div","nm",title),mt);
   inf.style.cursor=(canPreview||it.kind==="bundle"||it.kind==="note")?"pointer":"default";
   inf.onclick=()=>{if(selectedIds.size){togglePick()}else{doDefaultAction()}};
@@ -1209,10 +1341,35 @@ $("#copyurl").onclick=()=>copy(S.me.url,$("#copyurl"));
 $("#gu").onchange=e=>api("POST","/api/settings",{guestUpload:e.target.checked}).then(refresh);
 $("#gd").onchange=e=>api("POST","/api/settings",{guestDelete:e.target.checked}).then(refresh);
 
+let noteMode="note";
+$("#nmodes").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  noteMode=b.dataset.m;
+  [...$("#nmodes").children].forEach(x=>x.classList.toggle("on",x===b));
+  $("#nmNote").hidden=noteMode!=="note";
+  $("#nmWifi").hidden=noteMode!=="wifi";
+  $("#nmVcard").hidden=noteMode!=="vcard";
+};
 $("#addt").onclick=async()=>{
-  const text=$("#txt").value;if(!text.trim())return;
-  const r=await api("POST","/api/note",{text,ttl:+ttlVal,maxHits:$("#burn").checked?1:0});
-  if(r.ok){$("#txt").value="";refresh();toast("Text added")}
+  let text="",subKind="";
+  if(noteMode==="wifi"){
+    const ssid=$("#wfSsid").value.trim(),pass=$("#wfPass").value,auth=$("#wfAuth").value;
+    if(!ssid){toast("Enter a Wi-Fi network name",true);return}
+    text=`WIFI:T:${auth};S:${ssid};P:${auth==="nopass"?"":pass};;`;subKind="wifi";
+  }else if(noteMode==="vcard"){
+    const fn=$("#vcName").value.trim(),tel=$("#vcPhone").value.trim(),email=$("#vcEmail").value.trim();
+    if(!fn&&!tel&&!email){toast("Enter a name, phone, or email",true);return}
+    text=["BEGIN:VCARD","VERSION:3.0",fn?"FN:"+fn:"",tel?"TEL:"+tel:"",email?"EMAIL:"+email:"","END:VCARD"].filter(Boolean).join("\n");
+    subKind="vcard";
+  }else{
+    text=$("#txt").value;if(!text.trim())return;
+  }
+  const secret=$("#sec").checked;
+  const r=await api("POST","/api/note",{text,subKind,secret,ttl:+ttlVal,maxHits:$("#burn").checked?1:0});
+  if(r.ok){
+    $("#txt").value="";$("#wfSsid").value="";$("#wfPass").value="";$("#vcName").value="";$("#vcPhone").value="";$("#vcEmail").value="";$("#sec").checked=false;
+    refresh();toast("Added to shelf");
+  }
 };
 $("#txt").onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter")$("#addt").click()};
 
@@ -1225,6 +1382,59 @@ $("#choosefolder").onclick=async()=>{
     catch(err){if(err&&err.name==="AbortError")return}
   }
   $("#pickdir").click();
+};
+$("#snapbtn").onclick=()=>$("#pickcam").click();
+$("#pickcam").onchange=e=>{handleFiles(e.target.files,false);e.target.value=""};
+let rec=null,recChunks=[],recTimer=null,recSec=0;
+$("#recbtn").onclick=async()=>{
+  if(rec&&rec.state==="recording"){rec.stop();return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("Microphone unavailable in this browser",true);return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recChunks=[];recSec=0;
+    const mime=MediaRecorder.isTypeSupported("audio/webm")?"audio/webm":"audio/mp4";
+    rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)recChunks.push(e.data)};
+    rec.onstop=()=>{
+      clearInterval(recTimer);stream.getTracks().forEach(t=>t.stop());
+      $("#recbtn").classList.remove("rec");$("#recbtn span").textContent="Voice memo";
+      const blob=new Blob(recChunks,{type:rec.mimeType||"audio/webm"});
+      const ext=(rec.mimeType||"").includes("mp4")?"m4a":"webm";
+      const ts=new Date().toISOString().replace(/[:.]/g,"-").slice(0,19);
+      if(blob.size)upload(new File([blob],`voice-memo-${ts}.${ext}`,{type:blob.type}));
+    };
+    rec.start();
+    $("#recbtn").classList.add("rec");
+    const upd=()=>{const m=String(Math.floor(recSec/60)).padStart(2,"0"),s=String(recSec%60).padStart(2,"0");$("#recbtn span").textContent=`Stop ${m}:${s}`};
+    upd();recTimer=setInterval(()=>{recSec++;upd()},1000);
+  }catch(err){toast("Microphone permission denied",true)}
+};
+$("#pastebtn").onclick=async()=>{
+  if(window.shelfPasteClipboard){const err=await window.shelfPasteClipboard();if(err)toast(err,true);else{refresh();toast("Shelved from clipboard")}return}
+  if(navigator.clipboard&&navigator.clipboard.read){
+    try{
+      const items=await navigator.clipboard.read();
+      for(const ci of items){
+        const imgType=ci.types.find(t=>t.startsWith("image/"));
+        if(imgType){
+          const blob=await ci.getType(imgType);const ext=imgType.split("/")[1]||"png";
+          const ts=new Date().toISOString().replace(/[:.]/g,"-").slice(0,19);
+          upload(new File([blob],`screenshot-${ts}.${ext}`,{type:imgType}));return;
+        }
+        if(ci.types.includes("text/plain")){
+          const t=await(await ci.getType("text/plain")).text();
+          if(t.trim()){const r=await api("POST","/api/note",{text:t,ttl:+ttlVal,maxHits:$("#burn").checked?1:0});if(r.ok){refresh();toast("Pasted note from clipboard")}return}
+        }
+      }
+    }catch(e){}
+  }
+  if(navigator.clipboard&&navigator.clipboard.readText){
+    try{
+      const t=await navigator.clipboard.readText();
+      if(t.trim()){const r=await api("POST","/api/note",{text:t,ttl:+ttlVal,maxHits:$("#burn").checked?1:0});if(r.ok){refresh();toast("Pasted note from clipboard")}return}
+    }catch(e){}
+  }
+  toast("Press Ctrl+V to paste from clipboard",true);
 };
 $("#pick").onchange=e=>{handleFiles(e.target.files,false);e.target.value=""};
 $("#pickdir").onchange=e=>{handleFiles(e.target.files,true);e.target.value=""};
@@ -1298,7 +1508,32 @@ addEventListener("drop",async e=>{
   if(entries.some(en=>en.isDirectory)){const fs=[];for(const en of entries)await readDirEntry(en,"",fs);handleFiles(fs,true);return}
   handleFiles(e.dataTransfer.files,false);
 });
-addEventListener("paste",e=>{const fs=[...(e.clipboardData?.files||[])];if(fs.length){e.preventDefault();handleFiles(fs,false)}});
+addEventListener("paste",async e=>{
+  const items=[...(e.clipboardData?.items||[])];
+  const files=[];
+  for(const it of items){
+    if(it.kind==="file"){
+      let f=it.getAsFile();
+      if(f){
+        if((!f.name||f.name==="image.png")&&f.type.startsWith("image/")){
+          const ext=f.type.split("/")[1]||"png";
+          const ts=new Date().toISOString().replace(/[:.]/g,"-").slice(0,19);
+          f=new File([f],`screenshot-${ts}.${ext}`,{type:f.type});
+        }
+        files.push(f);
+      }
+    }
+  }
+  if(files.length){e.preventDefault();handleFiles(files,false);return}
+  if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){
+    const t=e.clipboardData?.getData("text/plain");
+    if(t&&t.trim()){
+      e.preventDefault();
+      const r=await api("POST","/api/note",{text:t,ttl:+ttlVal,maxHits:$("#burn").checked?1:0});
+      if(r.ok){refresh();toast("Pasted note from clipboard")}
+    }
+  }
+});
 
 $("#actb").onclick=async()=>{
   const r=await api("GET","/api/audit");if(!r.ok)return;

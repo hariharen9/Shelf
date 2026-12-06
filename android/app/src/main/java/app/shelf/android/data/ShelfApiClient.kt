@@ -85,6 +85,18 @@ class ShelfApiClient(private val prefs: PrefsStore) {
 
     private val thumbCache = LruCache<String, Bitmap>(48)
 
+    suspend fun fetchUrlBitmap(url: String): Bitmap? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder().url(url).build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val bytes = resp.body?.bytes() ?: return@runCatching null
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            }.getOrNull()
+        }
+
     suspend fun fetchBitmap(baseUrl: String, itemId: String, version: Int = 0, maxDim: Int = 240): Bitmap? =
         withContext(Dispatchers.IO) {
             val cacheKey = "$itemId:$version:$maxDim"
@@ -161,13 +173,22 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         }
     }
 
-    suspend fun addNote(baseUrl: String, text: String, ttl: Int = 0, maxHits: Int = 0): Result<Unit> =
+    suspend fun addNote(
+        baseUrl: String,
+        text: String,
+        ttl: Int = 0,
+        maxHits: Int = 0,
+        subKind: String = "",
+        secret: Boolean = false
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val payload = JSONObject()
                     .put("text", text)
                     .put("ttl", ttl)
                     .put("maxHits", maxHits)
+                    .put("subKind", subKind)
+                    .put("secret", secret)
                     .toString()
                 val req = Request.Builder()
                     .url("${baseUrl.trimEnd('/')}/api/note")
@@ -624,6 +645,8 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                     ShelfItem(
                         id = o.optString("id"),
                         kind = o.optString("kind", "file"),
+                        subKind = o.optString("subKind", ""),
+                        secret = o.optBoolean("secret", false),
                         name = o.optString("name", ""),
                         text = o.optString("text", ""),
                         size = o.optLong("size", 0L),

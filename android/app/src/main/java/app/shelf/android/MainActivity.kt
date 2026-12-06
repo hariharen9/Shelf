@@ -40,6 +40,10 @@ class MainActivity : ComponentActivity() {
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            ShelfPasteTileService.ACTION_PASTE_TO_SHELF -> {
+                vm.requestClipboardPaste()
+            }
+
             Intent.ACTION_SEND -> {
                 val uri = parcelableExtra<Uri>(intent, Intent.EXTRA_STREAM)
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)

@@ -191,6 +191,12 @@ func runCLI(args []string) int {
 		return cmdAdd(rest)
 	case "note":
 		return cmdNote(rest)
+	case "wifi":
+		return cmdWifi(rest)
+	case "contact", "vcard":
+		return cmdContact(rest)
+	case "paste", "clip":
+		return cmdPaste(rest)
 	case "watch":
 		return cmdWatch(rest)
 	case "unwatch":
@@ -447,8 +453,14 @@ func cmdAdd(args []string) int {
 }
 
 func postNote(c *cliClient, text string, ttl, maxHits int) error {
+	return postStructuredNote(c, text, "", false, ttl, maxHits)
+}
+
+func postStructuredNote(c *cliClient, text, subKind string, secret bool, ttl, maxHits int) error {
 	payload, _ := json.Marshal(map[string]any{
 		"text":    text,
+		"subKind": subKind,
+		"secret":  secret,
 		"ttl":     ttl,
 		"maxHits": maxHits,
 	})
@@ -469,6 +481,7 @@ func cmdNote(args []string) int {
 	u := addURLFlag(fs)
 	ttlStr := fs.String("ttl", "0", "expiration duration (e.g. 10m, 1h, 24h, 7d)")
 	burn := fs.Bool("burn", false, "burn after first reveal")
+	secret := fs.Bool("secret", false, "mask secret on screen")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -487,19 +500,144 @@ func cmdNote(args []string) int {
 		text = string(b)
 	}
 	if strings.TrimSpace(text) == "" {
-		fmt.Fprintln(os.Stderr, "usage: shelf note [--burn] [--ttl 1h] <text...>")
+		fmt.Fprintln(os.Stderr, "usage: shelf note [--burn] [--secret] [--ttl 1h] <text...>")
 		return 2
 	}
 	maxHits := 0
 	if *burn {
 		maxHits = 1
 	}
-	if err := postNote(newCLIClient(*u), text, ttl, maxHits); err != nil {
+	if err := postStructuredNote(newCLIClient(*u), text, "", *secret, ttl, maxHits); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
 	}
 	fmt.Println("Added note.")
 	return 0
+}
+
+func cmdWifi(args []string) int {
+	fs := flag.NewFlagSet("wifi", flag.ContinueOnError)
+	u := addURLFlag(fs)
+	auth := fs.String("auth", "WPA", "security type: WPA, WEP, or nopass")
+	ttlStr := fs.String("ttl", "0", "expiration duration (e.g. 10m, 1h, 24h, 7d)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: shelf wifi [--auth WPA|WEP|nopass] [--ttl 1h] <ssid> [password]")
+		return 2
+	}
+	ttl, err := parseTTLFlag(*ttlStr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 2
+	}
+	ssid := fs.Arg(0)
+	pass := ""
+	if fs.NArg() > 1 {
+		pass = fs.Arg(1)
+	}
+	if strings.EqualFold(*auth, "nopass") {
+		pass = ""
+	}
+	text := fmt.Sprintf("WIFI:T:%s;S:%s;P:%s;;", *auth, ssid, pass)
+	if err := postStructuredNote(newCLIClient(*u), text, store.SubKindWiFi, false, ttl, 0); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	fmt.Printf("Added Wi-Fi card for %q.\n", ssid)
+	return 0
+}
+
+func cmdContact(args []string) int {
+	fs := flag.NewFlagSet("contact", flag.ContinueOnError)
+	u := addURLFlag(fs)
+	phone := fs.String("phone", "", "phone number")
+	email := fs.String("email", "", "email address")
+	ttlStr := fs.String("ttl", "0", "expiration duration (e.g. 10m, 1h, 24h, 7d)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	name := strings.Join(fs.Args(), " ")
+	if name == "" && *phone == "" && *email == "" {
+		fmt.Fprintln(os.Stderr, "usage: shelf contact [--phone ...] [--email ...] [--ttl 1h] <name>")
+		return 2
+	}
+	ttl, err := parseTTLFlag(*ttlStr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 2
+	}
+	lines := []string{"BEGIN:VCARD", "VERSION:3.0"}
+	if name != "" {
+		lines = append(lines, "FN:"+name)
+	}
+	if *phone != "" {
+		lines = append(lines, "TEL:"+*phone)
+	}
+	if *email != "" {
+		lines = append(lines, "EMAIL:"+*email)
+	}
+	lines = append(lines, "END:VCARD")
+	if err := postStructuredNote(newCLIClient(*u), strings.Join(lines, "\n"), store.SubKindVCard, false, ttl, 0); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	fmt.Println("Added contact card.")
+	return 0
+}
+
+func cmdPaste(args []string) int {
+	fs := flag.NewFlagSet("paste", flag.ContinueOnError)
+	u := addURLFlag(fs)
+	ttlStr := fs.String("ttl", "0", "expiration duration (e.g. 10m, 1h, 24h, 7d)")
+	burn := fs.Bool("burn", false, "burn after first pull")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	ttl, err := parseTTLFlag(*ttlStr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 2
+	}
+	maxHits := 0
+	if *burn {
+		maxHits = 1
+	}
+	c := newCLIClient(*u)
+	kind, payload, cleanup, err := readSystemClipboard()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	if cleanup != nil {
+		defer cleanup()
+	}
+	switch kind {
+	case "file":
+		var addArgs []string
+		if *u != "" {
+			addArgs = append(addArgs, "-url", *u)
+		}
+		if *ttlStr != "0" {
+			addArgs = append(addArgs, "--ttl", *ttlStr)
+		}
+		if *burn {
+			addArgs = append(addArgs, "--burn")
+		}
+		addArgs = append(addArgs, payload...)
+		return cmdAdd(addArgs)
+	case "text":
+		if err := postStructuredNote(c, payload[0], "", false, ttl, maxHits); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			return 1
+		}
+		fmt.Println("Pasted note from clipboard.")
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "clipboard is empty")
+		return 1
+	}
 }
 
 func cmdWatch(args []string) int {
@@ -958,7 +1096,10 @@ Server:
 Items & Transfers:
   ls                 List active items on Shelf (-json for JSON output)
   add <path...>      Upload files or folders (--ttl 1h, --burn, --bundle, - for stdin)
-  note <text...>     Add a text note or link (--ttl 1h, --burn, - for stdin)
+  note <text...>     Add a text note, link, or secret (--ttl 1h, --burn, --secret, - for stdin)
+  wifi <ssid> [pw]   Add a scannable Wi-Fi QR card (--auth WPA|WEP|nopass, --ttl 1h)
+  contact <name>     Add a contact vCard (--phone ..., --email ..., --ttl 1h)
+  paste              Paste files, screenshot, or text from clipboard to Shelf (--ttl 1h, --burn)
   watch <file>       Watch a local file and auto-update it in place when rebuilt
   unwatch <id|name>  Stop watching a live file
   watch-dir <dir>    Auto-sync any file added or updated in a local folder

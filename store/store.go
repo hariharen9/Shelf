@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +32,11 @@ const (
 	KindNote   = "note"
 	KindBundle = "bundle"
 	MaxTTL     = 30 * 24 * time.Hour
+
+	SubKindURL    = "url"
+	SubKindWiFi   = "wifi"
+	SubKindVCard  = "vcard"
+	SubKindSecret = "secret"
 )
 
 // BundleFile represents a single file inside a bundle item.
@@ -45,6 +51,8 @@ type BundleFile struct {
 type Item struct {
 	ID      string       `json:"id"`
 	Kind    string       `json:"kind"` // "file" | "note" | "bundle"
+	SubKind string       `json:"subKind,omitempty"`
+	Secret  bool         `json:"secret,omitempty"`
 	Name    string       `json:"name,omitempty"`
 	Text    string       `json:"text,omitempty"`
 	Size    int64        `json:"size,omitempty"`
@@ -376,15 +384,51 @@ func (s *Store) AddBundle(rawName string, files []BundleFile, from string, ttl t
 	return it, nil
 }
 
+// DetectNoteSubKind infers a structured note subKind ("url", "wifi", "vcard") from note text.
+func DetectNoteSubKind(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return ""
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "wifi:") && strings.Contains(trimmed, ";") {
+		return SubKindWiFi
+	}
+	if strings.HasPrefix(strings.ToUpper(trimmed), "BEGIN:VCARD") {
+		return SubKindVCard
+	}
+	if !strings.ContainsAny(trimmed, "\r\n \t") &&
+		(strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")) {
+		return SubKindURL
+	}
+	return ""
+}
+
 // AddNote records a new text note item in the store.
 func (s *Store) AddNote(text, from string, ttl time.Duration, maxHits int) Item {
+	return s.AddStructuredNote(text, "", false, from, ttl, maxHits)
+}
+
+// AddStructuredNote records a new text or structured action-card note in the store.
+func (s *Store) AddStructuredNote(text, subKind string, secret bool, from string, ttl time.Duration, maxHits int) Item {
 	if maxHits < 0 {
 		maxHits = 0
+	}
+	if subKind == "" && !secret {
+		subKind = DetectNoteSubKind(text)
+	}
+	if secret && subKind == "" {
+		subKind = SubKindSecret
+	}
+	if subKind == SubKindSecret {
+		secret = true
 	}
 	now := time.Now()
 	it := Item{
 		ID:      netutil.RandomHex(6),
 		Kind:    KindNote,
+		SubKind: subKind,
+		Secret:  secret,
 		Text:    text,
 		Time:    now.UnixMilli(),
 		From:    from,

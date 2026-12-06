@@ -12,6 +12,8 @@ data class BundleFile(
 data class ShelfItem(
     val id: String,
     val kind: String, // "file" | "note" | "bundle"
+    val subKind: String = "",
+    val secret: Boolean = false,
     val name: String = "",
     val text: String = "",
     val size: Long = 0L,
@@ -88,4 +90,50 @@ data class SharePayload(
     val text: String? = null
 ) {
     val isEmpty: Boolean get() = uris.isEmpty() && text.isNullOrBlank()
+}
+
+data class WifiInfo(val ssid: String, val pass: String, val auth: String)
+data class VCardInfo(val fn: String, val tel: String, val email: String)
+
+fun effectiveSubKind(item: ShelfItem, body: String = item.text): String {
+    if (item.subKind.isNotBlank()) return item.subKind
+    val t = body.trim()
+    if (t.startsWith("WIFI:", ignoreCase = true) && t.contains(";")) return "wifi"
+    if (t.startsWith("BEGIN:VCARD", ignoreCase = true)) return "vcard"
+    if (Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(t)) return "url"
+    if (item.secret) return "secret"
+    return ""
+}
+
+fun parseWifiPayload(text: String): WifiInfo? {
+    val t = text.trim()
+    if (!t.startsWith("WIFI:", ignoreCase = true)) return null
+    var ssid = ""
+    var pass = ""
+    var auth = "WPA"
+    for (part in t.substring(5).split(";")) {
+        when {
+            part.startsWith("S:") -> ssid = part.substring(2)
+            part.startsWith("P:") -> pass = part.substring(2)
+            part.startsWith("T:") -> auth = part.substring(2).ifBlank { "nopass" }
+        }
+    }
+    return if (ssid.isNotBlank()) WifiInfo(ssid, pass, auth) else null
+}
+
+fun parseVCardPayload(text: String): VCardInfo? {
+    val t = text.trim()
+    if (!t.startsWith("BEGIN:VCARD", ignoreCase = true)) return null
+    var fn = ""
+    var tel = ""
+    var email = ""
+    for (line in t.lines()) {
+        val u = line.uppercase()
+        when {
+            u.startsWith("FN:") -> fn = line.substring(3).trim()
+            u.startsWith("TEL") && line.contains(":") && tel.isBlank() -> tel = line.substringAfter(":").trim()
+            u.startsWith("EMAIL") && line.contains(":") && email.isBlank() -> email = line.substringAfter(":").trim()
+        }
+    }
+    return VCardInfo(fn, tel, email)
 }
