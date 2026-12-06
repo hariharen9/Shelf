@@ -279,11 +279,9 @@
             <a href="#sandbox" class="nb-btn px-6 py-3.5 rounded-xl bg-lemon text-ink text-sm font-bold">
               Launch Live Board
             </a>
-            <button id="hero-copy-cmd" title="irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex" class="group relative nb-btn px-4 py-3.5 rounded-xl bg-paper font-mono text-xs font-semibold">
-              &gt; Copy PowerShell Install
-              <span class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-2 z-30 whitespace-nowrap px-3 py-1.5 rounded-lg bg-night text-mint border-2 border-ink shadow-[4px_4px_0px_#0e0e0d] text-[11px]">
-                irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex
-              </span>
+            <button id="hero-copy-cmd" title="Copy install command" class="group relative nb-btn px-4 py-3.5 rounded-xl bg-paper font-mono text-xs font-semibold">
+              <span id="hero-copy-cmd-label">&gt; Copy Install Command</span>
+              <span id="hero-copy-cmd-tooltip" class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-2 z-30 whitespace-nowrap px-3 py-1.5 rounded-lg bg-night text-mint border-2 border-ink shadow-[4px_4px_0px_#0e0e0d] text-[11px]"></span>
             </button>
           </div>
 
@@ -1191,7 +1189,36 @@
       function copy(txt, label = 'Copied') {
         if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(label, txt.slice(0, 44), 'ok'));
       }
-      document.getElementById('hero-copy-cmd').addEventListener('click', () => copy('irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex', 'Install command copied'));
+
+      // Platform-aware hero install command (Windows: PowerShell, macOS/Linux: shell)
+      const installCmds = {
+        windows: 'irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex',
+        unix: 'curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh'
+      };
+      function detectInstallPlatform() {
+        const ua = (navigator.userAgent || '').toLowerCase();
+        const plat = (navigator.platform || '').toLowerCase();
+        if (plat.includes('win') || ua.includes('windows')) return 'windows';
+        if (plat.includes('mac') || ua.includes('mac os') || ua.includes('linux') || ua.includes('x11')) return 'unix';
+        return 'unix'; // default to .sh for mac/linux/other non-Windows
+      }
+      function setupHeroInstallCommand() {
+        const platform = detectInstallPlatform();
+        const cmd = installCmds[platform];
+        const label = platform === 'windows' ? '> Copy PowerShell Install' : '> Copy Shell Install';
+        const copiedLabel = platform === 'windows' ? 'PowerShell command copied' : 'Shell command copied';
+        const btn = document.getElementById('hero-copy-cmd');
+        const labelEl = document.getElementById('hero-copy-cmd-label');
+        const tipEl = document.getElementById('hero-copy-cmd-tooltip');
+        if (labelEl) labelEl.textContent = label;
+        if (tipEl) tipEl.textContent = cmd;
+        if (btn) {
+          btn.title = cmd;
+          btn.addEventListener('click', () => copy(cmd, copiedLabel));
+        }
+      }
+      setupHeroInstallCommand();
+
       document.addEventListener('click', (e) => {
         const b = e.target.closest('.copy-btn');
         if (b) copy(b.getAttribute('data-copy') || '', 'Command copied');
