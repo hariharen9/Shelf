@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shelf — Zero-Cloud Wi-Fi Dropbox</title>
+  <meta name="description" content="Pull-first local-network dropbox for files, folders, live builds, and notes across Windows, Android, Web, and CLI." />
+  <meta name="theme-color" content="#080807" />
+  <link rel="icon" type="image/png" href="data:image/png;base64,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" />
+
+  <!-- Editorial & Industrial Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            void: '#080807',
+            obsidian: '#10100f',
+            slate2: '#171715',
+            hair: 'rgba(242, 239, 233, 0.09)',
+            hair2: 'rgba(242, 239, 233, 0.18)',
+            bone: '#f2efe9',
+            stone: '#938f86',
+            ash: '#5c5952',
+            ember: '#ff5c1c',
+            mint: '#3ec97d',
+            amber: '#e2a336',
+            crimson: '#e85858'
+          },
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+            serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+            sans: ['"DM Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --void: #080807;
+      --obsidian: #10100f;
+      --bone: #f2efe9;
+      --stone: #938f86;
+      --ember: #ff5c1c;
+      --hair: rgba(242, 239, 233, 0.09);
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { background: var(--void); color: var(--bone); font-family: 'DM Sans', sans-serif; }
+    body {
+      background: var(--void);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Fine architectural noise texture overlay */
+    .noise-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0.028;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--void); }
+    ::-webkit-scrollbar-thumb { background: #2c2b27; border-radius: 99px; }
+
+    /* Mouse-reactive spotlight surface */
+    .spotlight-card {
+      position: relative;
+      background: var(--obsidian);
+      border: 1px solid var(--hair);
+      transition: border-color 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .spotlight-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      pointer-events: none;
+      background: radial-gradient(480px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 92, 28, 0.08), transparent 45%);
+    }
+    .spotlight-card:hover { border-color: rgba(242, 239, 233, 0.2); }
+    .spotlight-card:hover::before { opacity: 1; }
+
+    /* Staggered Reveal Motion */
+    .reveal {
+      opacity: 0;
+      transform: translateY(26px);
+      transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal.in { opacity: 1; transform: translateY(0); }
+
+    /* Marquee Kinetic Strip */
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .marquee-track {
+      display: flex;
+      width: max-content;
+      animation: marquee 34s linear infinite;
+    }
+    .marquee-wrap:hover .marquee-track { animation-play-state: paused; }
+
+    /* Animated SVG Packet Flow */
+    @keyframes packetFlow {
+      0% { stroke-dashoffset: 160; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+    .packet-line {
+      stroke-dasharray: 28 132;
+      animation: packetFlow 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .packet-line-delay { animation-delay: 1.2s; }
+
+    /* Pill Switch */
+    .sw {
+      width: 36px; height: 20px; border-radius: 999px; background: #22211e;
+      border: 1px solid rgba(242,239,233,0.14); position: relative; transition: 0.25s ease; cursor: pointer;
+    }
+    .sw.on { background: var(--ember); border-color: var(--ember); }
+    .sw i {
+      width: 14px; height: 14px; border-radius: 999px; background: var(--bone);
+      position: absolute; top: 2px; left: 2px; transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .sw.on i { transform: translateX(16px); background: var(--void); }
+
+    /* Editorial hairline button */
+    .btn-primary {
+      position: relative;
+      overflow: hidden;
+      background: var(--bone);
+      color: var(--void);
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+    }
+    .btn-primary:hover { background: #ffffff; transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+
+<body class="bg-void text-bone selection:bg-ember/30 selection:text-bone">
+  <div class="noise-layer"></div>
+
+  <!-- Scroll Progress Hairline -->
+  <div class="fixed top-0 inset-x-0 z-[70] h-[2px] bg-transparent pointer-events-none">
+    <div id="scroll-progress" class="h-full bg-ember w-0 transition-[width] duration-75"></div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-[95] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- Preview Modal -->
+  <div id="preview-modal" class="fixed inset-0 z-[90] hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="w-full max-w-2xl rounded-2xl bg-obsidian border border-hair2 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-hair">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="preview-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-ember/15 text-ember border border-ember/30">MD</span>
+          <div class="min-w-0">
+            <h4 id="preview-title" class="text-sm font-medium truncate">README.md</h4>
+            <p id="preview-meta" class="text-[11px] font-mono text-stone truncate"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <div id="preview-md-toggle" class="hidden items-center p-0.5 rounded-lg bg-void border border-hair text-[11px] font-mono">
+            <button data-md-mode="rendered" class="px-2.5 py-1 rounded bg-slate2 text-bone">Rendered</button>
+            <button data-md-mode="raw" class="px-2.5 py-1 rounded text-stone hover:text-bone">Raw</button>
+          </div>
+          <button id="preview-download-btn" class="px-3 py-1.5 rounded-lg bg-bone text-void text-xs font-semibold hover:bg-white transition">Pull</button>
+          <button id="preview-close-btn" class="w-8 h-8 rounded-lg border border-hair flex items-center justify-center text-stone hover:text-bone">✕</button>
+        </div>
+      </div>
+      <div id="preview-body" class="p-5 max-h-[65vh] overflow-y-auto text-sm leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- Minimal Architectural Navbar -->
+  <header class="fixed top-0 inset-x-0 z-50 bg-void/80 backdrop-blur-xl border-b border-hair">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+      <a href="#top" class="flex items-center gap-3 group">
+        <img src="data:image/png;base64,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" alt="Shelf" class="w-7 h-7 rounded-lg object-contain transition-transform duration-300 group-hover:scale-105" />
+        <span class="font-display font-bold text-lg tracking-tight">Shelf</span>
+        <span class="hidden sm:inline-block font-mono text-[10px] text-stone tracking-widest uppercase border-l border-hair pl-3">v1.0.0</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-8 text-[13px] text-stone font-medium">
+        <a href="#model" class="hover:text-bone transition-colors">Protocol</a>
+        <a href="#sandbox" class="hover:text-bone transition-colors">Board</a>
+        <a href="#surfaces" class="hover:text-bone transition-colors">Surfaces</a>
+        <a href="#spec" class="hover:text-bone transition-colors">CLI &amp; Spec</a>
+        <a href="#releases" class="hover:text-bone transition-colors">Releases</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <a href="https://github.com/hariharen9/Shelf" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-2 text-xs font-mono text-stone hover:text-bone transition">
+          <span>GitHub</span>
+          <span class="text-ash">↗</span>
+        </a>
+        <a href="#releases" class="px-4 py-2 rounded-full bg-ember text-void text-xs font-semibold tracking-tight hover:bg-[#ff7238] transition">
+          Get Shelf
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO: Asymmetric Editorial Split -->
+  <section id="top" class="relative pt-28 pb-16 lg:pt-36 lg:pb-24 border-b border-hair">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+        <!-- Left Narrative -->
+        <div class="lg:col-span-6 space-y-7">
+          <div class="inline-flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-stone">
+            <span class="w-2 h-2 rounded-full bg-mint animate-pulse"></span>
+            <span>00 / Open-Source Zero-Cloud Wi-Fi Dropbox</span>
+          </div>
+
+          <h1 class="font-display text-5xl sm:text-6xl xl:text-[74px] font-bold tracking-[-0.04em] leading-[0.96] text-bone">
+            Drop once.<br />
+            <span class="font-serif italic font-normal text-ember">Pull</span> from any screen.
+          </h1>
+
+          <p class="text-base sm:text-lg text-stone max-w-xl leading-relaxed">
+            AirDrop and LocalSend force both devices to be awake and tapping Accept at the exact same second. Shelf is a free, open-source tool that turns your Wi-Fi into a shared, pull-first board across Windows, Android, Browser, and CLI.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <a href="#releases" class="btn-primary px-6 py-3.5 rounded-full text-sm font-semibold inline-flex items-center gap-2">
+              <span>Download v1.0.0</span>
+              <span class="font-mono text-xs opacity-60">Win · Android</span>
+            </a>
+            <a href="#sandbox" class="px-6 py-3.5 rounded-full border border-hair2 text-sm font-medium text-bone hover:bg-slate2 transition">
+              Launch Live Board
+            </a>
+            <button id="hero-copy-cmd" class="px-4 py-3.5 rounded-full font-mono text-xs text-stone hover:text-bone border border-hair hover:border-hair2 transition">
+              $ go install .../cmd/shelf
+            </button>
+          </div>
+
+          <!-- Minimal Hardware Spec Strip -->
+          <div class="pt-6 border-t border-hair grid grid-cols-3 gap-4 max-w-lg font-mono">
+            <div>
+              <div class="text-xs text-bone font-semibold">100% LAN</div>
+              <div class="text-[11px] text-ash mt-0.5">0 bytes to cloud</div>
+            </div>
+            <div>
+              <div class="text-xs text-bone font-semibold">2.4 MB APK</div>
+              <div class="text-[11px] text-ash mt-0.5">0% bg battery</div>
+            </div>
+            <div>
+              <div class="text-xs text-bone font-semibold">UDP :7374</div>
+              <div class="text-[11px] text-ash mt-0.5">Auto-discovery</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Interactive Architectural Stage -->
+        <div class="lg:col-span-6">
+          <div class="spotlight-card rounded-2xl p-5 sm:p-6 space-y-5">
+            <!-- Top Live Wire Header -->
+            <div class="flex items-center justify-between pb-4 border-b border-hair">
+              <div class="flex items-center gap-2.5">
+                <img src="data:image/png;base64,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" alt="Shelf" class="w-5 h-5 rounded object-contain" />
+                <span class="font-mono text-xs text-bone">192.168.0.104:7373</span>
+              </div>
+              <span class="font-mono text-[11px] text-mint">SSE · 2 PEERS</span>
+            </div>
+
+            <!-- Animated SVG Topology Bridge -->
+            <div class="relative py-2">
+              <svg viewBox="0 0 500 84" class="w-full h-20 overflow-visible">
+                <!-- Base Hairlines -->
+                <path d="M 70 42 C 150 42, 170 16, 250 16 C 330 16, 350 42, 430 42" fill="none" stroke="rgba(242,239,233,0.12)" stroke-width="1.5" />
+                <path d="M 70 42 C 150 42, 170 68, 250 68 C 330 68, 350 42, 430 42" fill="none" stroke="rgba(242,239,233,0.12)" stroke-width="1.5" />
+                <!-- Animated Ember Pulses -->
+                <path d="M 70 42 C 150 42, 170 16, 250 16 C 330 16, 350 42, 430 42" fill="none" stroke="#ff5c1c" stroke-width="2" stroke-linecap="round" class="packet-line" />
+                <path d="M 70 42 C 150 42, 170 68, 250 68 C 330 68, 350 42, 430 42" fill="none" stroke="#3ec97d" stroke-width="2" stroke-linecap="round" class="packet-line packet-line-delay" />
+                <!-- Nodes -->
+                <g transform="translate(10, 24)">
+                  <rect width="74" height="36" rx="8" fill="#171715" stroke="rgba(242,239,233,0.2)" />
+                  <text x="37" y="22" text-anchor="middle" fill="#f2efe9" font-family="IBM Plex Mono" font-size="10">HOST PC</text>
+                </g>
+                <g transform="translate(206, 2)">
+                  <rect width="88" height="28" rx="14" fill="#10100f" stroke="rgba(255,92,28,0.45)" />
+                  <text x="44" y="18" text-anchor="middle" fill="#ff5c1c" font-family="IBM Plex Mono" font-size="9.5">LIVE · v5</text>
+                </g>
+                <g transform="translate(206, 54)">
+                  <rect width="88" height="28" rx="14" fill="#10100f" stroke="rgba(62,201,125,0.4)" />
+                  <text x="44" y="18" text-anchor="middle" fill="#3ec97d" font-family="IBM Plex Mono" font-size="9.5">UDP :7374</text>
+                </g>
+                <g transform="translate(416, 24)">
+                  <rect width="74" height="36" rx="8" fill="#171715" stroke="rgba(242,239,233,0.2)" />
+                  <text x="37" y="22" text-anchor="middle" fill="#f2efe9" font-family="IBM Plex Mono" font-size="10">ANY DEVICE</text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Live Quick-Drop Input + Staged Items -->
+            <div class="flex gap-2">
+              <input id="hero-note-input" type="text" maxlength="52" placeholder="Beam a note to connected devices..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-void border border-hair text-xs text-bone placeholder:text-ash focus:outline-none focus:border-ember" />
+              <button id="hero-note-btn" class="px-4 py-2.5 rounded-xl bg-ember text-void text-xs font-semibold hover:bg-[#ff7238] transition">Stage</button>
+            </div>
+
+            <div id="hero-board" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Kinetic Spec Ticker -->
+  <div class="marquee-wrap border-b border-hair bg-obsidian/60 py-3 overflow-hidden select-none">
+    <div class="marquee-track font-mono text-[11px] uppercase tracking-[0.2em] text-stone">
+      <span class="mx-6">Pull-First Shared Board</span><span class="text-ember">◆</span>
+      <span class="mx-6">Zero Cloud · Zero Accounts</span><span class="text-ember">◆</span>
+      <span class="mx-6">Live Sync (LIVE · vN)</span><span class="text-ember">◆</span>
+      <span class="mx-6">4 MiB Resumable Chunks</span><span class="text-ember">◆</span>
+      <span class="mx-6">Burn-After-Pull (🔥)</span><span class="text-ember">◆</span>
+      <span class="mx-6">Windows CF_HDROP Clipboard</span><span class="text-ember">◆</span>
+      <span class="mx-6">2.4 MB Compose Android APK</span><span class="text-ember">◆</span>
+      <span class="mx-6">Pull-First Shared Board</span><span class="text-ember">◆</span>
+      <span class="mx-6">Zero Cloud · Zero Accounts</span><span class="text-ember">◆</span>
+      <span class="mx-6">Live Sync (LIVE · vN)</span><span class="text-ember">◆</span>
+      <span class="mx-6">4 MiB Resumable Chunks</span><span class="text-ember">◆</span>
+      <span class="mx-6">Burn-After-Pull (🔥)</span><span class="text-ember">◆</span>
+      <span class="mx-6">Windows CF_HDROP Clipboard</span><span class="text-ember">◆</span>
+      <span class="mx-6">2.4 MB Compose Android APK</span><span class="text-ember">◆</span>
+    </div>
+  </div>
+
+  <!-- 01 / THE PROTOCOL -->
+  <section id="model" class="py-24 lg:py-32 border-b border-hair">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+        <div class="lg:col-span-5 lg:sticky lg:top-28 space-y-5 reveal">
+          <div class="font-mono text-[11px] uppercase tracking-[0.18em] text-ember">01 / The Protocol</div>
+          <h2 class="font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.05]">
+            Built for <span class="font-serif italic font-normal text-bone">pulling</span>,<br />not babysitting popups.
+          </h2>
+          <p class="text-sm sm:text-base text-stone leading-relaxed">
+            Traditional LAN tools assume both devices are in your hands at the exact same second. Shelf stages your files, folders, and notes onto one persistent Wi-Fi board — pull immediately, twenty minutes later, or across five devices at once.
+          </p>
+        </div>
+
+        <div class="lg:col-span-7 space-y-6 reveal">
+          <!-- Asymmetric Architectural Contrast -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 border border-hair rounded-2xl overflow-hidden bg-obsidian">
+            <div class="p-6 sm:p-7 border-b sm:border-b-0 sm:border-r border-hair space-y-4">
+              <div class="flex items-center justify-between font-mono text-[11px]">
+                <span class="text-crimson uppercase tracking-wider">Push-Only Tools</span>
+                <span class="text-ash">AirDrop · LocalSend</span>
+              </div>
+              <ol class="space-y-3 text-xs text-stone">
+                <li class="flex gap-2.5"><span class="font-mono text-ash">01</span><span>Open app on receiver, wait for mDNS peer discovery.</span></li>
+                <li class="flex gap-2.5"><span class="font-mono text-ash">02</span><span>Initiate send, walk to receiver, tap Accept before timeout.</span></li>
+                <li class="flex gap-2.5"><span class="font-mono text-ash">03</span><span>Re-push separately to every device on rebuilds.</span></li>
+                <li class="flex gap-2.5"><span class="font-mono text-ash">04</span><span>Guests without the app installed are blocked.</span></li>
+              </ol>
+            </div>
+
+            <div class="p-6 sm:p-7 bg-gradient-to-b from-ember/[0.06] to-transparent space-y-4">
+              <div class="flex items-center justify-between font-mono text-[11px]">
+                <span class="text-mint uppercase tracking-wider font-semibold">Shelf Shared Board</span>
+                <span class="text-ember">Pull + Push</span>
+              </div>
+              <ol class="space-y-3 text-xs text-bone">
+                <li class="flex gap-2.5"><span class="font-mono text-ember">01</span><span>Drop files or <code class="font-mono text-ember">shelf watch</code> once on host.</span></li>
+                <li class="flex gap-2.5"><span class="font-mono text-ember">02</span><span>Pull anytime from Android (UDP :7374) — 0 popups.</span></li>
+                <li class="flex gap-2.5"><span class="font-mono text-ember">03</span><span>Guests scan one QR code and pull in any browser.</span></li>
+                <li class="flex gap-2.5"><span class="font-mono text-ember">04</span><span>Rebuilds bump <code class="font-mono text-mint">LIVE · vN</code> over SSE.</span></li>
+              </ol>
+            </div>
+          </div>
+
+          <!-- 4 Architectural Specs -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="spotlight-card rounded-2xl p-5">
+              <div class="font-mono text-[11px] text-ember uppercase tracking-wider mb-2">Live Sync · vN</div>
+              <p class="text-xs text-stone leading-relaxed">Watch a build artifact or folder. Every save increments the board version and notifies connected peers instantly.</p>
+            </div>
+            <div class="spotlight-card rounded-2xl p-5">
+              <div class="font-mono text-[11px] text-crimson uppercase tracking-wider mb-2">🔥 Burn-After-Pull</div>
+              <p class="text-xs text-stone leading-relaxed">Mark sensitive tokens or archives one-time so they self-destruct after the first pull, or auto-expire via TTL.</p>
+            </div>
+            <div class="spotlight-card rounded-2xl p-5">
+              <div class="font-mono text-[11px] text-mint uppercase tracking-wider mb-2">Zero-Install QR</div>
+              <p class="text-xs text-stone leading-relaxed">Any phone or laptop on your Wi-Fi scans the QR code and previews Rendered Markdown, PDFs, or Range-seeked video.</p>
+            </div>
+            <div class="spotlight-card rounded-2xl p-5">
+              <div class="font-mono text-[11px] text-amber uppercase tracking-wider mb-2">4 MiB Chunks &amp; Quota</div>
+              <p class="text-xs text-stone leading-relaxed">Files &gt;8 MiB stream in resumable chunks; <strong class="text-bone">Evict oldest when full</strong> keeps disk usage bounded.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 / INTERACTIVE LIVE BOARD -->
+  <section id="sandbox" class="py-24 lg:py-32 border-b border-hair bg-obsidian/40">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 reveal">
+        <div>
+          <div class="font-mono text-[11px] uppercase tracking-[0.18em] text-ember">02 / Live Board</div>
+          <h2 class="mt-2 font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em]">Experience the Shelf UI.</h2>
+          <p class="mt-2 text-sm text-stone">Click any row to preview Markdown or ZIP contents, arm Burn-After-Pull, or bump a Live build.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button id="sb-bump" class="px-4 py-2 rounded-full border border-mint/40 bg-mint/10 text-mint font-mono text-xs hover:bg-mint/20 transition">⚡ Bump Live (v5 → v6)</button>
+          <button id="sb-reset" class="px-4 py-2 rounded-full border border-hair text-xs font-mono text-stone hover:text-bone transition">Reset</button>
+        </div>
+      </div>
+
+      <div class="spotlight-card rounded-2xl overflow-hidden reveal">
+        <div class="px-5 py-3.5 border-b border-hair bg-void/60 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <img src="data:image/png;base64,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" alt="Shelf" class="w-5 h-5 rounded object-contain" />
+            <span class="font-display font-semibold text-sm">Shelf Host Portal</span>
+            <span class="font-mono text-[10px] text-mint px-2 py-0.5 rounded-full bg-mint/10 border border-mint/25">SSE Connected</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="sb-dl-all" class="px-3.5 py-1.5 rounded-lg border border-hair bg-slate2 text-xs font-medium hover:border-hair2 transition">Download all .zip</button>
+            <button id="sb-clear-sel" class="hidden px-3.5 py-1.5 rounded-lg bg-crimson/15 border border-crimson/30 text-xs text-crimson">Remove (<span id="sb-sel-count">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12">
+          <!-- Sidebar -->
+          <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-hair p-5 bg-void/40 space-y-5">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-[10px] uppercase tracking-widest text-ash">Stage to Board</span>
+                <div class="inline-flex p-0.5 rounded-lg bg-obsidian border border-hair text-[11px] font-mono">
+                  <button data-compose="file" class="sb-comp-tab px-2.5 py-1 rounded bg-slate2 text-bone">Files</button>
+                  <button data-compose="note" class="sb-comp-tab px-2.5 py-1 rounded text-stone hover:text-bone">Note</button>
+                </div>
+              </div>
+
+              <!-- File / Folder Dropzone -->
+              <div id="sb-compose-file" class="space-y-2.5">
+                <div id="sb-dropzone" class="p-4 rounded-xl border border-dashed border-hair2 bg-obsidian/70 hover:border-ember transition text-center cursor-pointer space-y-1.5">
+                  <input id="sb-file-input" type="file" multiple class="hidden" />
+                  <div class="mx-auto w-8 h-8 rounded-lg bg-slate2 border border-hair flex items-center justify-center text-ember text-sm">↑</div>
+                  <div class="text-xs font-medium text-bone">Drop files here or <span class="text-ember underline">browse</span></div>
+                  <div class="font-mono text-[10px] text-ash">Auto-chunks &gt;8 MiB · Multi-file → .zip</div>
+                </div>
+
+                <!-- Upload Progress Bar (shown on drop) -->
+                <div id="sb-upload-prog" class="hidden p-2.5 rounded-xl bg-obsidian border border-hair space-y-1.5">
+                  <div class="flex justify-between font-mono text-[10px]">
+                    <span id="sb-upload-name" class="text-bone truncate">Uploading...</span>
+                    <span id="sb-upload-pct" class="text-ember">0%</span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-void overflow-hidden"><div id="sb-upload-bar" class="h-full bg-ember w-0 transition-all duration-150"></div></div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                  <button id="sb-sample-video" class="px-2.5 py-1 rounded-lg bg-obsidian border border-hair text-stone hover:text-bone hover:border-hair2 transition">+ Sample Video (18 MB)</button>
+                  <button id="sb-sample-bundle" class="px-2.5 py-1 rounded-lg bg-obsidian border border-hair text-stone hover:text-bone hover:border-hair2 transition">+ Sample Folder</button>
+                </div>
+              </div>
+
+              <!-- Note Composer -->
+              <div id="sb-compose-note" class="hidden space-y-2.5">
+                <textarea id="sb-note-input" rows="2" placeholder="Paste a URL, token, or command..." class="w-full p-3 rounded-xl bg-obsidian border border-hair text-xs text-bone placeholder:text-ash focus:outline-none focus:border-ember resize-none"></textarea>
+                <button id="sb-add-btn" class="btn-primary w-full py-2.5 rounded-xl text-xs font-semibold">Stage Note on Shelf</button>
+              </div>
+
+              <div class="flex items-center justify-between text-xs pt-1">
+                <label class="inline-flex items-center gap-2 text-stone cursor-pointer">
+                  <input id="sb-burn-chk" type="checkbox" class="accent-[#ff5c1c]" />
+                  <span>🔥 Burn after pull</span>
+                </label>
+                <select id="sb-ttl" class="px-2 py-1 rounded-lg bg-obsidian border border-hair font-mono text-[11px] text-bone">
+                  <option value="24h">TTL: 24h</option>
+                  <option value="1h">TTL: 1h</option>
+                  <option value="10m">TTL: 10m</option>
+                  <option value="Forever">Forever</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-hair space-y-3 text-xs">
+              <div class="font-mono text-[10px] uppercase tracking-widest text-ash">Host Controls</div>
+              <div class="flex items-center justify-between">
+                <span class="text-stone">Guests can upload</span>
+                <button id="sw-upload" class="sw on" role="switch" aria-checked="true"><i></i></button>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-stone">Guests can delete</span>
+                <button id="sw-delete" class="sw" role="switch" aria-checked="false"><i></i></button>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-hair space-y-2 text-xs">
+              <div class="flex justify-between font-mono text-[10px] uppercase tracking-widest text-ash">
+                <span>Connected Devices</span><span class="text-mint">3 Live</span>
+              </div>
+              <div class="flex justify-between py-1.5 text-stone"><span>● Pixel 9 Pro</span><span class="font-mono text-[10px]">Android</span></div>
+              <div class="flex justify-between py-1.5 text-stone"><span>● MacBook Chrome</span><span class="font-mono text-[10px]">SSE</span></div>
+            </div>
+          </div>
+
+          <!-- List -->
+          <div class="lg:col-span-8 p-5 bg-void/70 flex flex-col justify-between min-h-[420px]">
+            <div>
+              <div class="flex flex-col sm:flex-row gap-2.5 mb-4">
+                <input id="sb-search" type="text" placeholder="Filter items..." class="flex-1 px-3.5 py-2 rounded-xl bg-obsidian border border-hair text-xs text-bone placeholder:text-ash focus:outline-none focus:border-ember" />
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <button data-filter="all" class="sb-filter px-3 py-1.5 rounded-lg bg-bone text-void text-xs font-semibold">All</button>
+                  <button data-filter="file" class="sb-filter px-3 py-1.5 rounded-lg border border-hair text-stone text-xs hover:text-bone">Files</button>
+                  <button data-filter="note" class="sb-filter px-3 py-1.5 rounded-lg border border-hair text-stone text-xs hover:text-bone">Notes</button>
+                  <button data-filter="bundle" class="sb-filter px-3 py-1.5 rounded-lg border border-hair text-stone text-xs hover:text-bone">Bundles</button>
+                  <button data-filter="live" class="sb-filter px-3 py-1.5 rounded-lg border border-hair text-stone text-xs hover:text-bone">Live</button>
+                </div>
+              </div>
+              <div id="sb-list" class="divide-y divide-hair border border-hair rounded-xl bg-obsidian/50 overflow-hidden"></div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-hair font-mono text-[11px] text-ash flex justify-between">
+              <span>Click row to preview · Fixed primary action slot</span>
+              <span>P Preview · D Pull · C Copy</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 / ONE ECOSYSTEM, FOUR SURFACES -->
+  <section id="surfaces" class="py-24 lg:py-32 border-b border-hair">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 reveal">
+        <div>
+          <div class="font-mono text-[11px] uppercase tracking-[0.18em] text-ember">03 / Ecosystem</div>
+          <h2 class="mt-2 font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em]">Four native surfaces.</h2>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button data-surface="windows" class="surf-btn px-4 py-2 rounded-full bg-bone text-void text-xs font-semibold">Windows Tray</button>
+          <button data-surface="android" class="surf-btn px-4 py-2 rounded-full border border-hair text-stone text-xs hover:text-bone">Android (2.4 MB)</button>
+          <button data-surface="web" class="surf-btn px-4 py-2 rounded-full border border-hair text-stone text-xs hover:text-bone">Web Portal</button>
+          <button data-surface="cli" class="surf-btn px-4 py-2 rounded-full border border-hair text-stone text-xs hover:text-bone">CLI &amp; TUI</button>
+        </div>
+      </div>
+
+      <div class="spotlight-card rounded-2xl p-6 sm:p-10 reveal">
+        <!-- Windows -->
+        <div id="surf-windows" class="surf-panel grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 space-y-4">
+            <div class="font-mono text-xs text-stone">cmd/shelf-desktop · Edge WebView2</div>
+            <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight">System tray host with native Explorer &amp; clipboard hooks.</h3>
+            <ul class="space-y-2.5 text-sm text-stone">
+              <li><span class="text-ember font-mono mr-2">→</span><strong class="text-bone">Send to → Shelf:</strong> Right-click any file or folder in File Explorer.</li>
+              <li><span class="text-ember font-mono mr-2">→</span><strong class="text-bone">CF_HDROP Clipboard:</strong> Copy from Shelf and press <code class="font-mono text-bone">Ctrl+V</code> anywhere.</li>
+              <li><span class="text-ember font-mono mr-2">→</span><strong class="text-bone">Win32 Live Pickers:</strong> Native file/folder dialogs &amp; tray notifications.</li>
+            </ul>
+          </div>
+          <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div class="p-5 rounded-xl bg-void border border-hair space-y-2">
+              <div class="font-mono text-[10px] text-ash uppercase">Context Menu</div>
+              <div class="p-2 rounded bg-obsidian text-stone">Open</div>
+              <div class="p-2 rounded bg-ember/15 text-ember font-semibold border border-ember/30">Send to → Shelf</div>
+              <div class="p-2 rounded bg-obsidian text-stone">Properties</div>
+            </div>
+            <div class="p-5 rounded-xl bg-void border border-hair flex flex-col justify-between">
+              <div>
+                <div class="font-mono text-[10px] text-ash uppercase mb-2">Tray Alert</div>
+                <div class="p-3 rounded-lg bg-obsidian border border-hair">
+                  <div class="font-semibold text-bone">Pixel 9 Pro uploaded</div>
+                  <div class="text-stone mt-0.5">screenshot_1206.png</div>
+                </div>
+              </div>
+              <div class="font-mono text-[11px] text-mint mt-4">Close → Minimize to Tray</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Android -->
+        <div id="surf-android" class="surf-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 space-y-4">
+            <div class="font-mono text-xs text-mint">Kotlin · Jetpack Compose · CameraX · 2.4 MB</div>
+            <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight">Zero background drain. Share from any app.</h3>
+            <p class="text-sm text-stone leading-relaxed">No <code class="font-mono text-bone">ForegroundService</code>, no <code class="font-mono text-bone">WorkManager</code>. Connects only while open, auto-discovers via UDP <code class="font-mono text-bone">:7374</code>, and integrates with <strong class="text-bone">Share → Shelf</strong>.</p>
+            <div class="flex items-center gap-2.5 pt-2" id="and-swatches">
+              <span class="font-mono text-[11px] text-stone mr-1">Accent:</span>
+              <button data-c="#ff5c1c" class="w-6 h-6 rounded-full bg-[#ff5c1c] ring-2 ring-bone ring-offset-2 ring-offset-obsidian"></button>
+              <button data-c="#3ec97d" class="w-6 h-6 rounded-full bg-[#3ec97d] opacity-75 hover:opacity-100"></button>
+              <button data-c="#5ea2ff" class="w-6 h-6 rounded-full bg-[#5ea2ff] opacity-75 hover:opacity-100"></button>
+              <button data-c="#e2a336" class="w-6 h-6 rounded-full bg-[#e2a336] opacity-75 hover:opacity-100"></button>
+              <button data-c="#c084fc" class="w-6 h-6 rounded-full bg-[#c084fc] opacity-75 hover:opacity-100"></button>
+            </div>
+          </div>
+          <div class="lg:col-span-6 flex justify-center">
+            <div class="w-full max-w-[280px] rounded-[36px] bg-void border border-hair2 p-4 space-y-4">
+              <div class="flex justify-between font-mono text-[10px] text-stone">
+                <span>Pixel 9 Pro</span><span id="and-badge" style="color:#ff5c1c">UDP :7374</span>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-obsidian border border-hair text-xs space-y-1.5">
+                <div class="font-semibold">Share → Shelf Sheet</div>
+                <div class="text-stone text-[11px]">TTL: 24h · Bundle .zip · 🔥 Burn</div>
+              </div>
+              <div class="p-3 rounded-xl bg-obsidian border border-hair text-xs flex justify-between">
+                <span class="text-stone">Swipe right → Pull</span><span class="font-mono text-mint text-[10px]">Download</span>
+              </div>
+              <div class="flex items-center gap-2 pt-2">
+                <div class="flex-1 py-2 px-3 rounded-2xl bg-obsidian border border-hair flex justify-around text-[10px] text-stone">
+                  <span id="and-dock" class="font-semibold" style="color:#ff5c1c">Shelf</span><span>Live</span><span>Devices</span><span>Settings</span>
+                </div>
+                <span id="and-fab" class="w-9 h-9 rounded-xl text-void font-bold flex items-center justify-center" style="background:#ff5c1c">+</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Web -->
+        <div id="surf-web" class="surf-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 space-y-3">
+            <div class="font-mono text-xs text-stone">Zero-Install Browser Portal</div>
+            <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight">Any browser on your Wi-Fi works immediately.</h3>
+            <p class="text-sm text-stone leading-relaxed">Guests scan the QR code and get full inline previews — Rendered/Raw Markdown, PDFs, Range-seeked video/audio, syntax-highlighted code, and streamed <code class="font-mono text-bone">.zip</code> bundles.</p>
+          </div>
+          <div class="lg:col-span-6 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <div class="p-4 rounded-xl bg-void border border-hair"><div class="text-ember">.md</div><div class="text-stone mt-1 font-sans">Rendered + Raw</div></div>
+            <div class="p-4 rounded-xl bg-void border border-hair"><div class="text-mint">.mp4 / .mp3</div><div class="text-stone mt-1 font-sans">HTTP Range</div></div>
+            <div class="p-4 rounded-xl bg-void border border-hair"><div class="text-amber">.pdf</div><div class="text-stone mt-1 font-sans">Inline Viewer</div></div>
+            <div class="p-4 rounded-xl bg-void border border-hair"><div class="text-bone">.go / .kt / .ts</div><div class="text-stone mt-1 font-sans">Code Preview</div></div>
+            <div class="p-4 rounded-xl bg-void border border-hair"><div class="text-bone">.png / .webp</div><div class="text-stone mt-1 font-sans">Lightbox</div></div>
+            <div class="p-4 rounded-xl bg-void border border-hair"><div class="text-ember">Folders</div><div class="text-stone mt-1 font-sans">Streamed .zip</div></div>
+          </div>
+        </div>
+
+        <!-- CLI -->
+        <div id="surf-cli" class="surf-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-5 space-y-4">
+            <div class="font-mono text-xs text-stone">cmd/shelf · Bubble Tea TUI</div>
+            <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight">Scriptable terminal &amp; TUI dashboard.</h3>
+            <p class="text-sm text-stone">Talk to your running host via <code class="font-mono text-bone">$SHELF_URL</code> or launch <code class="font-mono text-ember">shelf start</code>.</p>
+            <div class="flex flex-wrap gap-2">
+              <button data-cli="start" class="cli-btn px-3 py-1.5 rounded-lg bg-ember text-void font-mono text-xs font-semibold">shelf start</button>
+              <button data-cli="watch" class="cli-btn px-3 py-1.5 rounded-lg border border-hair font-mono text-xs text-stone">shelf watch-dir</button>
+              <button data-cli="pull" class="cli-btn px-3 py-1.5 rounded-lg border border-hair font-mono text-xs text-stone">shelf pull</button>
+            </div>
+          </div>
+          <div class="lg:col-span-7 rounded-xl bg-void border border-hair p-4 font-mono text-xs overflow-x-auto">
+            <pre id="cli-out" class="text-bone leading-relaxed">$ shelf start -pin auto
+┌────────────────────────────────────────────────────────┐
+│ SHELF v1.0.0   http://192.168.0.104:7373   PIN: 482910 │
+└────────────────────────────────────────────────────────┘
+  ▸ Shelf.apk    2.4 MB [v5]   ● Pixel 9 Pro (Android)</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 / ENGINE, COMPARISON & API SPEC -->
+  <section id="spec" class="py-24 lg:py-32 border-b border-hair bg-obsidian/40">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8 space-y-16">
+      <!-- Interactive Resiliency + Eviction -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 reveal">
+        <div class="spotlight-card rounded-2xl p-6 space-y-4">
+          <div class="flex justify-between font-mono text-[11px]">
+            <span class="text-ember uppercase">Resumable Chunks (&gt;8 MiB)</span>
+            <span id="chk-status" class="text-stone">4 MiB offsets</span>
+          </div>
+          <h3 class="font-display text-xl font-bold">Survive Wi-Fi drops mid-upload</h3>
+          <div id="chk-grid" class="grid grid-cols-8 gap-1.5"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="chk-start" class="btn-primary px-3.5 py-1.5 rounded-lg text-xs font-semibold">▶ Upload 32 MiB</button>
+            <button id="chk-drop" class="px-3.5 py-1.5 rounded-lg bg-crimson/15 border border-crimson/30 text-crimson text-xs font-semibold">⚡ Drop Wi-Fi</button>
+            <button id="chk-resume" class="hidden px-3.5 py-1.5 rounded-lg bg-mint text-void text-xs font-semibold">↻ Resume</button>
+            <span id="chk-label" class="ml-auto font-mono text-xs text-stone">0 / 8</span>
+          </div>
+        </div>
+
+        <div class="spotlight-card rounded-2xl p-6 space-y-4">
+          <div class="flex justify-between font-mono text-[11px]">
+            <span class="text-mint uppercase">Quota Housekeeping</span>
+            <span id="ev-label" class="text-bone">420 / 500 MB</span>
+          </div>
+          <h3 class="font-display text-xl font-bold">Evict oldest when full</h3>
+          <label class="inline-flex items-center gap-2 text-xs text-stone cursor-pointer">
+            <input id="ev-chk" type="checkbox" checked class="accent-[#ff5c1c]" />
+            <span>Auto-evict oldest items FIFO (<code class="font-mono text-bone">settings.json</code>)</span>
+          </label>
+          <div class="h-2 rounded-full bg-void overflow-hidden border border-hair"><div id="ev-bar" class="h-full bg-ember transition-all duration-300" style="width:84%"></div></div>
+          <div id="ev-queue" class="flex flex-wrap gap-1.5 font-mono text-[11px]"></div>
+          <div class="flex gap-2">
+            <button id="ev-drop" class="px-3.5 py-1.5 rounded-lg bg-ember text-void text-xs font-semibold">+ Drop 140 MB</button>
+            <button id="ev-reset" class="px-3.5 py-1.5 rounded-lg border border-hair text-xs text-stone">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparison Table -->
+      <div class="overflow-x-auto rounded-2xl border border-hair bg-void reveal">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[640px]">
+          <thead>
+            <tr class="border-b border-hair font-mono text-[11px] uppercase text-stone">
+              <th class="p-4">Capability</th>
+              <th class="p-4 text-ember bg-ember/[0.05] border-x border-ember/20">Shelf</th>
+              <th class="p-4">LocalSend</th>
+              <th class="p-4">AirDrop</th>
+              <th class="p-4">Cloud Drive</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-hair">
+            <tr><td class="p-4 font-medium">Transfer model</td><td class="p-4 bg-ember/[0.03] border-x border-ember/20 text-mint font-semibold">Pull-first + Push</td><td class="p-4 text-stone">Push-only</td><td class="p-4 text-stone">Push-only</td><td class="p-4 text-stone">Cloud roundtrip</td></tr>
+            <tr><td class="p-4 font-medium">Zero-install guest browser</td><td class="p-4 bg-ember/[0.03] border-x border-ember/20 text-mint font-semibold">Yes (QR code)</td><td class="p-4 text-crimson">App required</td><td class="p-4 text-crimson">Apple only</td><td class="p-4 text-amber">Account / link</td></tr>
+            <tr><td class="p-4 font-medium">Live folder &amp; build sync</td><td class="p-4 bg-ember/[0.03] border-x border-ember/20 text-mint font-semibold">Built-in (LIVE · vN)</td><td class="p-4 text-crimson">No</td><td class="p-4 text-crimson">No</td><td class="p-4 text-stone">Sync lag</td></tr>
+            <tr><td class="p-4 font-medium">Burn-After-Pull &amp; TTL</td><td class="p-4 bg-ember/[0.03] border-x border-ember/20 text-mint font-semibold">Built-in (🔥 + 10m–7d)</td><td class="p-4 text-crimson">No</td><td class="p-4 text-crimson">No</td><td class="p-4 text-crimson">Manual</td></tr>
+            <tr><td class="p-4 font-medium">CLI &amp; TUI</td><td class="p-4 bg-ember/[0.03] border-x border-ember/20 text-mint font-semibold">Go CLI + Bubble Tea</td><td class="p-4 text-crimson">GUI only</td><td class="p-4 text-crimson">GUI only</td><td class="p-4 text-amber">Heavy SDK</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- CLI & HTTP/UDP Reference -->
+      <div class="reveal space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="font-mono text-[11px] uppercase tracking-[0.18em] text-ember">04 / CLI &amp; Protocol</div>
+            <h3 class="font-display text-2xl sm:text-3xl font-bold mt-1">Scriptable commands &amp; plain HTTP/SSE.</h3>
+          </div>
+          <div class="flex gap-2">
+            <button data-ref="cli" class="ref-btn px-4 py-1.5 rounded-full bg-bone text-void text-xs font-semibold">CLI</button>
+            <button data-ref="api" class="ref-btn px-4 py-1.5 rounded-full border border-hair text-stone text-xs">HTTP &amp; UDP :7374</button>
+          </div>
+        </div>
+
+        <div id="ref-cli" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 font-mono text-xs">
+          <div class="p-4 rounded-xl bg-void border border-hair flex justify-between items-start gap-2"><div><div class="text-ember font-semibold">shelf start [-pin auto]</div><div class="font-sans text-stone mt-1">Launch server + TUI</div></div><button data-copy="shelf start -pin auto" class="copy-btn text-ash hover:text-bone">Copy</button></div>
+          <div class="p-4 rounded-xl bg-void border border-hair flex justify-between items-start gap-2"><div><div class="text-ember font-semibold">shelf add &lt;file|dir&gt;</div><div class="font-sans text-stone mt-1">Stage with --burn / --ttl</div></div><button data-copy="shelf add .\dist\Shelf.apk --ttl 24h" class="copy-btn text-ash hover:text-bone">Copy</button></div>
+          <div class="p-4 rounded-xl bg-void border border-hair flex justify-between items-start gap-2"><div><div class="text-ember font-semibold">shelf note "text"</div><div class="font-sans text-stone mt-1">Stage snippet or URL</div></div><button data-copy='shelf note "Ready on :7373" --burn' class="copy-btn text-ash hover:text-bone">Copy</button></div>
+          <div class="p-4 rounded-xl bg-void border border-hair flex justify-between items-start gap-2"><div><div class="text-ember font-semibold">shelf watch &lt;file&gt;</div><div class="font-sans text-stone mt-1">Auto-version LIVE · vN</div></div><button data-copy="shelf watch .\dist\Shelf.apk" class="copy-btn text-ash hover:text-bone">Copy</button></div>
+          <div class="p-4 rounded-xl bg-void border border-hair flex justify-between items-start gap-2"><div><div class="text-ember font-semibold">shelf watch-dir &lt;dir&gt;</div><div class="font-sans text-stone mt-1">Active folder sync</div></div><button data-copy="shelf watch-dir .\exports" class="copy-btn text-ash hover:text-bone">Copy</button></div>
+          <div class="p-4 rounded-xl bg-void border border-hair flex justify-between items-start gap-2"><div><div class="text-ember font-semibold">shelf pull / ls / qr</div><div class="font-sans text-stone mt-1">Pull, inspect, print QR</div></div><button data-copy="shelf pull Shelf.apk" class="copy-btn text-ash hover:text-bone">Copy</button></div>
+        </div>
+
+        <div id="ref-api" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4 font-mono text-xs">
+          <div class="p-5 rounded-xl bg-void border border-hair space-y-2">
+            <div class="text-ember font-semibold mb-2">HTTP &amp; SSE (:7373)</div>
+            <div class="flex justify-between py-1.5 border-b border-hair"><span><span class="text-mint">GET</span> /api/items</span><span class="text-stone">Active items</span></div>
+            <div class="flex justify-between py-1.5 border-b border-hair"><span><span class="text-ember">POST</span> /api/upload</span><span class="text-stone">Multipart drop</span></div>
+            <div class="flex justify-between py-1.5 border-b border-hair"><span><span class="text-ember">POST</span> /api/chunk/*</span><span class="text-stone">4 MiB resumable</span></div>
+            <div class="flex justify-between py-1.5 border-b border-hair"><span><span class="text-mint">GET</span> /events</span><span class="text-stone">SSE + peers</span></div>
+            <div class="flex justify-between py-1.5"><span><span class="text-mint">GET</span> /api/download-all</span><span class="text-stone">Streamed .zip</span></div>
+          </div>
+          <pre class="p-5 rounded-xl bg-void border border-hair text-bone overflow-x-auto leading-relaxed">// UDP Broadcast -> 255.255.255.255:7374
+"SHELF_DISCOVER?"
+
+// Host Reply
+{ "service": "shelf", "url": "http://192.168.0.104:7373", "version": "1.0.0" }</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 / RELEASES & FAQ -->
+  <section id="releases" class="py-24 lg:py-32 border-b border-hair">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 reveal">
+        <div>
+          <div class="font-mono text-[11px] uppercase tracking-[0.18em] text-ember">05 / Release v1.0.0</div>
+          <h2 class="mt-2 font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em]">
+            Up and running in <span class="font-serif italic font-normal text-ember">ten seconds.</span>
+          </h2>
+        </div>
+        <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-obsidian border border-hair font-mono text-xs">
+          <code class="text-stone truncate">git clone https://github.com/hariharen9/Shelf.git; .\build.ps1 -All</code>
+          <button data-copy="git clone https://github.com/hariharen9/Shelf.git; cd Shelf; .\build.ps1 -All" class="copy-btn text-ember shrink-0">Copy</button>
+        </div>
+      </div>
+
+      <!-- Architectural Release Bay -->
+      <div class="rounded-2xl border border-hair bg-obsidian overflow-hidden reveal">
+        <!-- Primary Recommended Row -->
+        <div class="p-6 sm:p-8 border-b border-hair bg-gradient-to-r from-ember/[0.08] via-transparent to-transparent flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="space-y-2.5 max-w-2xl">
+            <div class="flex items-center gap-3 font-mono text-[11px]">
+              <span class="px-2.5 py-0.5 rounded-full bg-ember text-void font-semibold">RECOMMENDED · WINDOWS</span>
+              <span class="text-stone">v1.0.0 · 4.3 MB · Inno Setup</span>
+            </div>
+            <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight">Shelf-Setup.exe</h3>
+            <p class="text-xs sm:text-sm text-stone leading-relaxed">
+              Full Windows installer with Start Menu entry, optional auto-launch at login, tray-resident WebView2 host, and <strong class="text-bone">Send to → Shelf</strong> in File Explorer.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <a href="https://github.com/hariharen9/Shelf/releases/download/v1.0.0/Shelf-Setup.exe" target="_blank" rel="noopener noreferrer" class="px-7 py-3.5 rounded-full bg-ember text-void text-center text-xs font-semibold hover:bg-[#ff7238] transition">
+              Download Installer
+            </a>
+            <a href="https://github.com/hariharen9/Shelf/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" class="px-5 py-3.5 rounded-full border border-hair2 text-center text-xs font-mono text-stone hover:text-bone transition">
+              Release Notes ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Secondary Split: Portable Windows + Android APK -->
+        <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-hair">
+          <div class="p-6 sm:p-8 flex flex-col justify-between gap-6 hover:bg-slate2/30 transition">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between font-mono text-[11px]">
+                <span class="text-stone uppercase tracking-wider">Portable Windows</span>
+                <span class="text-ash">7.6 MB</span>
+              </div>
+              <h4 class="font-display text-xl font-bold">Shelf.exe</h4>
+              <p class="text-xs text-stone leading-relaxed">
+                Zero-install single executable with embedded Go server, Edge WebView2 split-pane UI, and system tray. Run from any folder.
+              </p>
+            </div>
+            <div class="flex items-center justify-between pt-2">
+              <span class="font-mono text-[11px] text-ash">x64 · Windows 10/11</span>
+              <a href="https://github.com/hariharen9/Shelf/releases/download/v1.0.0/Shelf.exe" target="_blank" rel="noopener noreferrer" class="btn-primary px-5 py-2.5 rounded-full text-xs font-semibold">
+                Download .exe
+              </a>
+            </div>
+          </div>
+
+          <div class="p-6 sm:p-8 flex flex-col justify-between gap-6 hover:bg-slate2/30 transition">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between font-mono text-[11px]">
+                <span class="text-mint uppercase tracking-wider font-semibold">Android Companion</span>
+                <span class="text-ash">2.4 MB</span>
+              </div>
+              <h4 class="font-display text-xl font-bold">Shelf.apk</h4>
+              <p class="text-xs text-stone leading-relaxed">
+                Release-signed Jetpack Compose app with CameraX QR scanner, UDP <code class="font-mono text-bone">:7374</code> auto-discovery, Share → Shelf, and zero background drain.
+              </p>
+            </div>
+            <div class="flex items-center justify-between pt-2">
+              <span class="font-mono text-[11px] text-ash">R8 Minified · Android 8+</span>
+              <a href="https://github.com/hariharen9/Shelf/releases/download/v1.0.0/Shelf.apk" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 rounded-full border border-hair2 text-xs font-semibold text-bone hover:bg-slate2 transition">
+                Download .apk
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Source Build Strip -->
+        <div class="px-6 sm:px-8 py-4 border-t border-hair bg-void/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          <span class="text-stone">Prefer building from source? Requires <strong class="text-bone">Go 1.24+</strong> &amp; <strong class="text-bone">JDK 17</strong>:</span>
+          <div class="flex items-center gap-3 font-mono">
+            <code class="text-bone truncate">git clone https://github.com/hariharen9/Shelf.git; cd Shelf; .\build.ps1 -All</code>
+            <button data-copy="git clone https://github.com/hariharen9/Shelf.git; cd Shelf; .\build.ps1 -All" class="copy-btn text-ember shrink-0 hover:underline">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact FAQ -->
+      <div class="mt-20 grid grid-cols-1 lg:grid-cols-12 gap-10 reveal">
+        <div class="lg:col-span-4">
+          <div class="font-mono text-[11px] uppercase tracking-[0.18em] text-ember">FAQ</div>
+          <h3 class="mt-2 font-display text-2xl font-bold">Common questions.</h3>
+        </div>
+        <div class="lg:col-span-8 divide-y divide-hair border-y border-hair">
+          <div class="faq-item"><button class="faq-btn w-full py-4 text-left flex justify-between items-center text-sm font-medium"><span>Does anything touch the cloud?</span><span class="faq-i font-mono text-stone">+</span></button><div class="faq-body hidden pb-4 text-xs text-stone">Never. Everything runs over your local Wi-Fi (:7373 HTTP/SSE and :7374 UDP discovery) with zero accounts or telemetry.</div></div>
+          <div class="faq-item"><button class="faq-btn w-full py-4 text-left flex justify-between items-center text-sm font-medium"><span>Do guests need an app installed?</span><span class="faq-i font-mono text-stone">+</span></button><div class="faq-body hidden pb-4 text-xs text-stone">No. Any phone, Mac, Linux machine, or iPad scans the QR code and uses the full portal in its browser.</div></div>
+          <div class="faq-item"><button class="faq-btn w-full py-4 text-left flex justify-between items-center text-sm font-medium"><span>How does Android avoid draining battery?</span><span class="faq-i font-mono text-stone">+</span></button><div class="faq-body hidden pb-4 text-xs text-stone">There is no ForegroundService or background worker. Shelf.apk connects only while open on screen or during Share Sheet uploads.</div></div>
+          <div class="faq-item"><button class="faq-btn w-full py-4 text-left flex justify-between items-center text-sm font-medium"><span>What if my phone can't reach my Windows PC?</span><span class="faq-i font-mono text-stone">+</span></button><div class="faq-body hidden pb-4 text-xs text-stone">Ensure both devices share the same Wi-Fi subnet (client isolation off) and allow Shelf.exe in Windows Defender Firewall for Private networks.</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architectural Footer -->
+  <footer class="bg-obsidian/50 pt-16 pb-10">
+    <div class="max-w-[1360px] mx-auto px-5 sm:px-8">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-10 pb-14 border-b border-hair">
+        <!-- Brand Column -->
+        <div class="md:col-span-5 space-y-4">
+          <div class="flex items-center gap-3">
+            <img id="footer-logo-img" src="" alt="Shelf" class="w-8 h-8 rounded-lg object-contain" />
+            <div>
+              <div class="font-display font-bold text-lg text-bone leading-none">Shelf</div>
+              <div class="font-mono text-[11px] text-ember mt-1">v1.0.0 · Open Source</div>
+            </div>
+          </div>
+          <p class="text-xs sm:text-sm text-stone leading-relaxed max-w-sm">
+            Your personal, zero-cloud local-network dropbox for pull-first file, folder, live-sync, and note transfers across Windows, Android, Browser, and CLI.
+          </p>
+          <div class="flex items-center gap-3 pt-1 font-mono text-[11px] text-stone">
+            <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-mint"></span>100% Local Wi-Fi</span>
+            <span class="text-ash">·</span>
+            <span>Created by <a href="https://hariharen.space" target="_blank" rel="noopener noreferrer" class="text-bone hover:text-ember underline underline-offset-4 transition">Hariharen</a></span>
+          </div>
+        </div>
+
+        <!-- Product -->
+        <div class="md:col-span-2 space-y-3 text-xs">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-bone font-semibold">Product</div>
+          <ul class="space-y-2.5 text-stone">
+            <li><a href="#model" class="hover:text-bone transition">The Protocol</a></li>
+            <li><a href="#sandbox" class="hover:text-bone transition">Live Board</a></li>
+            <li><a href="#spec" class="hover:text-bone transition">Comparison</a></li>
+            <li><a href="#releases" class="hover:text-bone transition">Releases</a></li>
+          </ul>
+        </div>
+
+        <!-- Surfaces -->
+        <div class="md:col-span-2 space-y-3 text-xs">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-bone font-semibold">Surfaces</div>
+          <ul class="space-y-2.5 text-stone">
+            <li><a href="#surfaces" class="hover:text-bone transition">Windows Tray</a></li>
+            <li><a href="#surfaces" class="hover:text-bone transition">Android APK</a></li>
+            <li><a href="#surfaces" class="hover:text-bone transition">Web Portal</a></li>
+            <li><a href="#surfaces" class="hover:text-bone transition">Go CLI &amp; TUI</a></li>
+          </ul>
+        </div>
+
+        <!-- Developers -->
+        <div class="md:col-span-3 space-y-3 text-xs">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-bone font-semibold">Developers</div>
+          <ul class="space-y-2.5 text-stone">
+            <li><a href="#spec" class="hover:text-bone transition">CLI &amp; HTTP/UDP API</a></li>
+            <li><a href="https://github.com/hariharen9/Shelf" target="_blank" rel="noopener noreferrer" class="hover:text-bone transition">GitHub Repository ↗</a></li>
+            <li><a href="https://github.com/hariharen9/Shelf/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" class="hover:text-bone transition">v1.0.0 Release Notes ↗</a></li>
+            <li><a href="https://github.com/hariharen9/Shelf/issues" target="_blank" rel="noopener noreferrer" class="hover:text-bone transition">Report an Issue ↗</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-[11px] text-ash">
+        <div>Built by <a href="https://hariharen.space" target="_blank" rel="noopener noreferrer" class="text-stone hover:text-bone transition">Hariharen</a> · Go 1.24, WebView2 &amp; Jetpack Compose</div>
+        <div class="flex items-center gap-6">
+          <a href="https://hariharen.space" target="_blank" rel="noopener noreferrer" class="text-stone hover:text-ember transition">hariharen.space ↗</a>
+          <a href="#top" class="text-stone hover:text-bone transition">Back to top ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Choreography & Interactive Engine -->
+  <script>
+    (function () {
+      'use strict';
+
+      const navIcon = document.querySelector('header img');
+      const footIcon = document.getElementById('footer-logo-img');
+      if (navIcon && footIcon) footIcon.src = navIcon.src;
+
+      // Scroll progress hairline
+      const prog = document.getElementById('scroll-progress');
+      window.addEventListener('scroll', () => {
+        const h = document.documentElement.scrollHeight - window.innerHeight;
+        prog.style.width = h > 0 ? `${(window.scrollY / h) * 100}%` : '0%';
+      }, { passive: true });
+
+      // Mouse-tracking spotlight
+      document.querySelectorAll('.spotlight-card').forEach((card) => {
+        card.addEventListener('mousemove', (e) => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+          card.style.setProperty('--my', `${e.clientY - r.top}px`);
+        });
+      });
+
+      // Staggered reveal observer
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+        }, { threshold: 0.08 });
+        document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+      } else {
+        document.querySelectorAll('.reveal').forEach((el) => el.classList.add('in'));
+      }
+
+      // Toast & Copy
+      const toasts = document.getElementById('toast-container');
+      function toast(title, sub = '', tone = 'accent') {
+        const dot = tone === 'ok' ? 'bg-mint' : (tone === 'err' ? 'bg-crimson' : 'bg-ember');
+        const el = document.createElement('div');
+        el.className = 'pointer-events-auto p-3 rounded-xl bg-obsidian border border-hair2 shadow-2xl flex items-start gap-2.5 transition-all duration-300 translate-y-2 opacity-0';
+        el.innerHTML = `<span class="w-2 h-2 rounded-full mt-1.5 shrink-0 ${dot}"></span><div class="min-w-0 flex-1"><div class="text-xs font-medium truncate">${title}</div>${sub ? `<div class="text-[11px] font-mono text-stone truncate">${sub}</div>` : ''}</div>`;
+        toasts.appendChild(el);
+        requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+        setTimeout(() => { el.classList.add('translate-y-2', 'opacity-0'); setTimeout(() => el.remove(), 300); }, 2800);
+      }
+      function copy(txt, label = 'Copied') {
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(label, txt.slice(0, 44), 'ok'));
+      }
+      document.getElementById('hero-copy-cmd').addEventListener('click', () => copy('go install github.com/hariharen9/Shelf/cmd/shelf@latest', 'CLI install copied'));
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('.copy-btn');
+        if (b) copy(b.getAttribute('data-copy') || '', 'Command copied');
+      });
+
+      // Hero Board
+      const heroData = [
+        { name: 'Shelf.apk', meta: '2.4 MB · LIVE · v5', type: 'APK', live: true },
+        { name: 'README.md', meta: '16.2 KB · Windows PC', type: 'MD', live: false },
+        { name: 'Staging DB URL', meta: 'Note · Pixel 9 Pro', type: 'TXT', live: false }
+      ];
+      function renderHeroBoard() {
+        document.getElementById('hero-board').innerHTML = heroData.slice(0, 3).map((i) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-void border border-hair">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="px-2 py-1 rounded bg-slate2 font-mono text-[10px] ${i.live ? 'text-ember' : 'text-stone'}">${i.type}</span>
+              <div class="min-w-0"><div class="text-xs font-medium truncate">${i.name}</div><div class="text-[10px] font-mono text-ash truncate">${i.meta}</div></div>
+            </div>
+            <button onclick="window.heroPull('${i.name.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-lg bg-bone text-void text-[11px] font-semibold hover:bg-white">${i.type === 'TXT' ? 'Copy' : 'Pull'}</button>
+          </div>`).join('');
+      }
+      window.heroPull = (n) => toast(`Pulled ${n}`, 'Zero-cloud LAN transfer', 'ok');
+      document.getElementById('hero-note-btn').addEventListener('click', () => {
+        const inp = document.getElementById('hero-note-input'); const v = inp.value.trim();
+        if (!v) return toast('Enter a note first', '', 'accent');
+        heroData.unshift({ name: v, meta: 'Note · Just now', type: 'TXT', live: false });
+        inp.value = ''; renderHeroBoard(); toast('Staged to connected peers', v, 'ok');
+      });
+      renderHeroBoard();
+
+      // Interactive Sandbox
+      const baseSb = [
+        { id: 'apk', kind: 'file', badge: 'APK', name: 'Shelf.apk', size: '2.4 MB', device: 'Host (Live)', pulls: 3, live: 5, burn: false, ttl: 'Forever', pt: 'text', raw: 'Release-signed Android Companion APK (2.4 MB).' },
+        { id: 'md', kind: 'file', badge: 'MD', name: 'README.md', size: '16.2 KB', device: 'Windows PC', pulls: 1, live: null, burn: false, ttl: '24h', pt: 'markdown', raw: '# Shelf v1.0.0\n\n**Pull-first local Wi-Fi dropbox.**\n\n- Zero cloud\n- Live Sync (`LIVE · vN`)\n- Burn-After-Pull (`🔥`)\n\n```powershell\nshelf watch .\\dist\\Shelf.apk\n```' },
+        { id: 'zip', kind: 'bundle', badge: 'ZIP', name: 'Release-Assets (3 files)', size: '14.3 MB', device: 'Windows PC', pulls: 2, live: null, burn: false, ttl: '7d', pt: 'bundle', files: ['Shelf-Setup.exe (4.3 MB)', 'Shelf.exe (7.6 MB)', 'Shelf.apk (2.4 MB)'] },
+        { id: 'burn', kind: 'note', badge: 'TXT', name: 'PROD_API_KEY=sk_live_948a_burn_once', size: '36 chars', device: 'MacBook', pulls: 0, live: null, burn: true, ttl: '10m', pt: 'text', raw: 'PROD_API_KEY=sk_live_948a_burn_once\n\nPulling or copying this item will self-destruct it.' }
+      ];
+      let sb = JSON.parse(JSON.stringify(baseSb)), sbFilter = 'all', sbSearch = '', guestDel = false;
+      const sel = new Set();
+      const modal = document.getElementById('preview-modal');
+      let cur = null, mdMode = 'rendered';
+
+      function closePreview() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+      document.getElementById('preview-close-btn').addEventListener('click', closePreview);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closePreview(); });
+      document.getElementById('preview-download-btn').addEventListener('click', () => { if (cur) { actSb(cur.id); closePreview(); } });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePreview(); });
+
+      function renderPreview() {
+        const b = document.getElementById('preview-body');
+        if (cur.pt === 'markdown' && mdMode === 'rendered') {
+          b.innerHTML = cur.raw.replace(/^# (.*$)/gim, '<h3 class="text-lg font-bold mb-2">$1</h3>').replace(/\*\*(.*?)\*\*/g, '<strong class="text-bone">$1</strong>').replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate2 font-mono text-xs text-ember">$1</code>').replace(/^- (.*$)/gim, '<li class="ml-4 list-disc text-stone text-xs">$1</li>').replace(/```[a-z]*\n([\s\S]*?)```/g, '<pre class="mt-2 p-3 rounded-xl bg-void border border-hair font-mono text-xs text-mint">$1</pre>');
+        } else if (cur.pt === 'bundle') {
+          b.innerHTML = cur.files.map((f) => `<div class="p-2.5 mb-2 rounded-xl bg-void border border-hair font-mono text-xs flex justify-between"><span>${f}</span><span class="text-mint">Ready</span></div>`).join('');
+        } else {
+          b.innerHTML = `<pre class="p-4 rounded-xl bg-void border border-hair font-mono text-xs whitespace-pre-wrap">${cur.raw}</pre>`;
+        }
+      }
+      document.querySelectorAll('[data-md-mode]').forEach((b) => b.addEventListener('click', () => {
+        mdMode = b.getAttribute('data-md-mode');
+        document.querySelectorAll('[data-md-mode]').forEach((x) => x.classList.remove('bg-slate2', 'text-bone'));
+        b.classList.add('bg-slate2', 'text-bone'); renderPreview();
+      }));
+
+      function actSb(id) {
+        const idx = sb.findIndex((x) => x.id === id);
+        if (idx === -1) return;
+        const it = sb[idx];
+        if (it.kind === 'note') copy(it.name, 'Note copied');
+        else toast(`Pulled ${it.name}`, `${it.size} over LAN`, 'ok');
+        if (it.burn) { sb.splice(idx, 1); sel.delete(id); toast('🔥 Burned After Pull', `${it.name} removed`, 'accent'); }
+        else it.pulls += 1;
+        renderSb();
+      }
+
+      function renderSb() {
+        const rows = sb.filter((i) => (sbFilter === 'all' || (sbFilter === 'live' && i.live) || i.kind === sbFilter) && (!sbSearch || i.name.toLowerCase().includes(sbSearch)));
+        const clr = document.getElementById('sb-clear-sel');
+        clr.classList.toggle('hidden', sel.size === 0);
+        document.getElementById('sb-sel-count').textContent = sel.size;
+        const list = document.getElementById('sb-list');
+        list.innerHTML = rows.length ? rows.map((i) => `
+          <div data-id="${i.id}" class="sb-row flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate2/60 cursor-pointer">
+            <div class="flex items-center gap-3 min-w-0">
+              <input type="checkbox" data-cid="${i.id}" ${sel.has(i.id) ? 'checked' : ''} class="sb-chk accent-[#ff5c1c]" />
+              <span class="w-8 h-8 rounded-lg bg-slate2 border border-hair font-mono text-[10px] font-semibold flex items-center justify-center ${i.live ? 'text-ember' : 'text-stone'}">${i.badge}</span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs sm:text-sm font-medium truncate max-w-[240px]">${i.name}</span>
+                  ${i.live ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-mint/15 text-mint">● LIVE · v${i.live}</span>` : ''}
+                  ${i.burn ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-crimson/15 text-crimson">🔥 One-time</span>` : ''}
+                </div>
+                <div class="text-[11px] font-mono text-ash">${i.size} · ${i.device} · ${i.pulls} pulls</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button data-aid="${i.id}" class="sb-act px-3 py-1.5 rounded-lg bg-bone text-void text-xs font-semibold hover:bg-white">${i.kind === 'note' ? 'Copy' : (i.kind === 'bundle' ? 'Download .zip' : 'Download')}</button>
+              ${guestDel ? `<button data-did="${i.id}" class="sb-del w-7 h-7 rounded-lg border border-hair text-xs text-stone hover:text-crimson">✕</button>` : ''}
+            </div>
+          </div>`).join('') : '<div class="p-8 text-center text-xs text-ash">No matching items.</div>';
+
+        list.querySelectorAll('.sb-row').forEach((r) => r.addEventListener('click', (e) => {
+          if (e.target.closest('button') || e.target.closest('input')) return;
+          cur = sb.find((x) => x.id === r.getAttribute('data-id')); if (!cur) return;
+          document.getElementById('preview-badge').textContent = cur.badge;
+          document.getElementById('preview-title').textContent = cur.name;
+          document.getElementById('preview-meta').textContent = `${cur.size} · ${cur.device} · TTL ${cur.ttl}`;
+          document.getElementById('preview-md-toggle').classList.toggle('hidden', cur.pt !== 'markdown');
+          document.getElementById('preview-md-toggle').classList.toggle('flex', cur.pt === 'markdown');
+          renderPreview(); modal.classList.remove('hidden'); modal.classList.add('flex');
+        }));
+        list.querySelectorAll('.sb-chk').forEach((c) => c.addEventListener('change', (e) => { const id = e.target.getAttribute('data-cid'); e.target.checked ? sel.add(id) : sel.delete(id); renderSb(); }));
+        list.querySelectorAll('.sb-act').forEach((b) => b.addEventListener('click', () => actSb(b.getAttribute('data-aid'))));
+        list.querySelectorAll('.sb-del').forEach((b) => b.addEventListener('click', () => { sb = sb.filter((x) => x.id !== b.getAttribute('data-did')); renderSb(); }));
+      }
+      document.querySelectorAll('.sb-filter').forEach((b) => b.addEventListener('click', () => {
+        sbFilter = b.getAttribute('data-filter');
+        document.querySelectorAll('.sb-filter').forEach((x) => x.className = 'sb-filter px-3 py-1.5 rounded-lg border border-hair text-stone text-xs hover:text-bone');
+        b.className = 'sb-filter px-3 py-1.5 rounded-lg bg-bone text-void text-xs font-semibold'; renderSb();
+      }));
+      document.getElementById('sb-search').addEventListener('input', (e) => { sbSearch = e.target.value.trim().toLowerCase(); renderSb(); });
+      document.getElementById('sb-add-btn').addEventListener('click', () => {
+        const ta = document.getElementById('sb-note-input'); const t = ta.value.trim();
+        if (!t) return toast('Enter a note first', '', 'accent');
+        sb.unshift({ id: 'n' + Date.now(), kind: 'note', badge: 'TXT', name: t, size: `${t.length} chars`, device: 'Browser', pulls: 0, live: null, burn: document.getElementById('sb-burn-chk').checked, ttl: document.getElementById('sb-ttl').value, pt: 'text', raw: t });
+        ta.value = ''; renderSb(); toast('Staged on Shelf', '', 'ok');
+      });
+
+      // Compose Tabs + Real File Dropzone
+      document.querySelectorAll('.sb-comp-tab').forEach((b) => b.addEventListener('click', () => {
+        const m = b.getAttribute('data-compose');
+        document.querySelectorAll('.sb-comp-tab').forEach((x) => { x.classList.remove('bg-slate2', 'text-bone'); x.classList.add('text-stone'); });
+        b.classList.add('bg-slate2', 'text-bone'); b.classList.remove('text-stone');
+        document.getElementById('sb-compose-file').classList.toggle('hidden', m !== 'file');
+        document.getElementById('sb-compose-note').classList.toggle('hidden', m !== 'note');
+      }));
+
+      function fmtBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / 1048576).toFixed(1)} MB`;
+      }
+
+      function stageUploadedFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        const burn = document.getElementById('sb-burn-chk').checked;
+        const ttl = document.getElementById('sb-ttl').value;
+        const totalBytes = files.reduce((s, f) => s + f.size, 0);
+        const progBox = document.getElementById('sb-upload-prog');
+        const progName = document.getElementById('sb-upload-name');
+        const progPct = document.getElementById('sb-upload-pct');
+        const progBar = document.getElementById('sb-upload-bar');
+
+        const displayName = files.length > 1 ? `Bundle (${files.length} files)` : files[0].name;
+        progBox.classList.remove('hidden');
+        progName.textContent = totalBytes > 8388608 ? `Chunking ${displayName} (4 MiB)...` : `Uploading ${displayName}...`;
+        let pct = 0;
+        const iv = setInterval(() => {
+          pct = Math.min(100, pct + 25);
+          progPct.textContent = `${pct}%`;
+          progBar.style.width = `${pct}%`;
+          if (pct >= 100) {
+            clearInterval(iv);
+            setTimeout(() => { progBox.classList.add('hidden'); progBar.style.width = '0%'; }, 250);
+            if (files.length > 1) {
+              sb.unshift({
+                id: 'b' + Date.now(), kind: 'bundle', badge: 'ZIP',
+                name: displayName, size: fmtBytes(totalBytes), device: 'Browser',
+                pulls: 0, live: null, burn, ttl, pt: 'bundle',
+                files: files.map((f) => `${f.name} (${fmtBytes(f.size)})`)
+              });
+            } else {
+              const f = files[0];
+              const ext = (f.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4);
+              sb.unshift({
+                id: 'f' + Date.now(), kind: 'file', badge: ext,
+                name: f.name, size: fmtBytes(f.size), device: 'Browser',
+                pulls: 0, live: null, burn, ttl, pt: 'text',
+                raw: `Staged file: ${f.name} (${fmtBytes(f.size)})\nReady for LAN pull via HTTP/Range.`
+              });
+            }
+            renderSb();
+            toast(`Staged ${displayName}`, `${fmtBytes(totalBytes)} · TTL ${ttl}`, 'ok');
+          }
+        }, 120);
+      }
+
+      const dz = document.getElementById('sb-dropzone');
+      const fi = document.getElementById('sb-file-input');
+      dz.addEventListener('click', () => fi.click());
+      fi.addEventListener('change', (e) => { stageUploadedFiles(e.target.files); fi.value = ''; });
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-ember', 'bg-ember/5'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('border-ember', 'bg-ember/5'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault(); dz.classList.remove('border-ember', 'bg-ember/5');
+        if (e.dataTransfer && e.dataTransfer.files) stageUploadedFiles(e.dataTransfer.files);
+      });
+
+      document.getElementById('sb-sample-video').addEventListener('click', () => {
+        stageUploadedFiles([{ name: 'demo_capture_4k.mp4', size: 18874368 }]);
+      });
+      document.getElementById('sb-sample-bundle').addEventListener('click', () => {
+        stageUploadedFiles([
+          { name: 'design-tokens.json', size: 14200 },
+          { name: 'hero-export.png', size: 2480000 },
+          { name: 'handoff-notes.md', size: 8400 }
+        ]);
+      });
+      document.getElementById('sb-bump').addEventListener('click', () => { const a = sb.find((x) => x.id === 'apk'); if (a) { a.live++; renderSb(); toast(`Shelf.apk → LIVE · v${a.live}`, 'SSE broadcast', 'ok'); } });
+      document.getElementById('sb-reset').addEventListener('click', () => { sb = JSON.parse(JSON.stringify(baseSb)); sel.clear(); renderSb(); });
+      document.getElementById('sb-dl-all').addEventListener('click', () => toast('Streaming all-items.zip', `${sb.length} items`, 'ok'));
+      document.getElementById('sb-clear-sel').addEventListener('click', () => { sb = sb.filter((x) => !sel.has(x.id)); sel.clear(); renderSb(); });
+      document.getElementById('sw-upload').addEventListener('click', function () { this.classList.toggle('on'); });
+      document.getElementById('sw-delete').addEventListener('click', function () { this.classList.toggle('on'); guestDel = this.classList.contains('on'); renderSb(); });
+      renderSb();
+
+      // Surfaces, Swatches & CLI
+      document.querySelectorAll('.surf-btn').forEach((b) => b.addEventListener('click', () => {
+        const t = b.getAttribute('data-surface');
+        document.querySelectorAll('.surf-btn').forEach((x) => x.className = 'surf-btn px-4 py-2 rounded-full border border-hair text-stone text-xs hover:text-bone');
+        b.className = 'surf-btn px-4 py-2 rounded-full bg-bone text-void text-xs font-semibold';
+        document.querySelectorAll('.surf-panel').forEach((p) => p.classList.add('hidden'));
+        document.getElementById(`surf-${t}`).classList.remove('hidden');
+      }));
+      document.querySelectorAll('#and-swatches button').forEach((b) => b.addEventListener('click', () => {
+        const c = b.getAttribute('data-c');
+        document.getElementById('and-fab').style.background = c;
+        document.getElementById('and-dock').style.color = c;
+        document.getElementById('and-badge').style.color = c;
+      }));
+      const clis = {
+        start: `$ shelf start -pin auto\n┌────────────────────────────────────────────────────────┐\n│ SHELF v1.0.0   http://192.168.0.104:7373   PIN: 482910 │\n└────────────────────────────────────────────────────────┘\n  ▸ Shelf.apk    2.4 MB [v5]   ● Pixel 9 Pro (Android)`,
+        watch: `$ shelf watch-dir .\\exports\n[watch-dir] Watching C:\\Users\\Admin\\exports\n[sync] + spec-v3.pdf (4.8 MB) -> staged on Shelf`,
+        pull: `$ shelf pull Shelf.apk\n[done] Saved .\\Shelf.apk in 42ms (57.1 MB/s LAN)`
+      };
+      document.querySelectorAll('.cli-btn').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('.cli-btn').forEach((x) => x.className = 'cli-btn px-3 py-1.5 rounded-lg border border-hair font-mono text-xs text-stone');
+        b.className = 'cli-btn px-3 py-1.5 rounded-lg bg-ember text-void font-mono text-xs font-semibold';
+        document.getElementById('cli-out').textContent = clis[b.getAttribute('data-cli')];
+      }));
+
+      // Chunks & Eviction
+      let ch = 0, drp = false, tm = null;
+      function renderCh() {
+        document.getElementById('chk-grid').innerHTML = Array.from({ length: 8 }, (_, i) => `<div class="h-8 rounded-lg border font-mono text-[10px] flex items-center justify-center ${i < ch ? 'bg-mint/20 border-mint text-mint' : (drp && i === ch ? 'bg-crimson/20 border-crimson text-crimson' : 'bg-void border-hair text-ash')}">4M</div>`).join('');
+        document.getElementById('chk-label').textContent = `${ch} / 8`;
+      }
+      function runCh() {
+        clearInterval(tm); drp = false; document.getElementById('chk-resume').classList.add('hidden');
+        tm = setInterval(() => { if (ch >= 8) { clearInterval(tm); document.getElementById('chk-status').textContent = 'Complete'; return toast('32 MiB Complete', '', 'ok'); } ch++; renderCh(); }, 360);
+      }
+      document.getElementById('chk-start').addEventListener('click', () => { ch = 0; runCh(); });
+      document.getElementById('chk-drop').addEventListener('click', () => { if (ch === 0 || ch >= 8) ch = 3; clearInterval(tm); drp = true; renderCh(); document.getElementById('chk-status').textContent = `Dropped @ ${ch * 4} MiB`; document.getElementById('chk-resume').classList.remove('hidden'); });
+      document.getElementById('chk-resume').addEventListener('click', runCh); renderCh();
+
+      const iQ = [{ name: 'old.mp4', s: 180 }, { name: 'assets.zip', s: 140 }, { name: 'app.apk', s: 100 }];
+      let q = JSON.parse(JSON.stringify(iQ));
+      function renderQ() {
+        const u = q.reduce((a, b) => a + b.s, 0);
+        document.getElementById('ev-label').textContent = `${u} / 500 MB`;
+        document.getElementById('ev-bar').style.width = `${Math.min(100, (u / 500) * 100)}%`;
+        document.getElementById('ev-queue').innerHTML = q.map((x, i) => `<span class="px-2 py-1 rounded bg-void border border-hair">${i === 0 ? '<span class="text-amber">Oldest: </span>' : ''}${x.name}</span>`).join('');
+      }
+      document.getElementById('ev-drop').addEventListener('click', () => {
+        const allow = document.getElementById('ev-chk').checked; let u = q.reduce((a, b) => a + b.s, 0);
+        if (!allow && u + 140 > 500) return toast('Quota Exceeded', 'Enable Evict oldest when full', 'err');
+        const ev = []; while (u + 140 > 500 && q.length) { const r = q.shift(); ev.push(r.name); u -= r.s; }
+        q.push({ name: `build_${Math.floor(Math.random() * 90 + 10)}.zip`, s: 140 }); renderQ();
+        if (ev.length) toast(`Evicted ${ev.join(', ')}`, 'Made room', 'accent');
+      });
+      document.getElementById('ev-reset').addEventListener('click', () => { q = JSON.parse(JSON.stringify(iQ)); renderQ(); }); renderQ();
+
+      // Ref tabs & FAQ
+      document.querySelectorAll('.ref-btn').forEach((b) => b.addEventListener('click', () => {
+        const t = b.getAttribute('data-ref');
+        document.querySelectorAll('.ref-btn').forEach((x) => x.className = 'ref-btn px-4 py-1.5 rounded-full border border-hair text-stone text-xs');
+        b.className = 'ref-btn px-4 py-1.5 rounded-full bg-bone text-void text-xs font-semibold';
+        document.getElementById('ref-cli').classList.toggle('hidden', t !== 'cli');
+        document.getElementById('ref-api').classList.toggle('hidden', t !== 'api');
+      }));
+      document.querySelectorAll('.faq-btn').forEach((b) => b.addEventListener('click', () => {
+        const body = b.nextElementSibling, icon = b.querySelector('.faq-i');
+        const open = !body.classList.contains('hidden');
+        body.classList.toggle('hidden', open); icon.textContent = open ? '+' : '−';
+      }));
+    })();
+  </script>
+</body>
+</html>
