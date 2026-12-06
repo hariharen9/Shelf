@@ -35,7 +35,15 @@ jobs:
 
       - name: Build Shelf.exe & Shelf.apk
         shell: pwsh
-        run: .\build.ps1 -Android
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -match '^v?(\d+)\.(\d+)\.(\d+)') {
+            $ver = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+            $code = [int]$Matches[1] * 10000 + [int]$Matches[2] * 100 + [int]$Matches[3]
+            $env:ORG_GRADLE_PROJECT_shelfVersionName = $ver
+            $env:ORG_GRADLE_PROJECT_shelfVersionCode = "$code"
+          }
+          .\build.ps1 -Android
 
       - name: Install & Run Inno Setup (Shelf-Setup.exe)
         shell: pwsh

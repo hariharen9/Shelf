@@ -894,6 +894,7 @@ private fun ShelfHomeTab(
                                 nowMs = nowMs,
                                 compact = ui.compactRows,
                                 isSelected = isSelected,
+                                canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false,
                                 onClick = {
                                     if (isSelecting) vm.toggleSelect(item.id) else onOpenItem(item)
                                 },
@@ -1005,6 +1006,7 @@ private fun ShelfFeedRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onAction: () -> Unit,
+    canDelete: Boolean,
     onDelete: () -> Unit
 ) {
     val accent = shelfAccent()
@@ -1023,8 +1025,12 @@ private fun ShelfFeedRow(
                     false
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
-                    true
+                    if (canDelete) {
+                        onDelete()
+                        true
+                    } else {
+                        false
+                    }
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
@@ -1033,6 +1039,7 @@ private fun ShelfFeedRow(
 
     SwipeToDismissBox(
         state = dismissState,
+        enableDismissFromEndToStart = canDelete,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 3.dp else 4.dp),
         backgroundContent = {
             val dir = dismissState.dismissDirection
