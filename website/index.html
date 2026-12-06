@@ -368,7 +368,7 @@
             Built for pulling, not babysitting popups.
           </h2>
           <p class="text-sm sm:text-base text-inksoft leading-relaxed font-medium">
-            Traditional LAN tools assume both devices are in your hands at the exact same second. Shelf stages your files, folders, and notes onto one persistent Wi-Fi board — pull immediately, twenty minutes later, or across five devices at once.
+            Traditional LAN tools assume both devices are in your hands at the exact same second — while full device-link suites wire your whole phone to your PC with always-on background services. Shelf lets you <strong class="text-ink">choose what you share</strong> (files, folders, notes, clipboard) onto one persistent Wi-Fi board with <strong class="text-ink">zero background battery drain</strong>.
           </p>
         </div>
 
@@ -782,7 +782,9 @@
             <a href="https://localsend.org" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">LocalSend</a> and
             <a href="https://pairdrop.net" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">PairDrop</a> are great for a quick hand-off.
             <a href="https://syncthing.net" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">Syncthing</a> is great for keeping folders in lockstep.
-            Shelf is the shared board in the middle — stage once, pull from anything, and keep it around until you say otherwise.
+            <a href="https://kdeconnect.kde.org" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">KDE Connect</a> and
+            <a href="https://github.com/thtbee/nectarlink" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">NectarLink</a> link your whole phone (calls, notifications, mirroring) via an always-on background service.
+            Shelf is the lightweight middle ground — <strong class="text-ink">choose what you share</strong> (files, notes, clipboard) with <strong class="text-ink">zero background battery drain</strong>.
           </p>
         </div>
         <a href="#releases" class="nb-btn shrink-0 px-5 py-2.5 rounded-xl bg-ember text-ink text-xs font-bold">Get Shelf</a>
@@ -790,7 +792,7 @@
 
       <div class="overflow-x-auto rounded-2xl nb-box bg-paper reveal" data-lenis-prevent>
         <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[900px]">
-          <caption class="sr-only">Shelf compared with LocalSend, Syncthing, and PairDrop</caption>
+          <caption class="sr-only">Shelf compared with LocalSend, Syncthing, PairDrop, and KDE Connect / NectarLink</caption>
           <thead>
             <tr class="border-b-[2.5px] border-ink bg-lemon font-mono text-xs uppercase font-bold">
               <th scope="col" class="p-4">Capability</th>
@@ -798,15 +800,25 @@
               <th scope="col" class="p-4">LocalSend</th>
               <th scope="col" class="p-4">Syncthing</th>
               <th scope="col" class="p-4">PairDrop</th>
+              <th scope="col" class="p-4">KDE Connect / NectarLink</th>
             </tr>
           </thead>
           <tbody class="divide-y-2 divide-ink font-medium">
             <tr>
               <th scope="row" class="p-4 font-bold">Best fit</th>
-              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Staging files, notes &amp; builds for any device</td>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Choose what you share — files, notes &amp; builds</td>
               <td class="p-4 text-inksoft">Quick sends between app users</td>
               <td class="p-4 text-inksoft">Keeping folders mirrored long-term</td>
               <td class="p-4 text-inksoft">No-install hand-offs between browsers</td>
+              <td class="p-4 text-inksoft">Full device linking (calls, SMS, mirroring)</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Background &amp; battery</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Zero background drain (on-demand)</td>
+              <td class="p-4 text-inksoft">On-demand</td>
+              <td class="p-4 text-inksoft">Always-on sync daemon</td>
+              <td class="p-4 text-inksoft">Browser tab open</td>
+              <td class="p-4 text-inksoft">Always connected (background service)</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">Transfer model</th>
@@ -814,6 +826,7 @@
               <td class="p-4 text-inksoft">Direct push (A → B)</td>
               <td class="p-4 text-inksoft">Continuous two-way sync</td>
               <td class="p-4 text-inksoft">Direct push (browser → browser)</td>
+              <td class="p-4 text-inksoft">Always-on paired link</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">Other device must be present</th>
@@ -821,6 +834,7 @@
               <td class="p-4 text-inksoft">Yes — accept prompt</td>
               <td class="p-4 text-inksoft">No — syncs when online</td>
               <td class="p-4 text-inksoft">Yes — both tabs open</td>
+              <td class="p-4 text-inksoft">Yes — paired &amp; online</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">Guest with no install</th>
@@ -828,6 +842,7 @@
               <td class="p-4 text-inksoft">No — app on both devices</td>
               <td class="p-4 text-inksoft">No — install + pair</td>
               <td class="p-4 text-inksoft">Yes — browser only</td>
+              <td class="p-4 text-inksoft">No — app on both devices</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">Keeps items after transfer</th>
@@ -835,6 +850,7 @@
               <td class="p-4 text-inksoft">No — one-shot</td>
               <td class="p-4 text-inksoft">Yes — synced replicas</td>
               <td class="p-4 text-inksoft">No — one-shot</td>
+              <td class="p-4 text-inksoft">No — direct transfer</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">Folder / build watch</th>
@@ -842,13 +858,15 @@
               <td class="p-4 text-inksoft">Manual folder sends</td>
               <td class="p-4 text-inksoft">Core feature</td>
               <td class="p-4 text-inksoft">—</td>
+              <td class="p-4 text-inksoft">Manual</td>
             </tr>
             <tr>
-              <th scope="row" class="p-4 font-bold">Notes &amp; snippets</th>
-              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Notes + TTL + burn</td>
+              <th scope="row" class="p-4 font-bold">Notes &amp; clipboard</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Notes + TTL + burn + CF_HDROP</td>
               <td class="p-4 text-inksoft">Text + clipboard</td>
               <td class="p-4 text-inksoft">Files only</td>
               <td class="p-4 text-inksoft">Text messages</td>
+              <td class="p-4 text-inksoft">Always-on clipboard sync</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">CLI / automation</th>
@@ -856,6 +874,7 @@
               <td class="p-4 text-inksoft">CLI + GUI apps</td>
               <td class="p-4 text-inksoft">Daemon + REST API</td>
               <td class="p-4 text-inksoft">Web UI + send CLI</td>
+              <td class="p-4 text-inksoft">CLI (kdeconnect-cli)</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">Transport</th>
@@ -863,6 +882,7 @@
               <td class="p-4 text-inksoft">HTTPS (self-signed)</td>
               <td class="p-4 text-inksoft">TLS</td>
               <td class="p-4 text-inksoft">WebRTC (DTLS)</td>
+              <td class="p-4 text-inksoft">TLS / QUIC over LAN</td>
             </tr>
             <tr>
               <th scope="row" class="p-4 font-bold">License</th>
@@ -870,6 +890,7 @@
               <td class="p-4 text-inksoft font-mono">Apache-2.0</td>
               <td class="p-4 text-inksoft font-mono">MPL-2.0</td>
               <td class="p-4 text-inksoft font-mono">GPL-3.0</td>
+              <td class="p-4 text-inksoft font-mono">GPL / Open-source</td>
             </tr>
           </tbody>
         </table>

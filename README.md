@@ -4,7 +4,7 @@
 
 # Shelf
 
-### Stop *sending* files. Start *shelving* them.
+### Stop _sending_ files. Start _shelving_ them.
 
 **A zero-cloud, pull-first dropbox on your Wi-Fi.**<br/>
 Drop it once. Grab it from any device, any time. No accounts, no cables, no "Accept" popups.
@@ -38,55 +38,60 @@ Almost every local-transfer tool (LocalSend, AirDrop, Quick Share) is **push**:
 
 > Open the app on both devices → wait for discovery → send → tap **Accept** → keep both screens awake.
 
-That's fine for one photo. It falls apart the moment you actually *work* across devices.
+And full device-linking suites (**KDE Connect**, **Microsoft Phone Link**, **NectarLink**) go the opposite extreme — wiring your whole phone to your PC (notifications, calls, SMS, screen mirroring, webcam) through an **always-connected background service** that drains battery even when you just want to move a file or copy a link.
 
-**Shelf is a shared board on your Wi-Fi.** You put things on it. Anyone on your network takes them off, whenever they like.
+**Shelf is a shared board on your Wi-Fi** No always-on pairing, no background battery drain, no bloated feature set you don't need. It's a lightweight shared board on your Wi-Fi for files, folders, notes, links, and clipboard — drop it once, pull it whenever, and disconnect when you're done.
 
 <table>
 <tr>
 <td width="33%" valign="top">
 
 ### 1 · Drop
+
 From `Shelf.exe`, `shelf add`, a browser, or **Share → Shelf** on Android. Files, folders, notes, links.
 
 </td>
 <td width="33%" valign="top">
 
 ### 2 · Pull
-From *any* device, *any* time. No accept prompts. No resending. Drop once, pull from as many devices as you want.
+
+From _any_ device, _any_ time. No accept prompts. No resending. Drop once, pull from as many devices as you want.
 
 </td>
 <td width="33%" valign="top">
 
 ### 3 · Vanish
+
 Set a TTL (`10m` → `7d`) or mark it **🔥 Burn-After-Pull**. Shelf cleans up after itself.
 
 </td>
 </tr>
 </table>
 
-### Shelf vs. push-style tools
+### How Shelf compares
 
-| | **Shelf** | **LocalSend / AirDrop / Quick Share** |
-| :-- | :-- | :-- |
-| Model | **Pull + Push**, shared board | Push only |
-| Receiver must be present | **No**, pull whenever | Yes, and must tap Accept |
-| App needed on the other device | **No.** Scan a QR, use the browser | Yes, on both ends |
-| One drop, many devices | **Yes** | Push separately to each |
-| Auto-updating files & folders | **Built-in** (`LIVE · vN`) | Re-send by hand |
-| Notes & links | First-class, one-click copy | Awkward |
-| Self-cleaning | **TTL + Burn-After-Pull** | Manual |
+|                                | **Shelf**                                           | **LocalSend / AirDrop / Quick Share** | **KDE Connect / Phone Link / NectarLink**                  |
+| :----------------------------- | :-------------------------------------------------- | :------------------------------------ | :--------------------------------------------------------- |
+| Scope                          | **Choose what you share** (files, notes, clipboard) | Files & quick sends                   | Full device link (calls, notifications, mirroring, webcam) |
+| Model                          | **Pull + Push**, shared board                       | Push only                             | Always-on paired link                                      |
+| Background & battery           | **Zero background drain** (connects on demand)      | On-demand                             | Always connected (background service / daemon)             |
+| Receiver must be present       | **No**, pull whenever                               | Yes, and must tap Accept              | Both devices must stay paired & online                     |
+| App needed on the other device | **No.** Scan a QR, use the browser                  | Yes, on both ends                     | Yes, on both ends                                          |
+| One drop, many devices         | **Yes**                                             | Push separately to each               | Paired devices only                                        |
+| Auto-updating files & folders  | **Built-in** (`LIVE`)                               | Re-send by hand                       | Manual                                                     |
+| Notes, links & clipboard       | First-class, one-click copy (`CF_HDROP`)            | Awkward                               | Always-on clipboard sync                                   |
+| Self-cleaning                  | **TTL + Burn-After-Pull**                           | Manual                                | Manual                                                     |
 
 ---
 
 ## 📦 One shelf, every screen
 
-| | Surface | Highlights |
-| :-: | :-- | :-- |
-| 🖥️ | **Windows app** `Shelf.exe` | System-tray host, WebView2 window, connected-devices sidebar, Explorer **Send to → Shelf**, native clipboard copy |
-| 📱 | **Android app** `Shelf.apk` | **2.4 MB**, Kotlin + Compose, Share sheet, swipe actions, QR scanner, **zero background drain** |
-| 🌐 | **Web portal** | Zero install. Scan the QR and the full UI runs in any browser, with rich previews |
-| ⌨️ | **CLI + TUI** `shelf` | Scriptable subcommands and a Bubble Tea dashboard |
+|     | Surface                     | Highlights                                                                                                        |
+| :-: | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| 🖥️  | **Windows app** `Shelf.exe` | System-tray host, WebView2 window, connected-devices sidebar, Explorer **Send to → Shelf**, native clipboard copy |
+| 📱  | **Android app** `Shelf.apk` | **2.4 MB**, Kotlin + Compose, Share sheet, swipe actions, QR scanner, **zero background drain**                   |
+| 🌐  | **Web portal**              | Zero install. Scan the QR and the full UI runs in any browser, with rich previews                                 |
+| ⌨️  | **CLI + TUI** `shelf`       | Scriptable subcommands and a Bubble Tea dashboard                                                                 |
 
 ---
 
@@ -94,11 +99,11 @@ Set a TTL (`10m` → `7d`) or mark it **🔥 Burn-After-Pull**. Shelf cleans up 
 
 **1. Grab a build** from [**Releases**](https://github.com/hariharen9/Shelf/releases)
 
-| File | What it is |
-| :-- | :-- |
+| File              | What it is                                                   |
+| :---------------- | :----------------------------------------------------------- |
 | `Shelf-Setup.exe` | Windows installer (Start Menu, Startup, **Send to → Shelf**) |
-| `Shelf.exe` | Portable Windows tray app |
-| `Shelf.apk` | Android companion |
+| `Shelf.exe`       | Portable Windows tray app                                    |
+| `Shelf.apk`       | Android companion                                            |
 
 **2. Run it.** Open `Shelf.exe` (or run `shelf start`). A QR code and your Wi-Fi address appear.
 
@@ -128,11 +133,11 @@ Register as a proper Windows app (Start Menu, Installed Apps):
 .\install.ps1 -Startup     # remove anytime with .\uninstall.ps1
 ```
 
-| Artifact | Location |
-| :-- | :-- |
+| Artifact    | Location                                                           |
+| :---------- | :----------------------------------------------------------------- |
 | Windows app | `.\dist\Shelf.exe` (installed to `%LOCALAPPDATA%\Programs\Shelf\`) |
-| Android app | `.\dist\Shelf.apk` (`adb install -r .\dist\Shelf.apk`) |
-| CLI | `%USERPROFILE%\go\bin\shelf.exe` |
+| Android app | `.\dist\Shelf.apk` (`adb install -r .\dist\Shelf.apk`)             |
+| CLI         | `%USERPROFILE%\go\bin\shelf.exe`                                   |
 
 </details>
 
@@ -142,10 +147,10 @@ Register as a proper Windows app (Start Menu, Installed Apps):
 
 The feature push-tools simply can't do.
 
-| | |
-| :-- | :-- |
-| 📄 **Live File** | Point Shelf at a file. Every time you save, it is atomically replaced in place and tagged `LIVE · v2`, `v3`… Phones always pull the newest build. |
-| 📁 **Active Folder** | Point Shelf at a folder. New and updated files appear on the shelf automatically, Dropbox-style. |
+|                      |                                                                                                                                                   |
+| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 📄 **Live File**     | Point Shelf at a file. Every time you save, it is atomically replaced in place and tagged `LIVE · v2`, `v3`… Phones always pull the newest build. |
+| 📁 **Active Folder** | Point Shelf at a folder. New and updated files appear on the shelf automatically, Dropbox-style.                                                  |
 
 ```powershell
 # Serve your freshly built APK to every phone in the house, always up to date
@@ -240,22 +245,22 @@ shelf qr                                           # QR right in the terminal
 
 <br/>
 
-| Command | Description |
-| :-- | :-- |
-| `shelf start` *(or `shelf`)* | Start the server and interactive Bubble Tea TUI |
-| `shelf ls` | List items (`ID`, `TYPE`, `NAME`, `SIZE`, `FROM`, `LIVE vN` / `burn`); `-json` for scripts |
-| `shelf add <path...>` | Upload files/folders (`--ttl`, `--burn`, `--bundle`, `-` for stdin) |
-| `shelf note <text...>` | Add a note or link (`--ttl`, `--burn`, or piped stdin) |
-| `shelf watch <file>` / `unwatch <id\|name>` | Live-sync a single file, or stop |
-| `shelf watch-dir <dir>` / `unwatch-dir <id>` | Live-sync a folder, or stop |
-| `shelf pull <id\|name>` | Download a file/bundle `.zip` or reveal a note; `--all` → `shelf.zip` |
-| `shelf rm <id\|name...>` | Remove by ID prefix or name |
-| `shelf clear` | Remove everything |
-| `shelf status` | Share URL, storage, PIN, guest permissions |
-| `shelf devices` | Devices seen and their recent activity |
-| `shelf qr` | ASCII QR in the terminal |
-| `shelf open` | Open in your default browser |
-| `shelf settings` | Toggle `-guest-upload` / `-guest-delete` live |
+| Command                                      | Description                                                                                |
+| :------------------------------------------- | :----------------------------------------------------------------------------------------- |
+| `shelf start` _(or `shelf`)_                 | Start the server and interactive Bubble Tea TUI                                            |
+| `shelf ls`                                   | List items (`ID`, `TYPE`, `NAME`, `SIZE`, `FROM`, `LIVE vN` / `burn`); `-json` for scripts |
+| `shelf add <path...>`                        | Upload files/folders (`--ttl`, `--burn`, `--bundle`, `-` for stdin)                        |
+| `shelf note <text...>`                       | Add a note or link (`--ttl`, `--burn`, or piped stdin)                                     |
+| `shelf watch <file>` / `unwatch <id\|name>`  | Live-sync a single file, or stop                                                           |
+| `shelf watch-dir <dir>` / `unwatch-dir <id>` | Live-sync a folder, or stop                                                                |
+| `shelf pull <id\|name>`                      | Download a file/bundle `.zip` or reveal a note; `--all` → `shelf.zip`                      |
+| `shelf rm <id\|name...>`                     | Remove by ID prefix or name                                                                |
+| `shelf clear`                                | Remove everything                                                                          |
+| `shelf status`                               | Share URL, storage, PIN, guest permissions                                                 |
+| `shelf devices`                              | Devices seen and their recent activity                                                     |
+| `shelf qr`                                   | ASCII QR in the terminal                                                                   |
+| `shelf open`                                 | Open in your default browser                                                               |
+| `shelf settings`                             | Toggle `-guest-upload` / `-guest-delete` live                                              |
 
 </details>
 
@@ -264,21 +269,21 @@ shelf qr                                           # QR right in the terminal
 
 <br/>
 
-| Flag | Default | Description |
-| :-- | :-- | :-- |
-| `-port` | `7373` | TCP port (`0.0.0.0`) |
-| `-dir` | `./shelf-data` | Data dir: `index.json`, `watch_folders.json`, `files/`, `tmp/`, `sessions.json`, `audit.json` |
-| `-guest-upload` | `true` | Let other devices upload (`false` = pull-only) |
-| `-guest-delete` | `false` | Let other devices delete items |
-| `-pin` | `""` | Require a PIN on non-host devices (`auto` = random 4 digits) |
-| `-max-file` | `""` | Max single upload, e.g. `500MB` |
-| `-max-storage` | `""` | Total storage budget, e.g. `5GB` |
-| `-evict-oldest` | `true` | Evict oldest when full (`false` rejects new uploads) |
-| `-watch` | `""` | File to live-sync on startup |
-| `-watch-dir` | `""` | Folder to live-sync on startup |
-| `-qr-invert` | `false` | Invert QR colors if a camera struggles |
-| `-open` | `true` | Open the browser on startup |
-| `-plain` | `false` | Plain log output instead of the TUI |
+| Flag            | Default        | Description                                                                                   |
+| :-------------- | :------------- | :-------------------------------------------------------------------------------------------- |
+| `-port`         | `7373`         | TCP port (`0.0.0.0`)                                                                          |
+| `-dir`          | `./shelf-data` | Data dir: `index.json`, `watch_folders.json`, `files/`, `tmp/`, `sessions.json`, `audit.json` |
+| `-guest-upload` | `true`         | Let other devices upload (`false` = pull-only)                                                |
+| `-guest-delete` | `false`        | Let other devices delete items                                                                |
+| `-pin`          | `""`           | Require a PIN on non-host devices (`auto` = random 4 digits)                                  |
+| `-max-file`     | `""`           | Max single upload, e.g. `500MB`                                                               |
+| `-max-storage`  | `""`           | Total storage budget, e.g. `5GB`                                                              |
+| `-evict-oldest` | `true`         | Evict oldest when full (`false` rejects new uploads)                                          |
+| `-watch`        | `""`           | File to live-sync on startup                                                                  |
+| `-watch-dir`    | `""`           | Folder to live-sync on startup                                                                |
+| `-qr-invert`    | `false`        | Invert QR colors if a camera struggles                                                        |
+| `-open`         | `true`         | Open the browser on startup                                                                   |
+| `-plain`        | `false`        | Plain log output instead of the TUI                                                           |
 
 ```powershell
 shelf start -pin auto -max-storage 5GB -watch .\dist\Shelf.apk
@@ -340,29 +345,29 @@ shelf/
 
 <br/>
 
-| Endpoint | Access | Purpose |
-| :-- | :-- | :-- |
-| `UDP :7374` (`SHELF_DISCOVER_V1`) | LAN | Replies `{ proto, name, url, port, pinRequired }` |
-| `GET /` | Public / PIN | Web UI, or PIN login page |
-| `POST /login` | Public | Validate PIN, set `HttpOnly` 7-day `shelf` cookie |
-| `GET /api/state` | Authed | `{ me, items, watchFolders, peers, now, storage }` (host paths and one-time note text redacted for guests) |
-| `GET /api/events` | Authed | SSE stream (`data: u`) for live updates |
-| `GET /api/audit` | Host | Up to 200 recent events |
-| `POST /api/upload` | `AddGate` | Multipart file/bundle (`?bundle=1&ttl=...&maxHits=...`) |
-| `POST /api/upload/init` | `AddGate` | Start or resume a chunked upload |
-| `PUT /api/upload/chunk/{id}` | `AddGate` | Append chunk at `?offset=` (`409` + server offset on mismatch) |
-| `POST /api/upload/finish/{id}` | `AddGate` | Finalize chunked upload |
-| `POST /api/note` | `AddGate` | Create note `{ text, ttl, maxHits }` |
-| `POST /api/items/{id}/reveal` | Authed | Reveal a one-time note; burns at `maxHits` |
-| `POST /api/watch` · `DELETE /api/items/{id}/watch` | Host | Start / stop live file |
-| `POST /api/watch-folder` · `DELETE /api/watch-folder/{id}` | Host | Start / stop live folder |
-| `POST /api/settings` | Host | `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest` |
-| `DELETE /api/items/{id}` | `DelGate` | Remove one item |
-| `DELETE /api/items` | Host | Clear everything |
-| `GET /dl/{id}` | Authed | Download (`Range`, `?inline=1`) or bundle `.zip` (`?file=<fid>`) |
-| `GET /zip` | Authed | All (or `?ids=a,b`) as `.zip` |
-| `GET /qr.png` | Authed | 360×360 QR for the share URL |
-| `GET /icon.png` | Public | App icon |
+| Endpoint                                                   | Access       | Purpose                                                                                                    |
+| :--------------------------------------------------------- | :----------- | :--------------------------------------------------------------------------------------------------------- |
+| `UDP :7374` (`SHELF_DISCOVER_V1`)                          | LAN          | Replies `{ proto, name, url, port, pinRequired }`                                                          |
+| `GET /`                                                    | Public / PIN | Web UI, or PIN login page                                                                                  |
+| `POST /login`                                              | Public       | Validate PIN, set `HttpOnly` 7-day `shelf` cookie                                                          |
+| `GET /api/state`                                           | Authed       | `{ me, items, watchFolders, peers, now, storage }` (host paths and one-time note text redacted for guests) |
+| `GET /api/events`                                          | Authed       | SSE stream (`data: u`) for live updates                                                                    |
+| `GET /api/audit`                                           | Host         | Up to 200 recent events                                                                                    |
+| `POST /api/upload`                                         | `AddGate`    | Multipart file/bundle (`?bundle=1&ttl=...&maxHits=...`)                                                    |
+| `POST /api/upload/init`                                    | `AddGate`    | Start or resume a chunked upload                                                                           |
+| `PUT /api/upload/chunk/{id}`                               | `AddGate`    | Append chunk at `?offset=` (`409` + server offset on mismatch)                                             |
+| `POST /api/upload/finish/{id}`                             | `AddGate`    | Finalize chunked upload                                                                                    |
+| `POST /api/note`                                           | `AddGate`    | Create note `{ text, ttl, maxHits }`                                                                       |
+| `POST /api/items/{id}/reveal`                              | Authed       | Reveal a one-time note; burns at `maxHits`                                                                 |
+| `POST /api/watch` · `DELETE /api/items/{id}/watch`         | Host         | Start / stop live file                                                                                     |
+| `POST /api/watch-folder` · `DELETE /api/watch-folder/{id}` | Host         | Start / stop live folder                                                                                   |
+| `POST /api/settings`                                       | Host         | `pin`, `guestUpload`, `guestDelete`, `maxStorage`, `maxFileSize`, `evictOldest`                            |
+| `DELETE /api/items/{id}`                                   | `DelGate`    | Remove one item                                                                                            |
+| `DELETE /api/items`                                        | Host         | Clear everything                                                                                           |
+| `GET /dl/{id}`                                             | Authed       | Download (`Range`, `?inline=1`) or bundle `.zip` (`?file=<fid>`)                                           |
+| `GET /zip`                                                 | Authed       | All (or `?ids=a,b`) as `.zip`                                                                              |
+| `GET /qr.png`                                              | Authed       | 360×360 QR for the share URL                                                                               |
+| `GET /icon.png`                                            | Public       | App icon                                                                                                   |
 
 </details>
 
