@@ -1,5 +1,5 @@
 ; Optional Inno Setup script to package dist\Shelf.exe into a standalone Shelf-Setup.exe
-; Build first with: .\build.ps1
+; Build first with: .\scripts\build.ps1
 ; Then compile with Inno Setup: iscc packaging\shelf.iss
 
 [Setup]

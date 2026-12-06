@@ -38,13 +38,13 @@ Open the printed LAN URL (or scan the terminal QR) from another device on the sa
 
 ```powershell
 # Windows desktop app only -> .\dist\Shelf.exe + Shelf.ico
-.\build.ps1
+.\scripts\build.ps1
 
 # Desktop app + release APK -> .\dist\Shelf.apk
-.\build.ps1 -Android
+.\scripts\build.ps1 -Android
 
 # Desktop app + APK + install the CLI
-.\build.ps1 -All
+.\scripts\build.ps1 -All
 ```
 
 The Android module can also be built directly:

@@ -2,7 +2,7 @@
 .SYNOPSIS
     Cut a new Shelf release: runs checks, bumps fallback versions, commits, tags, and pushes.
 .EXAMPLE
-    .\release.ps1 1.1.0
+    .\scripts\release.ps1 1.1.0
 #>
 param(
     [Parameter(Mandatory = $true)]
