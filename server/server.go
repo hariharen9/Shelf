@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -176,7 +177,28 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /zip", s.handleZip)
 	mux.HandleFunc("GET /qr.png", s.handleQR)
 	mux.HandleFunc("GET /icon.png", s.handleIcon)
+	mux.HandleFunc("GET /Shelf.apk", s.handleAPK)
 	return mux
+}
+
+func (s *Server) handleAPK(w http.ResponseWriter, r *http.Request) {
+	var candidates []string
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "Shelf.apk"))
+	}
+	if s.cfg.Store != nil {
+		candidates = append(candidates, filepath.Join(s.cfg.Store.Dir(), "Shelf.apk"))
+	}
+	candidates = append(candidates, filepath.Join("dist", "Shelf.apk"))
+	for _, p := range candidates {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+			w.Header().Set("Content-Disposition", `attachment; filename="Shelf.apk"`)
+			http.ServeFile(w, r, p)
+			return
+		}
+	}
+	http.Redirect(w, r, "https://github.com/hariharen9/Shelf/releases/latest/download/Shelf.apk", http.StatusFound)
 }
 
 func (s *Server) handleIcon(w http.ResponseWriter, r *http.Request) {

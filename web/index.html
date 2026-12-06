@@ -390,6 +390,16 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
 </aside>
 
 <main style="display:grid;gap:20px;min-width:0">
+  <div id="apkBanner" class="card" hidden style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:color-mix(in srgb,var(--ac) 10%,var(--p))">
+    <div style="min-width:0">
+      <div style="font-size:13.5px;font-weight:600">Get Shelf for Android</div>
+      <div style="font-size:12px;color:var(--mu)">Share → Shelf, auto-discovery, Snap &amp; Voice Memo</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex:none">
+      <a class="btn pri" href="/Shelf.apk" id="apkDl">Download APK</a>
+      <button class="btn sq" type="button" id="apkClose" aria-label="Dismiss"><svg class="i"><use href="#x"/></svg></button>
+    </div>
+  </div>
   <section class="card" id="add" hidden>
     <div class="tabs" id="tabs">
       <button class="on" data-p="pf"><svg class="i"><use href="#fi"/></svg>Drop files</button>
@@ -1435,6 +1445,14 @@ $("#pastebtn").onclick=async()=>{
     }catch(e){}
   }
   toast("Press Ctrl+V to paste from clipboard",true);
+};
+
+if(/Android/i.test(navigator.userAgent)&&!localStorage.getItem("shelf_apk_dismissed")){
+  $("#apkBanner").hidden=false;
+}
+$("#apkClose").onclick=()=>{
+  $("#apkBanner").hidden=true;
+  try{localStorage.setItem("shelf_apk_dismissed","1")}catch(e){}
 };
 $("#pick").onchange=e=>{handleFiles(e.target.files,false);e.target.value=""};
 $("#pickdir").onchange=e=>{handleFiles(e.target.files,true);e.target.value=""};

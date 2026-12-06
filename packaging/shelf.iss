@@ -26,6 +26,7 @@ Name: "sendto"; Description: "Add 'Send to Shelf' to Windows Explorer right-clic
 [Files]
 Source: "..\dist\Shelf.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Shelf.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Shelf.apk"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\Shelf"; Filename: "{app}\Shelf.exe"; IconFilename: "{app}\Shelf.ico"
