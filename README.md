@@ -16,7 +16,10 @@ Drop it once. Grab it from any device, any time. No accounts, no cables, no "Acc
 
 [![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![Windows](https://img.shields.io/badge/Windows-Tray_+_WebView2-0078D6?style=flat-square&logo=windows&logoColor=white)](#-windows)
+[![macOS](https://img.shields.io/badge/macOS-Menu_Bar_(Universal)-18181B?style=flat-square&logo=apple&logoColor=white)](#macos--linux)
+[![Linux](https://img.shields.io/badge/Linux-Tray_+_CLI-FCC624?style=flat-square&logo=linux&logoColor=black)](#macos--linux)
 [![Android](https://img.shields.io/badge/Android-Kotlin_+_Compose-3DDC84?style=flat-square&logo=android&logoColor=black)](#-android)
+[![iOS](https://img.shields.io/badge/iOS-Safari_PWA-007AFF?style=flat-square&logo=safari&logoColor=white)](#one-shelf-every-screen)
 [![Privacy](https://img.shields.io/badge/Traffic-100%25_LAN-F97316?style=flat-square)](#-how-it-works)
 [![Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=flat-square)](#-why-shelf)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square&logo=apache&logoColor=white)](LICENSE)
@@ -40,7 +43,7 @@ Almost every local-transfer tool (LocalSend, AirDrop, Quick Share) is **push**:
 
 And full device-linking suites (**KDE Connect**, **Microsoft Phone Link**, **NectarLink**) go the opposite extreme — wiring your whole phone to your PC (notifications, calls, SMS, screen mirroring, webcam) through an **always-connected background service** that drains battery even when you just want to move a file or copy a link.
 
-**Shelf is a shared board on your Wi-Fi** No always-on pairing, no background battery drain, no bloated feature set you don't need. It's a lightweight shared board on your Wi-Fi for files, folders, notes, links, and clipboard — drop it once, pull it whenever, and disconnect when you're done.
+**Shelf is a shared board on your Wi-Fi.** No always-on pairing, no background battery drain, no bloated feature set you don't need. It's a lightweight shared board on your Wi-Fi for files, folders, notes, links, and clipboard — drop it once, pull it whenever, and disconnect when you're done.
 
 <table>
 <tr>
