@@ -279,8 +279,11 @@
             <a href="#sandbox" class="nb-btn px-6 py-3.5 rounded-xl bg-lemon text-ink text-sm font-bold">
               Launch Live Board
             </a>
-            <button id="hero-copy-cmd" class="nb-btn px-4 py-3.5 rounded-xl bg-paper font-mono text-xs font-semibold">
-              $ go install .../cmd/shelf
+            <button id="hero-copy-cmd" title="irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex" class="group relative nb-btn px-4 py-3.5 rounded-xl bg-paper font-mono text-xs font-semibold">
+              &gt; Copy PowerShell Install
+              <span class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-2 z-30 whitespace-nowrap px-3 py-1.5 rounded-lg bg-night text-mint border-2 border-ink shadow-[4px_4px_0px_#0e0e0d] text-[11px]">
+                irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex
+              </span>
             </button>
           </div>
 
@@ -915,6 +918,15 @@
       </div>
 
       <!-- Neobrutalist Release Bay -->
+      <div class="rounded-2xl bg-night text-paper nb-box-lg p-5 sm:p-6 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4 reveal">
+        <div class="space-y-1">
+          <div class="font-mono text-[11px] font-bold uppercase text-lemon">Windows One-Line Install (PowerShell)</div>
+          <p class="text-xs text-paper/80 font-medium">Installs <strong class="text-paper">Shelf.exe</strong>, <strong class="text-paper">shelf</strong> CLI in PATH, Startup, Send to → Shelf, and bundles <strong class="text-paper">Shelf.apk</strong>.</p>
+          <code class="block font-mono text-xs text-mint pt-1 break-all">irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex</code>
+        </div>
+        <button type="button" class="copy-btn nb-btn shrink-0 px-5 py-2.5 rounded-xl bg-lemon text-ink text-xs font-bold" data-copy="irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex">Copy command</button>
+      </div>
+
       <div class="rounded-2xl bg-paper nb-box-lg overflow-hidden reveal">
         <div class="p-6 sm:p-8 border-b-[2.5px] border-ink bg-lemon flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div class="space-y-2 max-w-2xl">
@@ -1132,7 +1144,7 @@
       function copy(txt, label = 'Copied') {
         if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(label, txt.slice(0, 44), 'ok'));
       }
-      document.getElementById('hero-copy-cmd').addEventListener('click', () => copy('go install github.com/hariharen9/Shelf/cmd/shelf@latest', 'CLI install copied'));
+      document.getElementById('hero-copy-cmd').addEventListener('click', () => copy('irm https://raw.githubusercontent.com/hariharen9/Shelf/master/get.ps1 | iex', 'Install command copied'));
       document.addEventListener('click', (e) => {
         const b = e.target.closest('.copy-btn');
         if (b) copy(b.getAttribute('data-copy') || '', 'Command copied');
