@@ -128,15 +128,15 @@ Or grab a build manually from [**Releases**](https://github.com/hariharen9/Shelf
 Requires **Go 1.24+** (plus Android Studio / JDK 17 for the APK).
 
 ```powershell
-.\build.ps1            # Windows app  -> .\dist\Shelf.exe
-.\build.ps1 -Android   # + Android APK -> .\dist\Shelf.apk
-.\build.ps1 -All       # + installs the `shelf` CLI to %USERPROFILE%\go\bin
+.\scripts\build.ps1            # Windows app  -> .\dist\Shelf.exe
+.\scripts\build.ps1 -Android   # + Android APK -> .\dist\Shelf.apk
+.\scripts\build.ps1 -All       # + installs the `shelf` CLI to %USERPROFILE%\go\bin
 ```
 
 Register as a proper Windows app (Start Menu, Installed Apps):
 
 ```powershell
-.\install.ps1 -Startup     # remove anytime with .\uninstall.ps1
+.\scripts\install.ps1 -Startup     # remove anytime with .\scripts\uninstall.ps1
 ```
 
 | Artifact    | Location                                                           |
@@ -237,7 +237,7 @@ Auto-detected URL cards, scannable Wi-Fi QR & Contact vCards, **Snap photo** (no
 ## ⌨️ CLI
 
 ```powershell
-go install ./cmd/shelf          # or .\build.ps1 -All
+go install ./cmd/shelf          # or .\scripts\build.ps1 -All
 ```
 
 Client commands talk to your running `Shelf.exe` / `shelf start` at `$SHELF_URL` (default `http://127.0.0.1:7373`, override with `-url`).

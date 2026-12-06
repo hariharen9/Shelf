@@ -74,7 +74,7 @@ try {
 } catch {}
 
 # Download uninstall.ps1 for clean removal
-Get-Asset "https://raw.githubusercontent.com/$repo/master/uninstall.ps1" $uninstDst -Optional | Out-Null
+Get-Asset "https://raw.githubusercontent.com/$repo/master/scripts/uninstall.ps1" $uninstDst -Optional | Out-Null
 
 Write-Host "  [3/4] Configuring shortcuts, PATH & Windows startup..." -ForegroundColor Cyan
 

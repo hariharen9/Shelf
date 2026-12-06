@@ -35,7 +35,7 @@ $site = $site -replace 'v\d+\.\d+\.\d+', "v$Version"
 Set-Content $sitePath $site -NoNewline
 
 git add $gradlePath $sitePath
-git commit -m "chore: bump fallback version to $tag"
+git commit -m "chore: bump release version to $tag"
 git tag $tag
 git push origin master
 git push origin $tag

@@ -9,8 +9,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$dist = Join-Path $PSScriptRoot "dist"
+$root = Split-Path -Parent $PSScriptRoot
+$dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
+Push-Location $root
+try {
 
 # Stop running Shelf.exe so Windows doesn't lock dist\Shelf.exe (which creates Shelf.exe~).
 $running = Get-Process -Name "Shelf" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dist*" }
@@ -34,14 +37,14 @@ if ($Android -or $All) {
     if (-not $env:JAVA_HOME -and (Test-Path "C:\Program Files\Android\Android Studio\jbr")) {
         $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
     }
-    Push-Location (Join-Path $PSScriptRoot "android")
+    Push-Location (Join-Path $root "android")
     try {
         .\gradlew.bat assembleRelease --no-daemon
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } finally {
         Pop-Location
     }
-    Copy-Item (Join-Path $PSScriptRoot "android\app\build\outputs\apk\release\app-release.apk") (Join-Path $dist "Shelf.apk") -Force
+    Copy-Item (Join-Path $root "android\app\build\outputs\apk\release\app-release.apk") (Join-Path $dist "Shelf.apk") -Force
 }
 
 if ($All) {
@@ -55,4 +58,7 @@ Get-ChildItem $dist | Select-Object Name, @{N="Size";E={"{0:N1} MB" -f ($_.Lengt
 if ($All) {
     $gobin = go env GOPATH
     Write-Host "CLI installed to: $(Join-Path $gobin 'bin\shelf.exe')" -ForegroundColor Gray
+}
+} finally {
+    Pop-Location
 }

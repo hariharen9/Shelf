@@ -10,7 +10,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$dist = Join-Path $PSScriptRoot "dist"
+$root = Split-Path -Parent $PSScriptRoot
+$dist = Join-Path $root "dist"
 $exeSrc = Join-Path $dist "Shelf.exe"
 
 # Stop running Shelf.exe first so both dist\ and Programs\Shelf\ can be updated cleanly.

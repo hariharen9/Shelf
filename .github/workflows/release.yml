@@ -43,7 +43,7 @@ jobs:
             $env:ORG_GRADLE_PROJECT_shelfVersionName = $ver
             $env:ORG_GRADLE_PROJECT_shelfVersionCode = "$code"
           }
-          .\build.ps1 -Android
+          .\scripts\build.ps1 -Android
           go build -ldflags="-s -w" -o dist/shelf-cli-windows-amd64.exe ./cmd/shelf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
