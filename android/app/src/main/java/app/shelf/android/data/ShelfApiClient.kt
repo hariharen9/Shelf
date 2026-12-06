@@ -39,7 +39,15 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.URLEncoder
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 class PinRequiredException : Exception("PIN required")
 
@@ -60,7 +68,55 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         }
     }
 
+    private fun certSha256(cert: X509Certificate): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private val pinnedTrustManager: X509TrustManager by lazy {
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmf.init(null as KeyStore?)
+        val systemTm = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
+        object : X509TrustManager {
+            override fun getAcceptedIssuers(): Array<X509Certificate> = systemTm.acceptedIssuers
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) =
+                systemTm.checkClientTrusted(chain, authType)
+
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                try {
+                    systemTm.checkServerTrusted(chain, authType)
+                } catch (e: CertificateException) {
+                    val leaf = chain.firstOrNull() ?: throw e
+                    val fp = certSha256(leaf)
+                    val pairedFp = prefs.getPairedServer()?.fingerprint?.lowercase().orEmpty()
+                    val allPinned = prefs.getAllPinnedFingerprints()
+                    if (fp != pairedFp && fp !in allPinned) {
+                        throw e
+                    }
+                }
+            }
+        }
+    }
+
+    private val pinnedSslSocketFactory by lazy {
+        SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(pinnedTrustManager), null)
+        }.socketFactory
+    }
+
     val http: OkHttpClient = OkHttpClient.Builder()
+        .sslSocketFactory(pinnedSslSocketFactory, pinnedTrustManager)
+        .hostnameVerifier { hostname, session ->
+            if (HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session)) {
+                return@hostnameVerifier true
+            }
+            val leaf = session.peerCertificates.firstOrNull() as? X509Certificate ?: return@hostnameVerifier false
+            val fp = certSha256(leaf)
+            val hostFp = prefs.getPinnedFingerprint(hostname)
+            val paired = prefs.getPairedServer()
+            val pairedHost = paired?.let { runCatching { java.net.URI(it.url).host }.getOrNull() }
+            (hostFp != null && fp == hostFp) || (paired != null && pairedHost == hostname && fp == paired.fingerprint.lowercase())
+        }
         .cookieJar(cookieJar)
         .addInterceptor { chain ->
             val model = (Build.MODEL ?: "Android").replace(Regex("[^\\w .-]"), "").trim().ifEmpty { "Android" }

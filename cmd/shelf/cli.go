@@ -2,6 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -59,9 +63,36 @@ func newCLIClient(baseURL string) *cliClient {
 	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
 		baseURL = "http://" + baseURL
 	}
+	fp := strings.TrimSpace(os.Getenv("SHELF_FP"))
+	if u, err := url.Parse(baseURL); err == nil {
+		if qfp := u.Query().Get("fp"); qfp != "" {
+			fp = qfp
+			q := u.Query()
+			q.Del("fp")
+			u.RawQuery = q.Encode()
+			baseURL = u.String()
+		}
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if fp != "" {
+		want := strings.ToLower(fp)
+		tr.TLSClientConfig = &tls.Config{
+			InsecureSkipVerify: true,
+			VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
+				if len(rawCerts) == 0 {
+					return errors.New("no server certificate")
+				}
+				sum := sha256.Sum256(rawCerts[0])
+				if hex.EncodeToString(sum[:]) != want {
+					return errors.New("server certificate fingerprint mismatch")
+				}
+				return nil
+			},
+		}
+	}
 	return &cliClient{
 		baseURL: strings.TrimRight(baseURL, "/"),
-		http:    &http.Client{Timeout: 60 * time.Second},
+		http:    &http.Client{Timeout: 60 * time.Second, Transport: tr},
 	}
 }
 

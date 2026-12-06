@@ -59,12 +59,14 @@ data class DiscoveredServer(
     val name: String,
     val url: String,
     val port: Int,
-    val pinRequired: Boolean
+    val pinRequired: Boolean,
+    val fingerprint: String = ""
 )
 
 data class PairedServer(
     val name: String,
-    val url: String
+    val url: String,
+    val fingerprint: String = ""
 )
 
 enum class ItemFilter(val label: String) {

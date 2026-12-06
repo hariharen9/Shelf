@@ -58,7 +58,8 @@ object LanDiscovery {
                                 name = json.optString("name", "Shelf PC"),
                                 url = url,
                                 port = json.optInt("port", 7373),
-                                pinRequired = json.optBoolean("pinRequired", false)
+                                pinRequired = json.optBoolean("pinRequired", false),
+                                fingerprint = json.optString("fingerprint", "")
                             )
                         }
                     }

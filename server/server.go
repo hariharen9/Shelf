@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,8 @@ import (
 type Config struct {
 	Addr          string
 	ShareURL      string
+	TLSConfig     *tls.Config
+	Fingerprint   string
 	Store         *store.Store
 	Hub           *hub.Hub
 	Auth          *auth.Manager
@@ -58,8 +61,17 @@ func New(cfg Config) *Server {
 		audit:  store.NewAuditLog(cfg.Store.Dir()),
 		stopCh: make(chan struct{}),
 	}
-	s.handler = cfg.Auth.Guard(web.LoginHTML, s.routes())
+	s.handler = securityHeaders(cfg.Auth.Guard(web.LoginHTML, s.routes()))
 	return s
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Handler returns the root http.Handler (including auth middleware).
@@ -81,9 +93,14 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	serveLn := ln
+	if s.cfg.TLSConfig != nil {
+		serveLn = newSmartTLSListener(ln, s.cfg.TLSConfig, s.cfg.ShareURL)
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
-		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := httpSrv.Serve(serveLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 			return
 		}
@@ -777,7 +794,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
-	q, err := qrcode.New(s.cfg.ShareURL, qrcode.Medium)
+	qrURL := s.cfg.ShareURL
+	if s.cfg.Fingerprint != "" {
+		qrURL += "?fp=" + s.cfg.Fingerprint
+	}
+	q, err := qrcode.New(qrURL, qrcode.Medium)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -23,6 +23,7 @@ type discoveryResponse struct {
 	URL         string `json:"url"`
 	Port        int    `json:"port"`
 	PinRequired bool   `json:"pinRequired"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // runDiscovery listens on UDP DiscoveryPort and replies to LAN discovery probes
@@ -70,6 +71,7 @@ func (s *Server) runDiscovery(ctx context.Context) {
 			URL:         strings.TrimRight(s.cfg.ShareURL, "/"),
 			Port:        port,
 			PinRequired: s.cfg.Auth != nil && s.cfg.Auth.PIN() != "",
+			Fingerprint: s.cfg.Fingerprint,
 		}
 		if payload, err := json.Marshal(resp); err == nil {
 			_, _ = pc.WriteTo(payload, addr)

@@ -10,22 +10,57 @@ class PrefsStore(context: Context) {
     fun getPairedServer(): PairedServer? {
         val url = prefs.getString("paired_url", null) ?: return null
         val name = prefs.getString("paired_name", "Shelf PC") ?: "Shelf PC"
-        return PairedServer(name = name, url = url)
+        val fp = prefs.getString("paired_fp", "") ?: ""
+        return PairedServer(name = name, url = url, fingerprint = fp)
     }
 
     fun savePairedServer(server: PairedServer) {
         prefs.edit()
             .putString("paired_url", server.url.trimEnd('/'))
             .putString("paired_name", server.name)
+            .putString("paired_fp", server.fingerprint.lowercase())
             .apply()
+        val host = runCatching { java.net.URI(server.url).host }.getOrNull()
+        if (!host.isNullOrBlank() && server.fingerprint.isNotBlank()) {
+            savePinnedFingerprint(host, server.fingerprint)
+        }
     }
 
     fun clearPairedServer() {
         prefs.edit()
             .remove("paired_url")
             .remove("paired_name")
+            .remove("paired_fp")
             .remove("cookies_json")
             .apply()
+    }
+
+    fun getPinnedFingerprint(host: String): String? {
+        val raw = prefs.getString("pinned_fps_json", null) ?: return null
+        return runCatching { JSONObject(raw).optString(host, "").ifBlank { null } }.getOrNull()
+    }
+
+    fun getAllPinnedFingerprints(): Set<String> {
+        val raw = prefs.getString("pinned_fps_json", null) ?: return emptySet()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildSet {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val v = root.optString(keys.next(), "")
+                    if (v.isNotBlank()) add(v.lowercase())
+                }
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    fun savePinnedFingerprint(host: String, fp: String) {
+        val clean = fp.trim().lowercase()
+        if (host.isBlank() || clean.isBlank()) return
+        val raw = prefs.getString("pinned_fps_json", null)
+        val root = runCatching { if (raw != null) JSONObject(raw) else JSONObject() }.getOrDefault(JSONObject())
+        root.put(host, clean)
+        prefs.edit().putString("pinned_fps_json", root.toString()).apply()
     }
 
     fun getCookiesForHost(host: String): Map<String, String> {

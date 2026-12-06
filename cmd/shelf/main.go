@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"net"
@@ -48,6 +49,7 @@ func main() {
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full (false rejects uploads)")
 	openOnStart := flag.Bool("open", true, "automatically open http://localhost:<port> in your browser on startup")
 	plain := flag.Bool("plain", false, "use plain scrolling log output instead of the interactive TUI")
+	useTLS := flag.Bool("tls", true, "serve HTTPS on LAN with auto-generated self-signed cert")
 	watchFlag := flag.String("watch", "", "local file path to watch and auto-update in place on Shelf")
 	watchDirFlag := flag.String("watch-dir", "", "local folder path to auto-sync new and updated files to Shelf")
 	flag.Parse()
@@ -88,7 +90,18 @@ func main() {
 
 	au := auth.NewManagerWithStore(*pinFlag, *guest, *gdel, filepath.Join(*dir, "sessions.json"))
 	evHub := hub.New()
-	shareURL := fmt.Sprintf("http://%s:%d", netutil.PrimaryIP(), *port)
+	lanIP := netutil.PrimaryIP()
+	scheme := "http"
+	var tlsCfg *tls.Config
+	var certFP string
+	if *useTLS {
+		if tc, fp, err := netutil.LoadOrCreateTLS(filepath.Join(*dir, "tls"), lanIP); err == nil {
+			tlsCfg = tc
+			certFP = fp
+			scheme = "https"
+		}
+	}
+	shareURL := fmt.Sprintf("%s://%s:%d", scheme, lanIP, *port)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", *port))
 	if err != nil {
@@ -100,10 +113,12 @@ func main() {
 	defer cancel()
 
 	srv := server.New(server.Config{
-		ShareURL: shareURL,
-		Store:    st,
-		Hub:      evHub,
-		Auth:     au,
+		ShareURL:    shareURL,
+		TLSConfig:   tlsCfg,
+		Fingerprint: certFP,
+		Store:       st,
+		Hub:         evHub,
+		Auth:        au,
 	})
 
 	if *openOnStart {

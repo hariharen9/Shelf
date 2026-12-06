@@ -290,6 +290,7 @@ shelf qr                                           # QR right in the terminal
 | `-qr-invert`    | `false`        | Invert QR colors if a camera struggles                                                        |
 | `-open`         | `true`         | Open the browser on startup                                                                   |
 | `-plain`        | `false`        | Plain log output instead of the TUI                                                           |
+| `-tls`          | `true`         | Serve HTTPS on LAN with auto-generated self-signed cert &amp; SHA-256 QR/UDP pinning          |
 
 ```powershell
 shelf start -pin auto -max-storage 5GB -watch .\dist\Shelf.apk
@@ -353,7 +354,7 @@ shelf/
 
 | Endpoint                                                   | Access       | Purpose                                                                                                    |
 | :--------------------------------------------------------- | :----------- | :--------------------------------------------------------------------------------------------------------- |
-| `UDP :7374` (`SHELF_DISCOVER_V1`)                          | LAN          | Replies `{ proto, name, url, port, pinRequired }`                                                          |
+| `UDP :7374` (`SHELF_DISCOVER_V1`)                          | LAN          | Replies `{ proto, name, url, port, pinRequired, fingerprint }`                                             |
 | `GET /`                                                    | Public / PIN | Web UI, or PIN login page                                                                                  |
 | `POST /login`                                              | Public       | Validate PIN, set `HttpOnly` 7-day `shelf` cookie                                                          |
 | `GET /api/state`                                           | Authed       | `{ me, items, watchFolders, peers, now, storage }` (host paths and one-time note text redacted for guests) |

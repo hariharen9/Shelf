@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -42,6 +43,7 @@ func main() {
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full")
 	minimized := flag.Bool("minimized", false, "start silently in the system tray")
 	sendMode := flag.Bool("send", false, "upload the given files/folders to Shelf")
+	useTLS := flag.Bool("tls", true, "serve HTTPS on LAN with auto-generated self-signed cert")
 	dumpIcon := flag.String("dump-icon", "", "write Shelf.ico to path and exit")
 	flag.Parse()
 
@@ -111,7 +113,18 @@ func main() {
 	var notifyEnabled atomic.Bool
 	notifyEnabled.Store(true)
 	evHub := hub.New()
-	shareURL := fmt.Sprintf("http://%s:%d", netutil.PrimaryIP(), *port)
+	lanIP := netutil.PrimaryIP()
+	scheme := "http"
+	var tlsCfg *tls.Config
+	var certFP string
+	if *useTLS {
+		if tc, fp, err := netutil.LoadOrCreateTLS(filepath.Join(*dir, "tls"), lanIP); err == nil {
+			tlsCfg = tc
+			certFP = fp
+			scheme = "https"
+		}
+	}
+	shareURL := fmt.Sprintf("%s://%s:%d", scheme, lanIP, *port)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", *port))
 	if err != nil {
@@ -121,10 +134,12 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := server.New(server.Config{
-		ShareURL: shareURL,
-		Store:    st,
-		Hub:      evHub,
-		Auth:     au,
+		ShareURL:    shareURL,
+		TLSConfig:   tlsCfg,
+		Fingerprint: certFP,
+		Store:       st,
+		Hub:         evHub,
+		Auth:        au,
 	})
 	go func() {
 		_ = srv.Serve(ctx, ln)

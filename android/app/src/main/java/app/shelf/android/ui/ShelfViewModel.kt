@@ -137,14 +137,23 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun pairAndConnect(url: String, name: String? = null) {
-        val clean = normalizeUrl(url) ?: run {
+        val parsed = runCatching { android.net.Uri.parse(url.trim()) }.getOrNull()
+        val qrFp = parsed?.getQueryParameter("fp")?.trim()?.lowercase().orEmpty()
+        val baseRaw = if (qrFp.isNotEmpty() && parsed != null) {
+            parsed.buildUpon().clearQuery().build().toString()
+        } else {
+            url
+        }
+        val clean = normalizeUrl(baseRaw) ?: run {
             showToast("Invalid URL")
             return
         }
+        val disc = _ui.value.discovered.firstOrNull { it.url == clean }
+        val fp = qrFp.ifBlank { disc?.fingerprint.orEmpty() }
         val pcName = name?.takeIf { it.isNotBlank() }
-            ?: _ui.value.discovered.firstOrNull { it.url == clean }?.name
+            ?: disc?.name
             ?: clean.removePrefix("http://").removePrefix("https://")
-        val target = PairedServer(name = pcName, url = clean)
+        val target = PairedServer(name = pcName, url = clean, fingerprint = fp)
         prefs.savePairedServer(target)
         _ui.update { it.copy(paired = target, showPairSheet = false) }
         connectTo(target)

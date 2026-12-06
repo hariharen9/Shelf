@@ -42,3 +42,6 @@ android/.idea/
 android/*.jks
 android/*.keystore
 android/keystore.properties
+
+# Custom
+ENHANCEMENTS.md
