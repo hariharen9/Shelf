@@ -47,12 +47,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1385,6 +1387,7 @@ private fun DeviceCard(
 @Composable
 private fun SettingsTab(ui: ShelfUiState, vm: ShelfViewModel) {
     val accent = shelfAccent()
+    val uriHandler = LocalUriHandler.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 112.dp)
@@ -1473,6 +1476,30 @@ private fun SettingsTab(ui: ShelfUiState, vm: ShelfViewModel) {
                     Text("Shelf Mobile", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Spacer(Modifier.height(3.dp))
                     Text("No cloud · no accounts · zero background drain", color = ShelfColors.Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = ShelfColors.Border)
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "Built by Hariharen · ",
+                            color = ShelfColors.Muted,
+                            fontSize = 12.5.sp
+                        )
+                        Text(
+                            "hariharen.space",
+                            color = accent,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { runCatching { uriHandler.openUri("https://hariharen.space") } }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }

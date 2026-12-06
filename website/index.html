@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -177,6 +177,12 @@
 
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Lenis Smooth Scroll */
+    html.lenis, html.lenis body { height: auto; }
+    .lenis.lenis-smooth { scroll-behavior: auto !important; }
+    .lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+    .lenis.lenis-stopped { overflow: hidden; }
   </style>
 </head>
 
@@ -209,7 +215,7 @@
           <button id="preview-close-btn" class="nb-btn w-8 h-8 rounded-lg bg-paper flex items-center justify-center font-bold">✕</button>
         </div>
       </div>
-      <div id="preview-body" class="p-5 max-h-[65vh] overflow-y-auto text-sm leading-relaxed bg-paper"></div>
+      <div id="preview-body" data-lenis-prevent class="p-5 max-h-[65vh] overflow-y-auto text-sm leading-relaxed bg-paper"></div>
     </div>
   </div>
 
@@ -483,7 +489,7 @@
 
               <!-- Note Composer -->
               <div id="sb-compose-note" class="hidden space-y-2.5">
-                <textarea id="sb-note-input" rows="2" placeholder="Paste a URL, token, or command..." class="w-full p-3 rounded-xl bg-paper border-2 border-ink text-xs font-medium placeholder:text-inksoft focus:outline-none resize-none"></textarea>
+                <textarea id="sb-note-input" data-lenis-prevent rows="2" placeholder="Paste a URL, token, or command..." class="w-full p-3 rounded-xl bg-paper border-2 border-ink text-xs font-medium placeholder:text-inksoft focus:outline-none resize-none"></textarea>
                 <button id="sb-add-btn" class="nb-btn w-full py-2.5 rounded-xl bg-ink text-paper text-xs font-bold">Stage Note on Shelf</button>
               </div>
 
@@ -661,7 +667,7 @@
               <button data-cli="pull" class="cli-btn nb-btn px-3 py-1.5 rounded-lg bg-paper">shelf pull</button>
             </div>
           </div>
-          <div class="lg:col-span-7 rounded-xl bg-night text-paper border-2 border-ink p-4 font-mono text-xs overflow-x-auto">
+          <div class="lg:col-span-7 rounded-xl bg-night text-paper border-2 border-ink p-4 font-mono text-xs overflow-x-auto" data-lenis-prevent>
             <pre id="cli-out" class="leading-relaxed">$ shelf start -pin auto
 ┌────────────────────────────────────────────────────────┐
 │ SHELF v1.0.0   http://192.168.0.104:7373   PIN: 482910 │
@@ -675,80 +681,91 @@
 
   <!-- 04 / ENGINE & API SPEC -->
   <section id="spec" class="py-20 lg:py-28 border-b-[2.5px] border-ink">
-    <div class="max-w-[1360px] mx-auto px-4 sm:px-8 space-y-14">
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 reveal">
-        <!-- Chunked Resume -->
-        <div class="p-6 rounded-2xl bg-paper nb-box space-y-4">
-          <div class="flex justify-between font-mono text-xs font-bold">
-            <span class="px-2 py-0.5 rounded bg-ember border border-ink">RESUMABLE CHUNKS (&gt;8 MiB)</span>
-            <span id="chk-status" class="text-inksoft">4 MiB offsets</span>
-          </div>
-          <h3 class="font-display text-xl font-extrabold">Survive Wi-Fi drops mid-upload</h3>
-          <div id="chk-grid" class="grid grid-cols-8 gap-1.5"></div>
-          <div class="flex flex-wrap items-center gap-2 font-bold">
-            <button id="chk-start" class="nb-btn px-3.5 py-1.5 rounded-lg bg-ink text-paper text-xs">▶ Upload 32 MiB</button>
-            <button id="chk-drop" class="nb-btn px-3.5 py-1.5 rounded-lg bg-crimson text-paper text-xs">⚡ Drop Wi-Fi</button>
-            <button id="chk-resume" class="hidden nb-btn px-3.5 py-1.5 rounded-lg bg-mint text-ink text-xs">↻ Resume</button>
-            <span id="chk-label" class="ml-auto font-mono text-xs">0 / 8</span>
-          </div>
-        </div>
-
-        <!-- Evict Oldest When Full -->
-        <div class="p-6 rounded-2xl bg-paper nb-box space-y-4">
-          <div class="flex justify-between font-mono text-xs font-bold">
-            <span class="px-2 py-0.5 rounded bg-mint border border-ink">QUOTA HOUSEKEEPING</span>
-            <span id="ev-label">420 / 500 MB</span>
-          </div>
-          <h3 class="font-display text-xl font-extrabold">Evict oldest when full</h3>
-          <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-            <input id="ev-chk" type="checkbox" checked class="accent-[#ff5c1c] w-4 h-4" />
-            <span>Auto-evict oldest items FIFO (<code class="font-mono">settings.json</code>)</span>
-          </label>
-          <div class="h-3 rounded-full bg-paper2 border-2 border-ink overflow-hidden"><div id="ev-bar" class="h-full bg-ember transition-all duration-300" style="width:84%"></div></div>
-          <div id="ev-queue" class="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold"></div>
-          <div class="flex gap-2 font-bold">
-            <button id="ev-drop" class="nb-btn px-3.5 py-1.5 rounded-lg bg-ember text-ink text-xs">+ Drop 140 MB</button>
-            <button id="ev-reset" class="nb-btn px-3.5 py-1.5 rounded-lg bg-paper text-xs">Reset</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- CLI & HTTP/UDP Reference -->
-      <div class="reveal space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span class="inline-block px-3 py-1 rounded-lg bg-paper2 nb-pill font-mono text-xs font-bold uppercase">04 / CLI &amp; Protocol</span>
-            <h3 class="font-display text-2xl sm:text-3xl font-extrabold mt-2">Scriptable commands &amp; plain HTTP/SSE.</h3>
-          </div>
-          <div class="flex gap-2 font-bold">
+    <div class="max-w-[1360px] mx-auto px-4 sm:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <!-- Sticky Left Narrative -->
+        <div class="lg:col-span-4 lg:sticky lg:top-24 space-y-5 reveal">
+          <span class="inline-block px-3 py-1 rounded-lg bg-paper2 nb-pill font-mono text-xs font-bold uppercase">04 / Engine &amp; Protocol</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.05]">
+            Resilient over flaky Wi-Fi. Scriptable from any shell.
+          </h2>
+          <p class="text-sm text-inksoft font-medium leading-relaxed">
+            Built with Go 1.24+ for zero-overhead LAN transfers: 4 MiB resumable chunks, FIFO storage eviction, a Bubble Tea TUI, and a plain HTTP + SSE + UDP <code class="font-mono text-ink">:7374</code> API.
+          </p>
+          <div class="flex gap-2 font-bold pt-1">
             <button data-ref="cli" class="ref-btn nb-btn px-4 py-1.5 rounded-xl bg-ink text-paper text-xs">CLI</button>
             <button data-ref="api" class="ref-btn nb-btn px-4 py-1.5 rounded-xl bg-paper text-xs">HTTP &amp; UDP :7374</button>
           </div>
         </div>
 
-        <div id="ref-cli" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 font-mono text-xs">
-          <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf start [-pin auto]</div><div class="font-sans text-inksoft mt-1 font-medium">Launch server + TUI</div></div><button data-copy="shelf start -pin auto" class="copy-btn underline font-bold">Copy</button></div>
-          <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf add &lt;file|dir&gt;</div><div class="font-sans text-inksoft mt-1 font-medium">Stage with --burn / --ttl</div></div><button data-copy="shelf add .\dist\Shelf.apk --ttl 24h" class="copy-btn underline font-bold">Copy</button></div>
-          <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf note "text"</div><div class="font-sans text-inksoft mt-1 font-medium">Stage snippet or URL</div></div><button data-copy='shelf note "Ready on :7373" --burn' class="copy-btn underline font-bold">Copy</button></div>
-          <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf watch &lt;file&gt;</div><div class="font-sans text-inksoft mt-1 font-medium">Auto-version LIVE · vN</div></div><button data-copy="shelf watch .\dist\Shelf.apk" class="copy-btn underline font-bold">Copy</button></div>
-          <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf watch-dir &lt;dir&gt;</div><div class="font-sans text-inksoft mt-1 font-medium">Active folder sync</div></div><button data-copy="shelf watch-dir .\exports" class="copy-btn underline font-bold">Copy</button></div>
-          <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf pull / ls / qr</div><div class="font-sans text-inksoft mt-1 font-medium">Pull, inspect, print QR</div></div><button data-copy="shelf pull Shelf.apk" class="copy-btn underline font-bold">Copy</button></div>
-        </div>
+        <!-- Right Scrolling Interactive Simulators + Reference -->
+        <div class="lg:col-span-8 space-y-10">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 reveal">
+            <!-- Chunked Resume -->
+            <div class="p-6 rounded-2xl bg-paper nb-box space-y-4">
+              <div class="flex justify-between font-mono text-xs font-bold">
+                <span class="px-2 py-0.5 rounded bg-ember border border-ink">RESUMABLE CHUNKS (&gt;8 MiB)</span>
+                <span id="chk-status" class="text-inksoft">4 MiB offsets</span>
+              </div>
+              <h3 class="font-display text-xl font-extrabold">Survive Wi-Fi drops mid-upload</h3>
+              <div id="chk-grid" class="grid grid-cols-8 gap-1.5"></div>
+              <div class="flex flex-wrap items-center gap-2 font-bold">
+                <button id="chk-start" class="nb-btn px-3.5 py-1.5 rounded-lg bg-ink text-paper text-xs">▶ Upload 32 MiB</button>
+                <button id="chk-drop" class="nb-btn px-3.5 py-1.5 rounded-lg bg-crimson text-paper text-xs">⚡ Drop Wi-Fi</button>
+                <button id="chk-resume" class="hidden nb-btn px-3.5 py-1.5 rounded-lg bg-mint text-ink text-xs">↻ Resume</button>
+                <span id="chk-label" class="ml-auto font-mono text-xs">0 / 8</span>
+              </div>
+            </div>
 
-        <div id="ref-api" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4 font-mono text-xs">
-          <div class="p-5 rounded-xl bg-paper nb-box space-y-2 font-semibold">
-            <div class="text-ember font-bold mb-2">HTTP &amp; SSE (:7373)</div>
-            <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/items</span><span class="text-inksoft">Active items</span></div>
-            <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">POST</span> /api/upload</span><span class="text-inksoft">Multipart drop</span></div>
-            <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">POST</span> /api/chunk/*</span><span class="text-inksoft">4 MiB resumable</span></div>
-            <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /events</span><span class="text-inksoft">SSE + peers</span></div>
-            <div class="flex justify-between py-1.5"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/download-all</span><span class="text-inksoft">Streamed .zip</span></div>
+            <!-- Evict Oldest When Full -->
+            <div class="p-6 rounded-2xl bg-paper nb-box space-y-4">
+              <div class="flex justify-between font-mono text-xs font-bold">
+                <span class="px-2 py-0.5 rounded bg-mint border border-ink">QUOTA HOUSEKEEPING</span>
+                <span id="ev-label">420 / 500 MB</span>
+              </div>
+              <h3 class="font-display text-xl font-extrabold">Evict oldest when full</h3>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input id="ev-chk" type="checkbox" checked class="accent-[#ff5c1c] w-4 h-4" />
+                <span>Auto-evict oldest items FIFO (<code class="font-mono">settings.json</code>)</span>
+              </label>
+              <div class="h-3 rounded-full bg-paper2 border-2 border-ink overflow-hidden"><div id="ev-bar" class="h-full bg-ember transition-all duration-300" style="width:84%"></div></div>
+              <div id="ev-queue" class="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold"></div>
+              <div class="flex gap-2 font-bold">
+                <button id="ev-drop" class="nb-btn px-3.5 py-1.5 rounded-lg bg-ember text-ink text-xs">+ Drop 140 MB</button>
+                <button id="ev-reset" class="nb-btn px-3.5 py-1.5 rounded-lg bg-paper text-xs">Reset</button>
+              </div>
+            </div>
           </div>
-          <pre class="p-5 rounded-xl bg-night text-paper border-2 border-ink shadow-[5px_5px_0px_#0e0e0d] overflow-x-auto leading-relaxed">// UDP Broadcast -> 255.255.255.255:7374
+
+          <!-- CLI & HTTP/UDP Reference -->
+          <div class="reveal space-y-5">
+            <h3 class="font-display text-2xl font-extrabold">Scriptable commands &amp; plain HTTP/SSE.</h3>
+
+            <div id="ref-cli" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 font-mono text-xs">
+              <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf start [-pin auto]</div><div class="font-sans text-inksoft mt-1 font-medium">Launch server + TUI</div></div><button data-copy="shelf start -pin auto" class="copy-btn underline font-bold">Copy</button></div>
+              <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf add &lt;file|dir&gt;</div><div class="font-sans text-inksoft mt-1 font-medium">Stage with --burn / --ttl</div></div><button data-copy="shelf add .\dist\Shelf.apk --ttl 24h" class="copy-btn underline font-bold">Copy</button></div>
+              <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf note "text"</div><div class="font-sans text-inksoft mt-1 font-medium">Stage snippet or URL</div></div><button data-copy='shelf note "Ready on :7373" --burn' class="copy-btn underline font-bold">Copy</button></div>
+              <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf watch &lt;file&gt;</div><div class="font-sans text-inksoft mt-1 font-medium">Auto-version LIVE · vN</div></div><button data-copy="shelf watch .\dist\Shelf.apk" class="copy-btn underline font-bold">Copy</button></div>
+              <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf watch-dir &lt;dir&gt;</div><div class="font-sans text-inksoft mt-1 font-medium">Active folder sync</div></div><button data-copy="shelf watch-dir .\exports" class="copy-btn underline font-bold">Copy</button></div>
+              <div class="p-4 rounded-xl bg-paper nb-box flex justify-between items-start gap-2"><div><div class="text-ember font-bold">shelf pull / ls / qr</div><div class="font-sans text-inksoft mt-1 font-medium">Pull, inspect, print QR</div></div><button data-copy="shelf pull Shelf.apk" class="copy-btn underline font-bold">Copy</button></div>
+            </div>
+
+            <div id="ref-api" class="hidden grid grid-cols-1 gap-4 font-mono text-xs">
+              <div class="p-5 rounded-xl bg-paper nb-box space-y-2 font-semibold">
+                <div class="text-ember font-bold mb-2">HTTP &amp; SSE (:7373)</div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/items</span><span class="text-inksoft">Active items</span></div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">POST</span> /api/upload</span><span class="text-inksoft">Multipart drop</span></div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">POST</span> /api/chunk/*</span><span class="text-inksoft">4 MiB resumable</span></div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /events</span><span class="text-inksoft">SSE + peers</span></div>
+                <div class="flex justify-between py-1.5"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/download-all</span><span class="text-inksoft">Streamed .zip</span></div>
+              </div>
+              <pre class="p-5 rounded-xl bg-night text-paper border-2 border-ink shadow-[5px_5px_0px_#0e0e0d] overflow-x-auto leading-relaxed" data-lenis-prevent>// UDP Broadcast -> 255.255.255.255:7374
 "SHELF_DISCOVER?"
 
 // Host Reply
 { "service": "shelf", "url": "http://192.168.0.104:7373", "version": "1.0.0" }</pre>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -771,7 +788,7 @@
         <a href="#releases" class="nb-btn shrink-0 px-5 py-2.5 rounded-xl bg-ember text-ink text-xs font-bold">Get Shelf</a>
       </div>
 
-      <div class="overflow-x-auto rounded-2xl nb-box bg-paper reveal">
+      <div class="overflow-x-auto rounded-2xl nb-box bg-paper reveal" data-lenis-prevent>
         <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[900px]">
           <caption class="sr-only">Shelf compared with LocalSend, Syncthing, and PairDrop</caption>
           <thead>
@@ -931,16 +948,23 @@
       </div>
 
       <!-- Compact FAQ -->
-      <div class="mt-16 grid grid-cols-1 lg:grid-cols-12 gap-8 reveal">
-        <div class="lg:col-span-4">
+      <div class="mt-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start reveal">
+        <div class="lg:col-span-4 lg:sticky lg:top-24">
           <span class="inline-block px-3 py-1 rounded-lg bg-paper nb-pill font-mono text-xs font-bold uppercase">FAQ</span>
           <h3 class="mt-3 font-display text-2xl font-extrabold">Common questions.</h3>
+          <p class="mt-2 text-xs text-inksoft font-medium">Quick answers on privacy, Live Sync, security, battery, and LAN discovery.</p>
         </div>
         <div class="lg:col-span-8 space-y-3">
           <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>Does anything touch the cloud?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Never. Everything runs over your local Wi-Fi (:7373 HTTP/SSE and :7374 UDP discovery) with zero accounts or telemetry.</div></div>
           <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>Do guests need an app installed?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">No. Any phone, Mac, Linux machine, or iPad scans the QR code and uses the full portal in its browser.</div></div>
           <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>How does Android avoid draining battery?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">There is no ForegroundService or background worker. Shelf.apk connects only while open on screen or during Share Sheet uploads.</div></div>
           <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>What if my phone can't reach my Windows PC?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Ensure both devices share the same Wi-Fi subnet (client isolation off) and allow Shelf.exe in Windows Defender Firewall for Private networks.</div></div>
+          <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>What is Live Sync (LIVE · vN)?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Running <code class="font-mono text-ink">shelf watch &lt;file&gt;</code> or <code class="font-mono text-ink">shelf watch-dir &lt;dir&gt;</code> tracks local edits and bumps the version on the board automatically, pushing updates via SSE to all connected peers.</div></div>
+          <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>How does Burn-After-Pull work?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Items staged with <code class="font-mono text-ink">--burn</code> (or the one-time toggle in the board) automatically self-destruct as soon as they are pulled or copied once — ideal for API keys or temporary secrets.</div></div>
+          <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>What happens if Wi-Fi drops during a large upload?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Files larger than 8 MiB transfer in 4 MiB resumable chunks (<code class="font-mono text-ink">/api/chunk/*</code>). If your connection drops mid-transfer, Shelf resumes from the last completed chunk offset instead of restarting.</div></div>
+          <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>How do TTLs and storage quota eviction work?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Every staged item can have an expiry TTL (<code class="font-mono text-ink">10m</code>, <code class="font-mono text-ink">24h</code>, <code class="font-mono text-ink">7d</code>, or <code class="font-mono text-ink">Forever</code>), and <code class="font-mono text-ink">settings.json</code> supports FIFO auto-eviction to remove the oldest items when your disk quota fills up.</div></div>
+          <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>Can I protect my Shelf board with a PIN?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Yes. Start the host with <code class="font-mono text-ink">shelf start -pin auto</code> to generate a session PIN so devices on the same Wi-Fi must authenticate before viewing or pulling items.</div></div>
+          <div class="faq-item rounded-xl bg-paper nb-box overflow-hidden"><button class="faq-btn w-full px-5 py-4 text-left flex justify-between items-center text-sm font-bold"><span>Is Shelf open-source? What license does it use?</span><span class="faq-i font-mono text-lg">+</span></button><div class="faq-body hidden px-5 pb-4 text-xs text-inksoft font-medium">Yes — Shelf is open-source under the Apache-2.0 License. You can inspect the Go 1.24 server/CLI/TUI and Jetpack Compose Android source on GitHub or build everything locally with <code class="font-mono text-ink">.\build.ps1 -All</code>.</div></div>
         </div>
       </div>
     </div>
@@ -1010,16 +1034,56 @@
     </div>
   </footer>
 
+  <!-- Lenis Smooth Scroll -->
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
+
   <!-- Interactive Engine -->
   <script>
     (function () {
       'use strict';
 
       const prog = document.getElementById('scroll-progress');
-      window.addEventListener('scroll', () => {
+      const updateProgress = (scrollY) => {
         const h = document.documentElement.scrollHeight - window.innerHeight;
-        prog.style.width = h > 0 ? `${(window.scrollY / h) * 100}%` : '0%';
-      }, { passive: true });
+        prog.style.width = h > 0 ? `${(scrollY / h) * 100}%` : '0%';
+      };
+
+      const lenis = typeof window.Lenis === 'function'
+        ? new window.Lenis({
+            duration: 1.15,
+            easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+            smoothWheel: true,
+            touchMultiplier: 1.5
+          })
+        : null;
+
+      if (lenis) {
+        lenis.on('scroll', ({ scroll }) => updateProgress(scroll));
+        function raf(time) {
+          lenis.raf(time);
+          requestAnimationFrame(raf);
+        }
+        requestAnimationFrame(raf);
+      } else {
+        window.addEventListener('scroll', () => updateProgress(window.scrollY), { passive: true });
+      }
+
+      document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+        anchor.addEventListener('click', (e) => {
+          const id = anchor.getAttribute('href');
+          if (!id || id === '#') return;
+          const target = id === '#top' ? 0 : document.querySelector(id);
+          if (target === null) return;
+          e.preventDefault();
+          if (lenis) {
+            lenis.scrollTo(target, { offset: target === 0 ? 0 : -72 });
+          } else if (target === 0) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            target.scrollIntoView({ behavior: 'smooth' });
+          }
+        });
+      });
 
       if ('IntersectionObserver' in window) {
         const io = new IntersectionObserver((entries) => {
@@ -1086,7 +1150,7 @@
       const modal = document.getElementById('preview-modal');
       let cur = null, mdMode = 'rendered';
 
-      function closePreview() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+      function closePreview() { modal.classList.add('hidden'); modal.classList.remove('flex'); if (lenis) lenis.start(); }
       document.getElementById('preview-close-btn').addEventListener('click', closePreview);
       modal.addEventListener('click', (e) => { if (e.target === modal) closePreview(); });
       document.getElementById('preview-download-btn').addEventListener('click', () => { if (cur) { actSb(cur.id); closePreview(); } });
@@ -1153,7 +1217,7 @@
           document.getElementById('preview-meta').textContent = `${cur.size} · ${cur.device} · TTL ${cur.ttl}`;
           document.getElementById('preview-md-toggle').classList.toggle('hidden', cur.pt !== 'markdown');
           document.getElementById('preview-md-toggle').classList.toggle('flex', cur.pt === 'markdown');
-          renderPreview(); modal.classList.remove('hidden'); modal.classList.add('flex');
+          renderPreview(); modal.classList.remove('hidden'); modal.classList.add('flex'); if (lenis) lenis.stop();
         }));
         list.querySelectorAll('.sb-chk').forEach((c) => c.addEventListener('change', (e) => { const id = e.target.getAttribute('data-cid'); e.target.checked ? sel.add(id) : sel.delete(id); renderSb(); }));
         list.querySelectorAll('.sb-act').forEach((b) => b.addEventListener('click', () => actSb(b.getAttribute('data-aid'))));
