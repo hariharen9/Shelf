@@ -1,0 +1,122 @@
+name: Bug report
+description: Report a reproducible problem with Shelf.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please fill in as much detail as you can.
+
+        **Do not report security vulnerabilities here.** See [SECURITY.md](https://github.com/hariharen9/Shelf/blob/master/SECURITY.md) for the private reporting process.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched existing issues and this has not already been reported.
+          required: true
+        - label: I am running the latest release or the current `master` branch.
+          required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      description: Where did you see the problem?
+      options:
+        - Windows desktop app (Shelf.exe)
+        - Web portal (browser)
+        - Android app (Shelf.apk)
+        - CLI / TUI (shelf)
+        - Server only / self-hosted
+        - Installer / packaging
+        - Website
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Shelf version
+      description: Found in the tray menu, TUI header, Android settings, or a release tag.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Host operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS
+        - Other / unknown
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How are you running Shelf?
+      options:
+        - Shelf-Setup.exe installer
+        - Standalone Shelf.exe
+        - Built from source
+        - CLI (shelf / go run)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the smallest sequence of steps that triggers the problem.
+      placeholder: |
+        1. Start Shelf with ...
+        2. On the phone, open ...
+        3. Tap ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happened instead? Include exact error text if there is one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots, or recordings
+      description: Redact PINs, session cookies, personal file paths, and public IP addresses before posting.
+      render: shell
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Anything else that might help — network setup, browser, Android model, number of devices, recent changes.
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I have removed sensitive information (PINs, cookies, personal paths) from this report.
+          required: true

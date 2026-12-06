@@ -222,10 +222,11 @@
         <span class="hidden sm:inline-block px-2 py-0.5 rounded-md bg-lemon border-2 border-ink font-mono text-[10px] font-bold">v1.0.0</span>
       </a>
 
-      <nav class="hidden md:flex items-center gap-6 text-sm font-semibold">
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-semibold">
         <a href="#model" class="hover:text-ember transition-colors">Protocol</a>
         <a href="#sandbox" class="hover:text-ember transition-colors">Live Board</a>
         <a href="#surfaces" class="hover:text-ember transition-colors">Surfaces</a>
+        <a href="#compare" class="hover:text-ember transition-colors">Compare</a>
         <a href="#spec" class="hover:text-ember transition-colors">CLI &amp; API</a>
         <a href="#releases" class="hover:text-ember transition-colors">Releases</a>
       </nav>
@@ -672,7 +673,7 @@
     </div>
   </section>
 
-  <!-- 04 / ENGINE, COMPARISON & API SPEC -->
+  <!-- 04 / ENGINE & API SPEC -->
   <section id="spec" class="py-20 lg:py-28 border-b-[2.5px] border-ink">
     <div class="max-w-[1360px] mx-auto px-4 sm:px-8 space-y-14">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 reveal">
@@ -710,28 +711,6 @@
             <button id="ev-reset" class="nb-btn px-3.5 py-1.5 rounded-lg bg-paper text-xs">Reset</button>
           </div>
         </div>
-      </div>
-
-      <!-- Comparison Table -->
-      <div class="overflow-x-auto rounded-2xl nb-box bg-paper reveal">
-        <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[640px]">
-          <thead>
-            <tr class="border-b-[2.5px] border-ink bg-lemon font-mono text-xs uppercase font-bold">
-              <th class="p-4">Capability</th>
-              <th class="p-4 bg-ember border-x-[2.5px] border-ink">Shelf</th>
-              <th class="p-4">LocalSend</th>
-              <th class="p-4">AirDrop</th>
-              <th class="p-4">Cloud Drive</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y-2 divide-ink font-medium">
-            <tr><td class="p-4 font-bold">Transfer model</td><td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Pull-first + Push</td><td class="p-4 text-inksoft">Push-only</td><td class="p-4 text-inksoft">Push-only</td><td class="p-4 text-inksoft">Cloud roundtrip</td></tr>
-            <tr><td class="p-4 font-bold">Zero-install guest browser</td><td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Yes (QR code)</td><td class="p-4 text-crimson font-bold">App required</td><td class="p-4 text-crimson font-bold">Apple only</td><td class="p-4 text-inksoft">Account / link</td></tr>
-            <tr><td class="p-4 font-bold">Live folder &amp; build sync</td><td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Built-in (LIVE · vN)</td><td class="p-4 text-crimson font-bold">No</td><td class="p-4 text-crimson font-bold">No</td><td class="p-4 text-inksoft">Sync lag</td></tr>
-            <tr><td class="p-4 font-bold">Burn-After-Pull &amp; TTL</td><td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Built-in (🔥 + 10m–7d)</td><td class="p-4 text-crimson font-bold">No</td><td class="p-4 text-crimson font-bold">No</td><td class="p-4 text-crimson font-bold">Manual</td></tr>
-            <tr><td class="p-4 font-bold">CLI &amp; TUI</td><td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Go CLI + Bubble Tea</td><td class="p-4 text-crimson font-bold">GUI only</td><td class="p-4 text-crimson font-bold">GUI only</td><td class="p-4 text-inksoft">Heavy SDK</td></tr>
-          </tbody>
-        </table>
       </div>
 
       <!-- CLI & HTTP/UDP Reference -->
@@ -775,11 +754,121 @@
     </div>
   </section>
 
-  <!-- 05 / RELEASES & FAQ -->
+  <!-- 05 / HOW SHELF COMPARES -->
+  <section id="compare" class="py-20 lg:py-28 border-b-[2.5px] border-ink bg-paper2/60">
+    <div class="max-w-[1360px] mx-auto px-4 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 reveal">
+        <div class="max-w-3xl">
+          <span class="inline-block px-3 py-1 rounded-lg bg-cobalt text-paper nb-pill font-mono text-xs font-bold uppercase">05 / How It Compares</span>
+          <h2 class="mt-3 font-display text-4xl sm:text-5xl font-extrabold tracking-tight">Not every LAN tool is a shelf.</h2>
+          <p class="mt-2 text-sm text-inksoft font-medium">
+            <a href="https://localsend.org" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">LocalSend</a> and
+            <a href="https://pairdrop.net" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">PairDrop</a> are great for a quick hand-off.
+            <a href="https://syncthing.net" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2 hover:text-ember">Syncthing</a> is great for keeping folders in lockstep.
+            Shelf is the shared board in the middle — stage once, pull from anything, and keep it around until you say otherwise.
+          </p>
+        </div>
+        <a href="#releases" class="nb-btn shrink-0 px-5 py-2.5 rounded-xl bg-ember text-ink text-xs font-bold">Get Shelf</a>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl nb-box bg-paper reveal">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[900px]">
+          <caption class="sr-only">Shelf compared with LocalSend, Syncthing, and PairDrop</caption>
+          <thead>
+            <tr class="border-b-[2.5px] border-ink bg-lemon font-mono text-xs uppercase font-bold">
+              <th scope="col" class="p-4">Capability</th>
+              <th scope="col" class="p-4 bg-ember border-x-[2.5px] border-ink">Shelf</th>
+              <th scope="col" class="p-4">LocalSend</th>
+              <th scope="col" class="p-4">Syncthing</th>
+              <th scope="col" class="p-4">PairDrop</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y-2 divide-ink font-medium">
+            <tr>
+              <th scope="row" class="p-4 font-bold">Best fit</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Staging files, notes &amp; builds for any device</td>
+              <td class="p-4 text-inksoft">Quick sends between app users</td>
+              <td class="p-4 text-inksoft">Keeping folders mirrored long-term</td>
+              <td class="p-4 text-inksoft">No-install hand-offs between browsers</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Transfer model</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Pull-first board + push</td>
+              <td class="p-4 text-inksoft">Direct push (A → B)</td>
+              <td class="p-4 text-inksoft">Continuous two-way sync</td>
+              <td class="p-4 text-inksoft">Direct push (browser → browser)</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Other device must be present</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">No — pull whenever</td>
+              <td class="p-4 text-inksoft">Yes — accept prompt</td>
+              <td class="p-4 text-inksoft">No — syncs when online</td>
+              <td class="p-4 text-inksoft">Yes — both tabs open</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Guest with no install</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Yes — QR + browser</td>
+              <td class="p-4 text-inksoft">No — app on both devices</td>
+              <td class="p-4 text-inksoft">No — install + pair</td>
+              <td class="p-4 text-inksoft">Yes — browser only</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Keeps items after transfer</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Yes — TTL, burn, delete</td>
+              <td class="p-4 text-inksoft">No — one-shot</td>
+              <td class="p-4 text-inksoft">Yes — synced replicas</td>
+              <td class="p-4 text-inksoft">No — one-shot</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Folder / build watch</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Built-in (LIVE · vN)</td>
+              <td class="p-4 text-inksoft">Manual folder sends</td>
+              <td class="p-4 text-inksoft">Core feature</td>
+              <td class="p-4 text-inksoft">—</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Notes &amp; snippets</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">Notes + TTL + burn</td>
+              <td class="p-4 text-inksoft">Text + clipboard</td>
+              <td class="p-4 text-inksoft">Files only</td>
+              <td class="p-4 text-inksoft">Text messages</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">CLI / automation</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">CLI + TUI + HTTP/SSE</td>
+              <td class="p-4 text-inksoft">CLI + GUI apps</td>
+              <td class="p-4 text-inksoft">Daemon + REST API</td>
+              <td class="p-4 text-inksoft">Web UI + send CLI</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">Transport</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-bold">HTTP on trusted LAN</td>
+              <td class="p-4 text-inksoft">HTTPS (self-signed)</td>
+              <td class="p-4 text-inksoft">TLS</td>
+              <td class="p-4 text-inksoft">WebRTC (DTLS)</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-4 font-bold">License</th>
+              <td class="p-4 bg-mint/40 border-x-[2.5px] border-ink font-mono font-bold">Apache-2.0</td>
+              <td class="p-4 text-inksoft font-mono">Apache-2.0</td>
+              <td class="p-4 text-inksoft font-mono">MPL-2.0</td>
+              <td class="p-4 text-inksoft font-mono">GPL-3.0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="mt-3 text-[11px] font-mono text-inksoft">
+        Reflecting each project's default experience as of December 2026. All four are open source — use the one that fits the job.
+      </p>
+    </div>
+  </section>
+
+  <!-- 06 / RELEASES & FAQ -->
   <section id="releases" class="py-20 lg:py-28 border-b-[2.5px] border-ink bg-paper2/60">
     <div class="max-w-[1360px] mx-auto px-4 sm:px-8">
       <div class="mb-10 reveal">
-        <span class="inline-block px-3 py-1 rounded-lg bg-lemon nb-pill font-mono text-xs font-bold uppercase">05 / Release v1.0.0</span>
+        <span class="inline-block px-3 py-1 rounded-lg bg-lemon nb-pill font-mono text-xs font-bold uppercase">06 / Release v1.0.0</span>
         <h2 class="mt-3 font-display text-4xl sm:text-5xl font-extrabold tracking-tight">Up and running in ten seconds.</h2>
       </div>
 
@@ -883,7 +972,7 @@
           <ul class="space-y-2.5 text-white/75 font-medium">
             <li><a href="#model" class="hover:text-paper transition">The Protocol</a></li>
             <li><a href="#sandbox" class="hover:text-paper transition">Live Board</a></li>
-            <li><a href="#spec" class="hover:text-paper transition">Comparison</a></li>
+            <li><a href="#compare" class="hover:text-paper transition">Comparison</a></li>
             <li><a href="#releases" class="hover:text-paper transition">Releases</a></li>
           </ul>
         </div>
@@ -904,6 +993,7 @@
             <li><a href="#spec" class="hover:text-paper transition">CLI &amp; HTTP/UDP API</a></li>
             <li><a href="https://github.com/hariharen9/Shelf" target="_blank" rel="noopener noreferrer" class="hover:text-paper transition">GitHub Repository ↗</a></li>
             <li><a href="https://github.com/hariharen9/Shelf/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" class="hover:text-paper transition">v1.0.0 Release Notes ↗</a></li>
+            <li><a href="https://github.com/hariharen9/Shelf/blob/master/LICENSE" target="_blank" rel="noopener noreferrer" class="hover:text-paper transition">Apache-2.0 License ↗</a></li>
             <li><a href="https://hariharen.space" target="_blank" rel="noopener noreferrer" class="hover:text-paper transition">hariharen.space ↗</a></li>
           </ul>
         </div>
@@ -913,6 +1003,7 @@
         <div>Built by <a href="https://hariharen.space" target="_blank" rel="noopener noreferrer" class="text-paper hover:text-lemon font-bold">Hariharen</a> · Go 1.24, WebView2 &amp; Jetpack Compose</div>
         <div class="flex items-center gap-6">
           <a href="https://hariharen.space" target="_blank" rel="noopener noreferrer" class="hover:text-lemon transition">hariharen.space ↗</a>
+          <a href="https://github.com/hariharen9/Shelf/blob/master/LICENSE" target="_blank" rel="noopener noreferrer" class="hover:text-lemon transition">Apache-2.0 ↗</a>
           <a href="#top" class="px-3 py-1 rounded bg-white/10 text-paper hover:bg-ember hover:text-ink font-bold transition">Back to top ↑</a>
         </div>
       </div>

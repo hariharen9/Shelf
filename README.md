@@ -13,10 +13,12 @@ Run Shelf on your PC, pair once, and move files, folders, live builds, and snipp
 [![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=black)](#android-companion-app)
 [![LAN Only](https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi-F97316?style=for-the-badge)](#architecture)
 [![Zero Cloud](https://img.shields.io/badge/Cloud-None-18181B?style=for-the-badge)](#the-idea-a-shared-shelf-not-another-push-popup)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge&logo=apache&logoColor=white)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-shelfthis.netlify.app-FF6A2C?style=for-the-badge&logo=netlify&logoColor=white)](https://shelfthis.netlify.app)
 
 <br />
 
-[The Idea](#-the-idea-a-shared-shelf-not-another-push-popup) · [Quick Start](#-quick-start) · [Windows App](#-windows-desktop--tray-app) · [Android App](#-android-companion-app) · [CLI](#-shelf-cli) · [Architecture](#-architecture) · [API](#-http--discovery-api)
+[The Idea](#-the-idea-a-shared-shelf-not-another-push-popup) · [Quick Start](#-quick-start) · [Windows App](#-windows-desktop--tray-app) · [Android App](#-android-companion-app) · [CLI](#-shelf-cli) · [Architecture](#-architecture) · [API](#-http--discovery-api) · [Website](https://shelfthis.netlify.app)
 
 </div>
 
@@ -272,3 +274,31 @@ flowchart LR
 go vet ./...
 go test -v ./...
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development setup, build commands, project layout, and pull-request guidelines.
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome — bug reports, docs fixes, tests, and focused pull requests. Start with the [bug report](https://github.com/hariharen9/Shelf/issues/new?template=bug_report.yml) or [feature request](https://github.com/hariharen9/Shelf/issues/new?template=feature_request.yml) forms, and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
+
+## 🔐 Security
+
+Shelf is a trusted-LAN tool, not a hardened internet-facing service. Please report vulnerabilities privately through [GitHub Security Advisories](https://github.com/hariharen9/Shelf/security/advisories/new), not in a public issue. See [SECURITY.md](SECURITY.md) for scope, the threat model, and response expectations.
+
+## 📄 License
+
+Shelf is released under the [Apache License 2.0](LICENSE).
+
+```text
+Copyright 2026 Hariharen
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+```
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the [LICENSE](LICENSE) file for the full text, and [NOTICE](NOTICE) for attribution.
