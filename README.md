@@ -89,9 +89,12 @@ Set a TTL (`10m` → `7d`) or mark it **🔥 Burn-After-Pull**. Shelf cleans up 
 |     | Surface                     | Highlights                                                                                                        |
 | :-: | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
 | 🖥️  | **Windows app** `Shelf.exe` | System-tray host, WebView2 window, connected-devices sidebar, Explorer **Send to → Shelf**, native clipboard copy |
+| 🍎  | **macOS app** `Shelf.app`   | Menu-bar host, opens the portal in your browser, launch-at-login, **universal** (Apple Silicon + Intel)           |
+| 🐧  | **Linux app** `shelf-desktop` | Tray icon over DBus, opens the portal in your browser, `.deb` and tarball, **no GTK build dependency**            |
 | 📱  | **Android app** `Shelf.apk` | **2.4 MB**, Kotlin + Compose, Share sheet, swipe actions, QR scanner, **zero background drain**                   |
+| 📲  | **iOS PWA**                 | Add to Home Screen from Safari, standalone, offline shell, no App Store needed                                     |
 | 🌐  | **Web portal**              | Zero install. Scan the QR and the full UI runs in any browser, with rich previews                                 |
-| ⌨️  | **CLI + TUI** `shelf`       | Scriptable subcommands and a Bubble Tea dashboard                                                                 |
+| ⌨️  | **CLI + TUI** `shelf`       | Scriptable subcommands and a Bubble Tea dashboard, on Windows, macOS, and Linux                                   |
 
 ---
 
@@ -120,6 +123,41 @@ Or grab a build manually from [**Releases**](https://github.com/hariharen9/Shelf
 > [!TIP]
 > Phone can't reach your PC? Allow `Shelf.exe` through Windows Defender Firewall on **Private networks**.
 
+### macOS & Linux
+
+**One-line install (recommended)** — installs the app and the `shelf` CLI, verifying every download
+against the release's `SHA256SUMS`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh
+```
+
+Options: `--cli-only`, `--version vX.Y.Z`, `--dir PATH`, `--no-modify-path`, `--dry-run`.
+
+Or grab a build manually from [**Releases**](https://github.com/hariharen9/Shelf/releases):
+
+| Platform | Download |
+| :--- | :--- |
+| macOS | `Shelf.dmg` (universal, Apple Silicon + Intel) or `Shelf-macOS.zip` |
+| Linux | `Shelf-amd64.deb` or `Shelf-linux-amd64.tar.gz` |
+| Any | `shelf-<os>-<arch>` CLI binary |
+
+**macOS:** open the dmg and drag Shelf to Applications. The build is unsigned, so the first launch needs
+**right-click → Open** (or `xattr -d com.apple.quarantine /Applications/Shelf.app`). Shelf lives in the menu bar.
+
+**Linux:** `sudo dpkg -i Shelf-amd64.deb`, or extract the tarball. The app is `shelf-desktop`
+(the CLI is `shelf`). The tray uses the StatusNotifier/AppIndicator DBus protocol, so it appears on most
+desktops (on GNOME, enable an AppIndicator extension). On Wayland, clipboard paste needs `wl-clipboard`;
+on X11, `xclip`.
+
+**Either:** `shelf start` serves the portal and opens your browser. No native window is created off Windows.
+
+### iOS
+
+Open the LAN URL in **Safari**, accept the certificate prompt, then **Share → Add to Home Screen**.
+It runs standalone with an offline shell. iOS has no Web Share Target, so use the in-app upload,
+camera, or paste instead of sharing from other apps.
+
 <details>
 <summary><b>🛠️ Build from source</b></summary>
 
@@ -132,6 +170,16 @@ Requires **Go 1.24+** (plus Android Studio / JDK 17 for the APK).
 .\scripts\build.ps1 -Android   # + Android APK -> .\dist\Shelf.apk
 .\scripts\build.ps1 -All       # + installs the `shelf` CLI to %USERPROFILE%\go\bin
 ```
+
+On macOS or Linux:
+
+```bash
+./scripts/build-unix.sh        # .\dist\shelf + .\dist\shelf-desktop (.app on macOS)
+go install ./cmd/shelf         # CLI on PATH
+```
+
+The tray builds with `CGO_ENABLED=0` on Linux (DBus, no GTK) and needs cgo on macOS (Cocoa).
+`go build ./...` works on all three platforms — keep it that way.
 
 Register as a proper Windows app (Start Menu, Installed Apps):
 
@@ -297,6 +345,8 @@ shelf qr                                           # QR right in the terminal
 | `-open`         | `true`         | Open the browser on startup                                                                   |
 | `-plain`        | `false`        | Plain log output instead of the TUI                                                           |
 | `-tls`          | `true`         | Serve HTTPS on LAN with auto-generated self-signed cert &amp; SHA-256 QR/UDP pinning          |
+| `-cert`         | `""`           | Use your own TLS certificate PEM (e.g. from `mkcert`) instead of the self-signed one          |
+| `-key`          | `""`           | Private key PEM for `-cert` (required together)                                               |
 
 ```powershell
 shelf start -pin auto -max-storage 5GB -watch .\dist\Shelf.apk
@@ -382,6 +432,9 @@ shelf/
 | `GET /zip`                                                 | Authed       | All (or `?ids=a,b`) as `.zip`                                                                              |
 | `GET /qr.png`                                              | Authed       | 360×360 QR for the share URL                                                                               |
 | `GET /icon.png`                                            | Public       | App icon                                                                                                   |
+| `GET /manifest.webmanifest`                                | Public       | PWA manifest                                                                                               |
+| `GET /sw.js`                                               | Public       | Service worker (caches the shell only)                                                                     |
+| `GET /pwa/{name}`                                          | Public       | PWA icons (192, 512, maskable, apple-touch-icon)                                                           |
 | `GET /fonts/{name}`                                        | Authed       | Self-hosted Geist woff2 files (no CDN, no external requests)                                               |
 
 </details>
@@ -391,6 +444,16 @@ shelf/
 ## 🔐 Security model
 
 Shelf is built for a **trusted LAN**, not the open internet. Traffic never leaves your network and nothing is sent to any cloud. Use `-pin`, disable guest upload/delete, and set storage limits when sharing a network with people you don't fully trust. **Do not expose Shelf to the public internet.**
+
+By default Shelf serves HTTPS with a self-signed certificate and pins its SHA-256 fingerprint in the QR code and UDP discovery. iOS and some browsers will show a warning once; that is expected. To remove it, use a locally trusted certificate:
+
+```bash
+mkcert -install                 # creates a local CA (install its root on your phone too)
+mkcert 192.168.0.10 localhost   # writes 192.168.0.10+1.pem and -key.pem
+shelf start -cert ./192.168.0.10+1.pem -key ./192.168.0.10+1-key.pem
+```
+
+The fingerprint is still computed and published, so Android and CLI pinning keep working either way.
 
 Found a vulnerability? Please report it privately via [GitHub Security Advisories](https://github.com/hariharen9/Shelf/security/advisories/new). See [SECURITY.md](SECURITY.md) for the threat model and scope.
 

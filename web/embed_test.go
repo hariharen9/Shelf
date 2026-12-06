@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"image/png"
 	"regexp"
 	"strings"
 	"testing"
@@ -92,6 +94,8 @@ func TestCSPShape(t *testing.T) {
 		"style-src 'self' 'unsafe-inline'",
 		"font-src 'self'",
 		"connect-src 'self'",
+		"worker-src 'self'",
+		"manifest-src 'self'",
 		"object-src 'none'",
 		"base-uri 'none'",
 		"form-action 'self'",
@@ -106,5 +110,80 @@ func TestCSPShape(t *testing.T) {
 		if strings.Contains(csp, bad) {
 			t.Errorf("CSP must not permit %q: %s", bad, csp)
 		}
+	}
+}
+
+func TestPWAHeadTags(t *testing.T) {
+	for name, page := range map[string]string{"index.html": IndexHTML, "login.html": LoginHTML} {
+		for _, want := range []string{
+			`rel="manifest"`,
+			`href="/manifest.webmanifest"`,
+			`name="apple-mobile-web-app-capable"`,
+			`name="apple-mobile-web-app-title"`,
+			`rel="apple-touch-icon"`,
+			`name="theme-color"`,
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s missing %s", name, want)
+			}
+		}
+	}
+}
+
+func TestPWAIcons(t *testing.T) {
+	want := map[string][2]int{
+		"icon-192.png":          {192, 192},
+		"icon-512.png":          {512, 512},
+		"icon-maskable-512.png": {512, 512},
+		"apple-touch-icon.png":  {180, 180},
+	}
+	for name, size := range want {
+		b, ok := PWAIcon(name)
+		if !ok || len(b) == 0 {
+			t.Fatalf("%s is not embedded", name)
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(b))
+		if err != nil {
+			t.Fatalf("%s is not a valid PNG: %v", name, err)
+		}
+		if cfg.Width != size[0] || cfg.Height != size[1] {
+			t.Errorf("%s is %dx%d, want %dx%d", name, cfg.Width, cfg.Height, size[0], size[1])
+		}
+	}
+	if _, ok := PWAIcon("../index.html"); ok {
+		t.Fatalf("PWAIcon must reject names outside the allow-list")
+	}
+}
+
+func TestSWBypassesDynamicRoutes(t *testing.T) {
+	sw := string(ServiceWorker)
+	if sw == "" {
+		t.Fatalf("service worker is empty")
+	}
+
+	start := strings.Index(sw, "const SHELL = [")
+	if start < 0 {
+		t.Fatalf("SHELL list not found")
+	}
+	end := strings.Index(sw[start:], "];")
+	if end < 0 {
+		t.Fatalf("SHELL list is unterminated")
+	}
+	shell := sw[start : start+end]
+
+	// The precache must never contain live data.
+	for _, bad := range []string{"/api", "/dl/", "/zip", "/events", "/login"} {
+		if strings.Contains(shell, bad) {
+			t.Errorf("precache must not include %q", bad)
+		}
+	}
+	// Those routes must be explicitly bypassed at fetch time.
+	for _, want := range []string{`"/api/"`, `"/dl/"`, `"/zip"`, `"/events"`, `"/login"`} {
+		if !strings.Contains(sw, want) {
+			t.Errorf("service worker should bypass %s", want)
+		}
+	}
+	if !strings.Contains(sw, "network-first") && !strings.Contains(sw, "fetch(request)") {
+		t.Errorf("navigation should go to the network first")
 	}
 }

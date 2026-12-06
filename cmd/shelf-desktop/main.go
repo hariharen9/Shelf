@@ -1,6 +1,5 @@
-// Shelf Desktop: lightweight Windows system tray + native WebView2 portal app.
-//go:build windows
-
+// Shelf Desktop: system tray host for the Shelf server. Windows adds a native
+// WebView2 window; macOS and Linux open the portal in the default browser.
 package main
 
 import (
@@ -22,7 +21,6 @@ import (
 	"sync/atomic"
 
 	"github.com/energye/systray"
-	"golang.org/x/sys/windows"
 
 	"shelf/auth"
 	"shelf/hub"
@@ -42,12 +40,20 @@ func main() {
 	evictOldest := flag.Bool("evict-oldest", true, "evict oldest items when -max-storage is full")
 	minimized := flag.Bool("minimized", false, "start silently in the system tray")
 	sendMode := flag.Bool("send", false, "upload the given files/folders to Shelf")
-	useTLS := flag.Bool("tls", true, "serve HTTPS on LAN with auto-generated self-signed cert")
-	dumpIcon := flag.String("dump-icon", "", "write Shelf.ico to path and exit")
+	useTLS := flag.Bool("tls", true, "serve HTTPS on LAN")
+	certPath := flag.String("cert", "", "TLS certificate PEM (default: auto-generated self-signed)")
+	keyPath := flag.String("key", "", "TLS private key PEM")
+	dumpIcon := flag.String("dump-icon", "", "write the tray icon to path and exit")
 	flag.Parse()
 
+	var notifyEnabled atomic.Bool
+	notifyEnabled.Store(true)
+
+	h := newHost(*dir, fmt.Sprintf("http://127.0.0.1:%d", *port), &notifyEnabled)
+
 	if *dumpIcon != "" {
-		if err := os.WriteFile(*dumpIcon, shelfIconICO(), 0o644); err != nil {
+		if err := h.DumpIcon(*dumpIcon); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return
@@ -55,21 +61,21 @@ func main() {
 
 	localURL := fmt.Sprintf("http://127.0.0.1:%d", *port)
 
-	mtx, ok := acquireSingleInstance()
-	if !ok {
+	release, first := acquireInstance(*dir)
+	if !first {
 		if *sendMode && flag.NArg() > 0 {
 			if err := sendPaths(localURL, flag.Args()); err != nil {
-				showErrorBox("Shelf", "Could not send files to Shelf: "+err.Error())
+				h.ErrorBox("Shelf", "Could not send files to Shelf: "+err.Error())
 			} else {
-				showNotification("Sent to Shelf", fmt.Sprintf("Added %d item(s) to your shelf", flag.NArg()))
+				h.Notify("Sent to Shelf", fmt.Sprintf("Added %d item(s) to your shelf", flag.NArg()))
 			}
 			return
 		}
-		openBrowser(localURL)
+		h.ShowWindow()
 		return
 	}
-	if mtx != 0 {
-		defer windows.CloseHandle(mtx)
+	if release != nil {
+		defer release()
 	}
 
 	maxFile, _ := netutil.ParseBytes(*maxFileFlag)
@@ -77,7 +83,7 @@ func main() {
 
 	st, err := store.New(*dir)
 	if err != nil {
-		showErrorBox("Shelf", fmt.Sprintf("Cannot open data folder %q:\n%v", *dir, err))
+		h.ErrorBox("Shelf", fmt.Sprintf("Cannot open data folder %q:\n%v", *dir, err))
 		os.Exit(1)
 	}
 	st.SetLimits(store.Limits{
@@ -109,25 +115,32 @@ func main() {
 			au.SetPIN(*ps.PIN)
 		}
 	}
-	var notifyEnabled atomic.Bool
-	notifyEnabled.Store(true)
 	evHub := hub.New()
 	lanIP := netutil.PrimaryIP()
 	scheme := "http"
 	var tlsCfg *tls.Config
 	var certFP string
 	if *useTLS {
-		if tc, fp, err := netutil.LoadOrCreateTLS(filepath.Join(*dir, "tls"), lanIP); err == nil {
-			tlsCfg = tc
-			certFP = fp
-			scheme = "https"
+		if (*certPath == "") != (*keyPath == "") {
+			h.ErrorBox("Shelf", "-cert and -key must be provided together")
+			os.Exit(1)
+		}
+		if *certPath != "" {
+			if tc, fp, err := netutil.LoadTLS(*certPath, *keyPath); err == nil {
+				tlsCfg, certFP, scheme = tc, fp, "https"
+			} else {
+				h.ErrorBox("Shelf", "Cannot load the provided TLS certificate:\n"+err.Error())
+				os.Exit(1)
+			}
+		} else if tc, fp, err := netutil.LoadOrCreateTLS(filepath.Join(*dir, "tls"), lanIP); err == nil {
+			tlsCfg, certFP, scheme = tc, fp, "https"
 		}
 	}
 	shareURL := fmt.Sprintf("%s://%s:%d", scheme, lanIP, *port)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", *port))
 	if err != nil {
-		showErrorBox("Shelf", fmt.Sprintf("Port %d is already in use.\nClose the other Shelf instance or launch with -port <number>.", *port))
+		h.ErrorBox("Shelf", fmt.Sprintf("Port %d is already in use.\nClose the other Shelf instance or launch with -port <number>.", *port))
 		os.Exit(1)
 	}
 
@@ -147,41 +160,52 @@ func main() {
 	if *sendMode && flag.NArg() > 0 {
 		go func() {
 			if err := sendPaths(localURL, flag.Args()); err == nil {
-				showNotification("Sent to Shelf", fmt.Sprintf("Added %d item(s) to your shelf", flag.NArg()))
+				h.Notify("Sent to Shelf", fmt.Sprintf("Added %d item(s) to your shelf", flag.NArg()))
 			}
 		}()
 	}
 
-	win := newAppWindow(localURL, *dir, &notifyEnabled)
+	caps := h.Caps()
 
 	onReady := func() {
-		systray.SetIcon(shelfIconICO())
+		systray.SetIcon(h.TrayIcon())
 		systray.SetTitle("Shelf")
 		systray.SetTooltip("Shelf · " + shareURL)
 
-		mOpen := systray.AddMenuItem("Open Shelf", "Open the Shelf desktop window")
-		mBrowser := systray.AddMenuItem("Open in Browser", "Open "+localURL+" in default browser")
+		mOpen := systray.AddMenuItem("Open Shelf", "Open the Shelf portal")
+		mBrowser := systray.AddMenuItem("Open in Browser", "Open "+localURL+" in your default browser")
 		mCopy := systray.AddMenuItem("Copy Share URL", "Copy "+shareURL)
-		mPaste := systray.AddMenuItem("Paste Clipboard to Shelf (Ctrl+Alt+V)", "Drop clipboard files, screenshot, or text onto Shelf")
+		var mPaste *systray.MenuItem
+		if caps.Clipboard {
+			mPaste = systray.AddMenuItem("Paste Clipboard to Shelf", "Drop clipboard files, screenshot, or text onto Shelf")
+		}
 		systray.AddSeparator()
 		mPIN := systray.AddMenuItemCheckbox(pinMenuTitle(au.PIN()), "Require a PIN on other devices", au.PIN() != "")
 		mGuestUp := systray.AddMenuItemCheckbox("Guests can upload", "Allow other devices to upload", au.GuestUpload())
 		mGuestDel := systray.AddMenuItemCheckbox("Guests can delete", "Allow other devices to delete", au.GuestDelete())
 		systray.AddSeparator()
-		mSendTo := systray.AddMenuItemCheckbox("Send to Shelf (Explorer)", "Add Shelf to Windows Explorer's Send to menu", isSendToEnabled())
-		mStartup := systray.AddMenuItemCheckbox("Start with Windows", "Launch Shelf in tray at login", isStartupEnabled())
-		systray.AddSeparator()
+
+		var mSendTo *systray.MenuItem
+		if caps.SendTo {
+			mSendTo = systray.AddMenuItemCheckbox("Send to Shelf (Explorer)", "Add Shelf to Windows Explorer's Send to menu", h.SendToEnabled())
+		}
+		var mStartup *systray.MenuItem
+		if caps.Startup {
+			mStartup = systray.AddMenuItemCheckbox(h.StartupLabel(), "Launch Shelf at login", h.StartupEnabled())
+		}
+		if mSendTo != nil || mStartup != nil {
+			systray.AddSeparator()
+		}
 		mQuit := systray.AddMenuItem("Quit", "Stop Shelf and exit")
 
-		systray.SetOnClick(func(menu systray.IMenu) { win.Show() })
-		systray.SetOnDClick(func(menu systray.IMenu) { win.Show() })
+		systray.SetOnClick(func(menu systray.IMenu) { h.ShowWindow() })
+		systray.SetOnDClick(func(menu systray.IMenu) { h.ShowWindow() })
 		systray.SetOnRClick(func(menu systray.IMenu) { _ = menu.ShowMenu() })
 
 		if !*minimized {
-			win.Show()
+			h.ShowWindow()
 		}
 
-		// Sync tray menu state and pop native notifications on guest uploads when minimized.
 		events := evHub.SubscribeEvents()
 		go func() {
 			defer evHub.UnsubscribeEvents(events)
@@ -207,12 +231,12 @@ func main() {
 							mGuestDel.Uncheck()
 						}
 					case hub.EventUpload:
-						if notifyEnabled.Load() && !win.IsOpen() && ev.Actor != "Windows PC" {
-							showNotification("New file on Shelf", fmt.Sprintf("%s uploaded %s (%s)", ev.Actor, ev.ItemName, netutil.HumanSize(ev.Size)))
+						if notifyEnabled.Load() && !h.WindowOpen() && ev.Actor != "Windows PC" {
+							h.Notify("New file on Shelf", fmt.Sprintf("%s uploaded %s (%s)", ev.Actor, ev.ItemName, netutil.HumanSize(ev.Size)))
 						}
 					case hub.EventNote:
-						if notifyEnabled.Load() && !win.IsOpen() && ev.Actor != "Windows PC" {
-							showNotification("New note on Shelf", fmt.Sprintf("%s added a note (%d chars)", ev.Actor, ev.Count))
+						if notifyEnabled.Load() && !h.WindowOpen() && ev.Actor != "Windows PC" {
+							h.Notify("New note on Shelf", fmt.Sprintf("%s added a note (%d chars)", ev.Actor, ev.Count))
 						}
 					}
 				case <-ctx.Done():
@@ -221,19 +245,21 @@ func main() {
 			}
 		}()
 
-		mOpen.Click(func() { win.Show() })
-		mBrowser.Click(func() { openBrowser(localURL) })
-		mCopy.Click(func() { copyToClipboard(shareURL) })
-		triggerPaste := func() {
-			summary, err := pasteClipboardToShelf(localURL)
-			if err != nil {
-				showNotification("Shelf Clipboard", err.Error())
-			} else {
-				showNotification("Shelved from Clipboard", summary)
+		mOpen.Click(func() { h.ShowWindow() })
+		mBrowser.Click(func() { h.OpenURL(localURL) })
+		mCopy.Click(func() { h.CopyText(shareURL) })
+		if mPaste != nil {
+			triggerPaste := func() {
+				summary, err := pasteClipboardToShelf(localURL, h)
+				if err != nil {
+					h.Notify("Shelf Clipboard", err.Error())
+				} else {
+					h.Notify("Shelved from Clipboard", summary)
+				}
 			}
+			mPaste.Click(triggerPaste)
+			h.RegisterPasteHotkey(ctx, triggerPaste)
 		}
-		mPaste.Click(triggerPaste)
-		registerPasteHotKey(ctx, triggerPaste)
 		mPIN.Click(func() {
 			if au.PIN() == "" {
 				pin := randomPIN()
@@ -242,7 +268,7 @@ func main() {
 				mPIN.SetTitle(pinMenuTitle(pin))
 				mPIN.Check()
 				evHub.Emit(hub.Event{Type: hub.EventSettings, Message: "PIN enabled: " + pin})
-				showNotification("Shelf PIN Enabled", "PIN for other devices: "+pin)
+				h.Notify("Shelf PIN Enabled", "PIN for other devices: "+pin)
 			} else {
 				au.SetPIN("")
 				au.RevokeSessions()
@@ -271,38 +297,42 @@ func main() {
 			}
 			evHub.Emit(hub.Event{Type: hub.EventSettings, Message: fmt.Sprintf("guests can remove: %v", next)})
 		})
-		mSendTo.Click(func() {
-			next := !isSendToEnabled()
-			if err := setSendToEnabled(next); err != nil {
-				showErrorBox("Shelf", "Could not update Send to Shelf shortcut:\n"+err.Error())
-				return
-			}
-			if next {
-				mSendTo.Check()
-				showNotification("Send to Shelf enabled", "Right-click any file or folder → Send to → Shelf")
-			} else {
-				mSendTo.Uncheck()
-			}
-		})
-		mStartup.Click(func() {
-			next := !isStartupEnabled()
-			if setStartupEnabled(next) == nil {
-				if next {
-					mStartup.Check()
-				} else {
-					mStartup.Uncheck()
+		if mSendTo != nil {
+			mSendTo.Click(func() {
+				next := !h.SendToEnabled()
+				if err := h.SetSendTo(next); err != nil {
+					h.ErrorBox("Shelf", "Could not update Send to Shelf shortcut:\n"+err.Error())
+					return
 				}
-			}
-		})
+				if next {
+					mSendTo.Check()
+					h.Notify("Send to Shelf enabled", "Right-click any file or folder → Send to → Shelf")
+				} else {
+					mSendTo.Uncheck()
+				}
+			})
+		}
+		if mStartup != nil {
+			mStartup.Click(func() {
+				next := !h.StartupEnabled()
+				if h.SetStartup(next) == nil {
+					if next {
+						mStartup.Check()
+					} else {
+						mStartup.Uncheck()
+					}
+				}
+			})
+		}
 		mQuit.Click(func() {
-			win.Close()
+			h.CloseWindow()
 			cancel()
 			systray.Quit()
 		})
 	}
 
 	onExit := func() {
-		win.Close()
+		h.CloseWindow()
 		cancel()
 	}
 
@@ -427,8 +457,8 @@ func uploadFolder(baseURL, root string) error {
 	return nil
 }
 
-func pasteClipboardToShelf(baseURL string) (string, error) {
-	clip, err := readWindowsClipboard()
+func pasteClipboardToShelf(baseURL string, h host) (string, error) {
+	clip, err := h.ReadClipboard()
 	if err != nil {
 		return "", err
 	}

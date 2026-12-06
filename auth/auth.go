@@ -42,6 +42,12 @@ var publicPaths = map[string]bool{
 	"/Shelf.apk":                    true,
 	"/fonts/geist-latin.woff2":      true,
 	"/fonts/geist-mono-latin.woff2": true,
+	"/manifest.webmanifest":         true,
+	"/sw.js":                        true,
+	"/pwa/icon-192.png":             true,
+	"/pwa/icon-512.png":             true,
+	"/pwa/icon-maskable-512.png":    true,
+	"/pwa/apple-touch-icon.png":     true,
 }
 
 // Session represents a persisted guest authentication session.

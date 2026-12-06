@@ -346,12 +346,6 @@ func setSendToEnabled(enable bool) error {
 	return runHiddenPS(script, "SHELF_LNK="+p, "SHELF_EXE="+exe, "SHELF_ICO="+icoPath)
 }
 
-type clipboardPayload struct {
-	Kind  string // "file" | "image" | "text" | "empty"
-	Paths []string
-	Text  string
-}
-
 func readWindowsClipboard() (clipboardPayload, error) {
 	stageDir := filepath.Join(os.TempDir(), "ShelfCopy")
 	_ = os.MkdirAll(stageDir, 0o755)

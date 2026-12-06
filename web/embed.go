@@ -18,6 +18,33 @@ var LoginHTML string
 //go:embed icon.png
 var IconPNG []byte
 
+//go:embed manifest.webmanifest
+var Manifest []byte
+
+//go:embed sw.js
+var ServiceWorker []byte
+
+//go:embed pwa/*.png
+var pwaIcons embed.FS
+
+var pwaIconNames = []string{
+	"icon-192.png",
+	"icon-512.png",
+	"icon-maskable-512.png",
+	"apple-touch-icon.png",
+}
+
+// PWAIcon returns an allow-listed PWA icon file.
+func PWAIcon(name string) ([]byte, bool) {
+	for _, allowed := range pwaIconNames {
+		if name == allowed {
+			b, err := pwaIcons.ReadFile("pwa/" + name)
+			return b, err == nil
+		}
+	}
+	return nil, false
+}
+
 // Fonts holds the self-hosted Geist woff2 files. The UI must not reach a CDN:
 // Shelf advertises itself as a zero-cloud local-network tool.
 //
@@ -82,6 +109,8 @@ func CSP() string {
 		"font-src 'self'",
 		"connect-src 'self'",
 		"frame-src 'self'",
+		"worker-src 'self'",
+		"manifest-src 'self'",
 		"object-src 'none'",
 		"base-uri 'none'",
 		"form-action 'self'",

@@ -179,6 +179,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /zip", s.handleZip)
 	mux.HandleFunc("GET /qr.png", s.handleQR)
 	mux.HandleFunc("GET /icon.png", s.handleIcon)
+	mux.HandleFunc("GET /manifest.webmanifest", s.handleManifest)
+	mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
+	mux.HandleFunc("GET /pwa/{name}", s.handlePWAIcon)
 	mux.HandleFunc("GET /fonts/{name}", s.handleFont)
 	mux.HandleFunc("GET /Shelf.apk", s.handleAPK)
 	return mux
@@ -222,6 +225,30 @@ func (s *Server) handleIcon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "max-age=3600")
 	_, _ = w.Write(web.IconPNG)
+}
+
+func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(web.Manifest)
+}
+
+func (s *Server) handleServiceWorker(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Service-Worker-Allowed", "/")
+	_, _ = w.Write(web.ServiceWorker)
+}
+
+func (s *Server) handlePWAIcon(w http.ResponseWriter, r *http.Request) {
+	b, ok := web.PWAIcon(r.PathValue("name"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	_, _ = w.Write(b)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {

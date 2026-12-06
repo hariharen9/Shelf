@@ -17,10 +17,16 @@ By participating, you agree to keep discussion respectful and focused on improvi
 ### Requirements
 
 - **Go 1.24+** for the server, CLI, and desktop app.
-- **Windows 10/11** to build and run the desktop tray app (WebView2 runtime is required; it ships with current Windows).
+- **Windows 10/11** for the native desktop app (WebView2 runtime is required; it ships with current Windows).
+- **macOS** and **Linux** build the tray app too: macOS needs cgo (Xcode command line tools), Linux builds
+  with `CGO_ENABLED=0` because the tray talks to DBus directly and needs no GTK headers. At runtime the tray
+  needs a StatusNotifier host; on GNOME that means an AppIndicator extension.
 - **JDK 17** and **Android SDK 35** for the Android app.
 - **Inno Setup 6** (optional) to build `Shelf-Setup.exe`.
 - PowerShell 7+ is recommended on Windows.
+
+`go build ./...`, `go vet ./...`, and `go test ./...` must pass on Windows, macOS, and Linux. Platform code
+belongs behind build tags: `host_windows.go`, `host_unix.go`, `clip_darwin.go`, `clip_linux.go`.
 
 ### Run from source
 
@@ -45,6 +51,12 @@ Open the printed LAN URL (or scan the terminal QR) from another device on the sa
 
 # Desktop app + APK + install the CLI
 .\scripts\build.ps1 -All
+```
+
+On macOS or Linux:
+
+```bash
+./scripts/build-unix.sh    # -> dist/shelf and dist/Shelf (Shelf.app on macOS)
 ```
 
 The Android module can also be built directly:

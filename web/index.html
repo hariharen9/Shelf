@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shelf</title>
 <link rel="icon" type="image/png" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#f5f4f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <style>
 @font-face{font-family:"Geist";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/geist-latin.woff2") format("woff2")}
 @font-face{font-family:"Geist Mono";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/geist-mono-latin.woff2") format("woff2")}
@@ -400,6 +407,15 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
       <button class="btn sq" type="button" id="apkClose" aria-label="Dismiss"><svg class="i"><use href="#x"/></svg></button>
     </div>
   </div>
+  <div id="iosBanner" class="card" hidden style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:color-mix(in srgb,var(--ac) 10%,var(--p))">
+    <div style="min-width:0">
+      <div style="font-size:13.5px;font-weight:600">Install Shelf</div>
+      <div style="font-size:12px;color:var(--mu)">Tap Share, then Add to Home Screen</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex:none">
+      <button class="btn sq" type="button" id="iosClose" aria-label="Dismiss"><svg class="i"><use href="#x"/></svg></button>
+    </div>
+  </div>
   <section class="card" id="add" hidden>
     <div class="tabs" id="tabs">
       <button class="on" data-p="pf"><svg class="i"><use href="#fi"/></svg>Drop files</button>
@@ -664,6 +680,12 @@ document.querySelectorAll("img[data-fallback]").forEach(img=>{
   if(img.complete&&img.naturalWidth===0)showFallback();
   else img.addEventListener("error",showFallback,{once:true});
 });
+
+// The shell is cached for offline use; item data and downloads stay network-only.
+// Registration fails on an untrusted certificate, which must not break the app.
+if("serviceWorker" in navigator){
+  addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})});
+}
 
 let S=null,skew=0,sig="",ttlVal="0",flt="all",hoveredRowId=null;
 const openBundles=new Set(),selectedIds=new Set();
@@ -1466,6 +1488,15 @@ if(/Android/i.test(navigator.userAgent)&&!localStorage.getItem("shelf_apk_dismis
 $("#apkClose").onclick=()=>{
   $("#apkBanner").hidden=true;
   try{localStorage.setItem("shelf_apk_dismissed","1")}catch(e){}
+};
+
+const standalone=matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+if(!standalone&&/iPhone|iPad|iPod/.test(navigator.userAgent)&&!localStorage.getItem("shelf_ios_dismissed")){
+  $("#iosBanner").hidden=false;
+}
+$("#iosClose").onclick=()=>{
+  $("#iosBanner").hidden=true;
+  try{localStorage.setItem("shelf_ios_dismissed","1")}catch(e){}
 };
 $("#pick").onchange=e=>{handleFiles(e.target.files,false);e.target.value=""};
 $("#pickdir").onchange=e=>{handleFiles(e.target.files,true);e.target.value=""};

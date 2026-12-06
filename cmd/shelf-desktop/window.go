@@ -20,10 +20,11 @@ type appWindow struct {
 	url           string
 	dataDir       string
 	notifyEnabled *atomic.Bool
+	host          host
 }
 
-func newAppWindow(url, dataDir string, notifyEnabled *atomic.Bool) *appWindow {
-	return &appWindow{url: url, dataDir: dataDir, notifyEnabled: notifyEnabled}
+func newAppWindow(url, dataDir string, notifyEnabled *atomic.Bool, h host) *appWindow {
+	return &appWindow{url: url, dataDir: dataDir, notifyEnabled: notifyEnabled, host: h}
 }
 
 // IsOpen reports whether the desktop window is currently open.
@@ -73,20 +74,20 @@ func (a *appWindow) Show() {
 		setWindowIcon(hwnd, shelfIconICO())
 
 		_ = w.Bind("shelfPickWatchFile", func() string {
-			return pickWatchFileDialog(hwnd)
+			return a.host.PickFile()
 		})
 		_ = w.Bind("shelfPickWatchFolder", func() string {
-			return pickWatchFolderDialog(hwnd)
+			return a.host.PickFolder()
 		})
 		_ = w.Bind("shelfCopyFile", func(id, name string) string {
 			src := filepath.Join(a.dataDir, "files", filepath.Base(id))
-			if err := copyFileToClipboard(src, name); err != nil {
+			if err := a.host.CopyFile(src, name); err != nil {
 				return err.Error()
 			}
 			return ""
 		})
 		_ = w.Bind("shelfPasteClipboard", func() string {
-			if _, err := pasteClipboardToShelf(a.url); err != nil {
+			if _, err := pasteClipboardToShelf(a.url, a.host); err != nil {
 				return err.Error()
 			}
 			return ""
@@ -94,20 +95,20 @@ func (a *appWindow) Show() {
 		_ = w.Bind("shelfGetDesktopSettings", func() map[string]any {
 			return map[string]any{
 				"isDesktop":     true,
-				"startup":       isStartupEnabled(),
-				"sendTo":        isSendToEnabled(),
+				"startup":       a.host.StartupEnabled(),
+				"sendTo":        a.host.SendToEnabled(),
 				"notifications": a.notifyEnabled.Load(),
 				"dataDir":       a.dataDir,
 			}
 		})
 		_ = w.Bind("shelfSetStartup", func(on bool) string {
-			if err := setStartupEnabled(on); err != nil {
+			if err := a.host.SetStartup(on); err != nil {
 				return err.Error()
 			}
 			return ""
 		})
 		_ = w.Bind("shelfSetSendTo", func(on bool) string {
-			if err := setSendToEnabled(on); err != nil {
+			if err := a.host.SetSendTo(on); err != nil {
 				return err.Error()
 			}
 			return ""

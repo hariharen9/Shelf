@@ -10,12 +10,36 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
 	"time"
 )
+
+// LoadTLS loads a user-provided certificate and key and returns the config plus
+// the lowercase hex SHA-256 of the leaf, matching the self-signed path so QR and
+// client pinning keep working.
+func LoadTLS(certPath, keyPath string) (*tls.Config, string, error) {
+	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(cert.Certificate) == 0 {
+		return nil, "", errors.New("certificate file contains no certificates")
+	}
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return nil, "", err
+	}
+	cert.Leaf = leaf
+	sum := sha256.Sum256(leaf.Raw)
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}, hex.EncodeToString(sum[:]), nil
+}
 
 // LoadOrCreateTLS loads a persisted self-signed ECDSA TLS certificate from dir,
 // or generates a new one covering localhost, loopback, and all current LAN IPs.

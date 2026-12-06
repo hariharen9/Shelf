@@ -499,3 +499,80 @@ func TestSecurityHeadersAndCSP(t *testing.T) {
 		t.Fatalf("expected Permissions-Policy, got %q", pp)
 	}
 }
+
+func TestPWAEndpoints(t *testing.T) {
+	srv := newTestServer(t, true, false)
+	h := srv.Handler()
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	manifest := get("/manifest.webmanifest")
+	if manifest.Code != http.StatusOK {
+		t.Fatalf("manifest = %d", manifest.Code)
+	}
+	if ct := manifest.Header().Get("Content-Type"); ct != "application/manifest+json" {
+		t.Fatalf("manifest Content-Type = %q", ct)
+	}
+	if body := manifest.Body.String(); !strings.Contains(body, "\"start_url\"") || !strings.Contains(body, "icon-512.png") {
+		t.Fatalf("manifest body looks wrong: %s", body)
+	}
+
+	sw := get("/sw.js")
+	if sw.Code != http.StatusOK {
+		t.Fatalf("sw.js = %d", sw.Code)
+	}
+	if ct := sw.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+		t.Fatalf("sw.js Content-Type = %q", ct)
+	}
+	if allowed := sw.Header().Get("Service-Worker-Allowed"); allowed != "/" {
+		t.Fatalf("Service-Worker-Allowed = %q", allowed)
+	}
+
+	icon := get("/pwa/icon-192.png")
+	if icon.Code != http.StatusOK || icon.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("pwa icon = %d %q", icon.Code, icon.Header().Get("Content-Type"))
+	}
+	if icon.Body.Len() == 0 {
+		t.Fatalf("pwa icon body is empty")
+	}
+
+	if unknown := get("/pwa/../../index.html"); unknown.Code == http.StatusOK {
+		t.Fatalf("unexpected 200 for a non-allow-listed PWA path")
+	}
+}
+
+func TestPWAEndpointsUnauthed(t *testing.T) {
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	srv := New(Config{
+		ShareURL: "http://127.0.0.1:8080",
+		Store:    st,
+		Hub:      hub.New(),
+		Auth:     auth.NewManager("1234", true, false),
+	})
+	h := srv.Handler()
+
+	for _, path := range []string{
+		"/manifest.webmanifest",
+		"/sw.js",
+		"/pwa/icon-192.png",
+		"/pwa/icon-512.png",
+		"/pwa/icon-maskable-512.png",
+		"/pwa/apple-touch-icon.png",
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "192.0.2.55:4321"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s = %d, want 200 before login", path, rec.Code)
+		}
+	}
+}

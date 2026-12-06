@@ -50,6 +50,8 @@ func main() {
 	openOnStart := flag.Bool("open", true, "automatically open http://localhost:<port> in your browser on startup")
 	plain := flag.Bool("plain", false, "use plain scrolling log output instead of the interactive TUI")
 	useTLS := flag.Bool("tls", true, "serve HTTPS on LAN with auto-generated self-signed cert")
+	certPath := flag.String("cert", "", "TLS certificate PEM (default: auto-generated self-signed)")
+	keyPath := flag.String("key", "", "TLS private key PEM")
 	watchFlag := flag.String("watch", "", "local file path to watch and auto-update in place on Shelf")
 	watchDirFlag := flag.String("watch-dir", "", "local folder path to auto-sync new and updated files to Shelf")
 	flag.Parse()
@@ -95,7 +97,18 @@ func main() {
 	var tlsCfg *tls.Config
 	var certFP string
 	if *useTLS {
-		if tc, fp, err := netutil.LoadOrCreateTLS(filepath.Join(*dir, "tls"), lanIP); err == nil {
+		if (*certPath == "") != (*keyPath == "") {
+			fmt.Println("error: -cert and -key must be provided together")
+			os.Exit(1)
+		}
+		if *certPath != "" {
+			tc, fp, err := netutil.LoadTLS(*certPath, *keyPath)
+			if err != nil {
+				fmt.Println("cannot load TLS certificate:", err)
+				os.Exit(1)
+			}
+			tlsCfg, certFP, scheme = tc, fp, "https"
+		} else if tc, fp, err := netutil.LoadOrCreateTLS(filepath.Join(*dir, "tls"), lanIP); err == nil {
 			tlsCfg = tc
 			certFP = fp
 			scheme = "https"

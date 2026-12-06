@@ -45,3 +45,5 @@ android/keystore.properties
 
 # Custom
 ENHANCEMENTS.md
+/shelf
+/Shelf

@@ -66,7 +66,7 @@ function Get-Asset($url, $dest, [switch]$Optional) {
 Write-Host "  [2/4] Downloading Desktop app, CLI & Android APK..." -ForegroundColor Cyan
 Get-Asset "$baseDl/Shelf.exe" $exeDst | Out-Null
 $hasApk = Get-Asset "$baseDl/Shelf.apk" $apkDst -Optional
-$hasCli = Get-Asset "$baseDl/shelf-cli-windows-amd64.exe" $cliDst -Optional
+$hasCli = Get-Asset "$baseDl/shelf-windows-amd64.exe" $cliDst -Optional
 
 # Extract Shelf.ico from Shelf.exe
 try {

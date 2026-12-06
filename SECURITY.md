@@ -54,11 +54,16 @@ In scope:
 
 Out of scope or expected by design:
 
-- **Plain HTTP on the LAN.** Shelf does not terminate TLS; traffic can be observed by someone who can already sniff the local network. This is a documented trade-off, not a vulnerability by itself.
+- **Self-signed HTTPS on the LAN.** Shelf terminates TLS with an auto-generated certificate and publishes its
+  SHA-256 fingerprint for pinning. A browser warning on first use, and the absence of a public CA behind it,
+  are documented trade-offs. Use `-cert`/`-key` with a locally trusted certificate (for example `mkcert`) to
+  remove the warning; Android and CLI pinning continue to work in either mode.
 - **Optional PIN.** Without a PIN, any device that can reach the host on the LAN can use the portal subject to guest permissions. Enabling a PIN is the intended mitigation.
 - **Guest upload/delete being enabled.** Those permissions are explicit host settings.
 - **No encryption at rest.** Items are stored in the host's data directory and rely on operating-system file permissions.
 - **The host's own local IP being treated as host.** Host detection is based on loopback and local interface addresses by design.
+- **Service worker caching the app shell.** The PWA caches only static shell assets (HTML, fonts, icons). Item data,
+  downloads, and the event stream are always fetched from the network and are never cached.
 - **Reports that require an already-compromised host, physical access, or a malicious browser extension.**
 - **Social engineering, spam, or issues in third-party dependencies that do not affect Shelf.**
 
