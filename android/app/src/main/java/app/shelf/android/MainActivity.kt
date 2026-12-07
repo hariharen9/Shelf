@@ -15,6 +15,7 @@ import app.shelf.android.model.SharePayload
 import app.shelf.android.ui.ShelfApp
 import app.shelf.android.ui.ShelfTheme
 import app.shelf.android.ui.ShelfViewModel
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private val vm: ShelfViewModel by viewModels()
@@ -51,7 +52,16 @@ class MainActivity : ComponentActivity() {
                     uris = listOfNotNull(uri),
                     text = text
                 )
-                if (!payload.isEmpty) vm.handleIncomingShare(payload)
+                if (!payload.isEmpty) {
+                    if (uri == null && text != null && isBareUrl(text)) {
+                        // Enrich a shared link with its page title, fetched now while
+                        // (usually) online. Still zero-cloud: the note only carries
+                        // whatever servers the link itself points to.
+                        enrichAndShareUrl(text.trim())
+                    } else {
+                        vm.handleIncomingShare(payload)
+                    }
+                }
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
@@ -61,6 +71,59 @@ class MainActivity : ComponentActivity() {
                 if (!payload.isEmpty) vm.handleIncomingShare(payload)
             }
         }
+    }
+
+    /**
+     * Fetches the <title> of a shared link in the background and shares it as a
+     * note of the form "Title\nhttps://…". Falls back to the bare URL if the
+     * fetch fails (offline, no title, timeout) — never blocks or drops the share.
+     */
+    private fun enrichAndShareUrl(url: String) {
+        vm.handleIncomingShare(SharePayload(text = url)) // stage immediately, so nothing is lost
+        thread {
+            val title = runCatching { fetchPageTitle(url) }.getOrNull()
+            // Hand the enriched text to the VM only if the user hasn't replaced the
+            // pending share in the meantime.
+            if (!title.isNullOrBlank() && vm.ui.value.pendingShare?.text == url) {
+                vm.updatePendingShareText(url, title)
+            }
+        }
+    }
+
+    private fun fetchPageTitle(url: String): String? {
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 4000
+            readTimeout = 4000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Shelf)")
+            setRequestProperty("Accept", "text/html")
+        }
+        return try {
+            conn.connect()
+            val ctype = conn.contentType.orEmpty().lowercase()
+            if (ctype.isNotEmpty() && !ctype.contains("text/html")) return null
+            val html = conn.inputStream.bufferedReader().use { r ->
+                val buf = CharArray(24 * 1024)
+                val n = r.read(buf)
+                if (n <= 0) "" else String(buf, 0, n)
+            }
+            Regex(
+                "<title[^>]*>(.*?)</title>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).find(html)?.groupValues?.get(1)
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** True when the text is a single bare http(s) URL (what a browser shares). */
+    private fun isBareUrl(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty() || t.any { it.isWhitespace() }) return false
+        return t.startsWith("http://", true) || t.startsWith("https://", true)
     }
 
     @Suppress("DEPRECATION")

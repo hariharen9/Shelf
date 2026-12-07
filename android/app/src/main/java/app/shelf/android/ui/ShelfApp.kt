@@ -452,7 +452,9 @@ fun ShelfApp(vm: ShelfViewModel) {
             onScanLan = { vm.scanLan() },
             onScanQr = { showQrScanner = true },
             onConnectUrl = { url, name -> vm.pairAndConnect(url, name) },
-            onUnpair = { vm.unpair() }
+            onUnpair = { vm.unpair() },
+            onSwitchHost = { vm.switchHost(it) },
+            onForgetHost = { vm.forgetHost(it) }
         )
     }
 
@@ -745,7 +747,10 @@ private fun ShelfHomeTab(
                 }
                 val pcTitle = when (ui.status) {
                     ConnStatus.UNPAIRED -> "Tap to pair your PC"
-                    ConnStatus.DISCONNECTED -> "${ui.paired?.name ?: "PC"} · offline"
+                    ConnStatus.DISCONNECTED ->
+                        if (ui.state != null && ui.offlineCacheAt > 0)
+                            "${ui.paired?.name ?: "PC"} · offline · showing saved copy"
+                        else "${ui.paired?.name ?: "PC"} · offline"
                     ConnStatus.PIN_REQUIRED -> "${ui.paired?.name ?: "PC"} · PIN required"
                     ConnStatus.CONNECTING -> "Connecting to ${ui.paired?.name ?: "Shelf"}..."
                     ConnStatus.CONNECTED -> ui.paired?.name ?: "Shelf PC"

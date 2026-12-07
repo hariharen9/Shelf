@@ -216,7 +216,9 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                     if (resp.code == 401) throw PinRequiredException()
                     if (!resp.isSuccessful) error("HTTP ${resp.code}")
                     val body = resp.body?.string() ?: error("Empty response")
-                    parseState(body)
+                    val st = parseState(body)
+                    cacheState(baseUrl, body)
+                    st
                 }
             }
         }
@@ -755,6 +757,23 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             n++
         }
     }
+
+    /** Writes the raw /api/state body to the per-host offline cache after a good fetch. */
+    private fun cacheState(url: String, body: String) {
+        runCatching { prefs.saveStateCache(url, body) }
+    }
+
+    /**
+     * Returns the last cached shelf state for a host, or null. Used to show the
+     * already-synced board when the host is unreachable (offline read).
+     */
+    fun loadCachedState(url: String): ShelfState? {
+        val body = prefs.loadStateCache(url) ?: return null
+        return runCatching { parseState(body) }.getOrNull()
+    }
+
+    /** Timestamp (unix ms) of the cached state for a host, or 0 if none. */
+    fun cachedStateAt(url: String): Long = prefs.stateCacheAt(url)
 
     private fun parseState(raw: String): ShelfState {
         val root = JSONObject(raw)

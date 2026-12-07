@@ -14,18 +14,6 @@ class PrefsStore(context: Context) {
         return PairedServer(name = name, url = url, fingerprint = fp)
     }
 
-    fun savePairedServer(server: PairedServer) {
-        prefs.edit()
-            .putString("paired_url", server.url.trimEnd('/'))
-            .putString("paired_name", server.name)
-            .putString("paired_fp", server.fingerprint.lowercase())
-            .apply()
-        val host = runCatching { java.net.URI(server.url).host }.getOrNull()
-        if (!host.isNullOrBlank() && server.fingerprint.isNotBlank()) {
-            savePinnedFingerprint(host, server.fingerprint)
-        }
-    }
-
     fun clearPairedServer() {
         prefs.edit()
             .remove("paired_url")
@@ -107,4 +95,76 @@ class PrefsStore(context: Context) {
 
     fun getRememberPin(): Boolean = prefs.getBoolean("remember_pin", true)
     fun setRememberPin(v: Boolean) = prefs.edit().putBoolean("remember_pin", v).apply()
+
+    // --- Offline read cache: the last good /api/state, per host, so the app can
+    // browse the already-synced shelf with no connection. Keyed by host so a
+    // multi-host phone shows the right board for each. ---
+
+    private fun cacheKey(url: String): String = "state_cache_" + hostOf(url)
+
+    /** Persists the raw /api/state body for the given server URL. */
+    fun saveStateCache(url: String, body: String) {
+        if (url.isBlank() || body.isBlank()) return
+        prefs.edit()
+            .putString(cacheKey(url), body)
+            .putLong("state_cache_at_" + hostOf(url), System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Returns the cached /api/state body for the server, or null if none saved. */
+    fun loadStateCache(url: String): String? = prefs.getString(cacheKey(url), null)
+
+    /** When the cache for this host was written (unix ms), or 0. */
+    fun stateCacheAt(url: String): Long = prefs.getLong("state_cache_at_" + hostOf(url), 0L)
+
+    private fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: url.lowercase()
+
+    // --- Saved hosts (multi-host switch): a recent list of PCs, newest first. ---
+
+    fun getSavedHosts(): List<PairedServer> {
+        val raw = prefs.getString("saved_hosts_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONObject("{\"a\":$raw}").getJSONArray("a")
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                PairedServer(
+                    name = o.optString("name", "Shelf PC"),
+                    url = o.optString("url", "").trimEnd('/'),
+                    fingerprint = o.optString("fp", "")
+                )
+            }.filter { it.url.isNotBlank() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Records (or promotes) a host in the saved list and makes it the active one. */
+    fun savePairedServer(server: PairedServer) {
+        val clean = server.url.trimEnd('/')
+        if (clean.isBlank()) return
+        val others = getSavedHosts().filterNot { it.url.trimEnd('/') == clean }
+        val list = listOf(server.copy(url = clean)) + others
+        writeSavedHosts(list.take(10))
+        prefs.edit()
+            .putString("paired_url", clean)
+            .putString("paired_name", server.name)
+            .putString("paired_fp", server.fingerprint.lowercase())
+            .apply()
+        val host = runCatching { java.net.URI(clean).host }.getOrNull()
+        if (!host.isNullOrBlank() && server.fingerprint.isNotBlank()) {
+            savePinnedFingerprint(host, server.fingerprint)
+        }
+    }
+
+    fun removeSavedHost(url: String) {
+        val clean = url.trimEnd('/')
+        writeSavedHosts(getSavedHosts().filterNot { it.url.trimEnd('/') == clean })
+    }
+
+    private fun writeSavedHosts(list: List<PairedServer>) {
+        val arr = org.json.JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("name", it.name).put("url", it.url).put("fp", it.fingerprint))
+        }
+        prefs.edit().putString("saved_hosts_json", arr.toString()).apply()
+    }
 }

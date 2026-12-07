@@ -58,7 +58,9 @@ data class ShelfUiState(
     val autoConnect: Boolean = true,
     val rememberPin: Boolean = true,
     val outbox: List<OutboxStore.Entry> = emptyList(),
-    val outboxFlushing: Boolean = false
+    val outboxFlushing: Boolean = false,
+    val savedHosts: List<PairedServer> = emptyList(),
+    val offlineCacheAt: Long = 0L
 )
 
 class ShelfViewModel(application: Application) : AndroidViewModel(application) {
@@ -74,7 +76,8 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             showLiveStrip = prefs.getShowLiveStrip(),
             autoConnect = prefs.getAutoConnect(),
             rememberPin = prefs.getRememberPin(),
-            outbox = outbox.list()
+            outbox = outbox.list(),
+            savedHosts = prefs.getSavedHosts()
         )
     )
     val ui: StateFlow<ShelfUiState> = _ui.asStateFlow()
@@ -87,6 +90,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             autoConnect()
         } else {
             _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+            showOfflineCache(prefs.getPairedServer()?.url)
         }
     }
 
@@ -130,6 +134,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                 connectTo(updated)
             } else {
                 _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+                showOfflineCache(saved.url)
             }
         }
     }
@@ -161,8 +166,30 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             ?: clean.removePrefix("http://").removePrefix("https://")
         val target = PairedServer(name = pcName, url = clean, fingerprint = fp)
         prefs.savePairedServer(target)
-        _ui.update { it.copy(paired = target, showPairSheet = false) }
+        _ui.update { it.copy(paired = target, showPairSheet = false, savedHosts = prefs.getSavedHosts()) }
         connectTo(target)
+    }
+
+    /**
+     * Switches the active PC to a previously saved host (multi-host switch).
+     * Keeps the outbox intact — queued items still deliver to whichever host
+     * is active when the app is online.
+     */
+    fun switchHost(host: PairedServer) {
+        prefs.savePairedServer(host)
+        val hosts = prefs.getSavedHosts()
+        _ui.update { it.copy(paired = host, savedHosts = hosts, state = null, offlineCacheAt = 0L) }
+        connectTo(host)
+    }
+
+    /** Forgets a saved host (does not touch the live connection unless it is that host). */
+    fun forgetHost(url: String) {
+        prefs.removeSavedHost(url)
+        _ui.update { it.copy(savedHosts = prefs.getSavedHosts()) }
+    }
+
+    private fun refreshSavedHosts() {
+        _ui.update { it.copy(savedHosts = prefs.getSavedHosts()) }
     }
 
     fun unpair() {
@@ -191,6 +218,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                     _ui.update { it.copy(status = ConnStatus.PIN_REQUIRED, pinError = null) }
                 } else {
                     _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+                    showOfflineCache(target.url)
                 }
             }
         }
@@ -203,7 +231,9 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                 paired = target,
                 state = st,
                 pinError = null,
-                showPairSheet = false
+                showPairSheet = false,
+                savedHosts = prefs.getSavedHosts(),
+                offlineCacheAt = 0L
             )
         }
         startSse(target.url)
@@ -232,6 +262,22 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         sseHandle = null
     }
 
+    /**
+     * Shows the last cached shelf board for a host when it can't be reached, so
+     * the already-synced items stay browsable offline. Keeps the live state if
+     * one is already loaded.
+     */
+    private fun showOfflineCache(url: String?) {
+        val target = url ?: _ui.value.paired?.url ?: return
+        val cached = api.loadCachedState(target) ?: return
+        val at = api.cachedStateAt(target)
+        _ui.update { st ->
+            // Only replace the board if we don't already have a fresher live one.
+            if (st.state != null && st.status == ConnStatus.CONNECTED) st
+            else st.copy(state = cached, offlineCacheAt = at)
+        }
+    }
+
     fun refreshState() {
         val target = _ui.value.paired ?: return
         viewModelScope.launch {
@@ -245,6 +291,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                     _ui.update { it.copy(status = ConnStatus.PIN_REQUIRED) }
                 } else {
                     _ui.update { it.copy(status = ConnStatus.DISCONNECTED) }
+                    showOfflineCache(target.url)
                 }
             }
         }
@@ -281,6 +328,21 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPendingShare() {
         _ui.update { it.copy(pendingShare = null) }
+    }
+
+    /**
+     * Upgrades the pending share with the fetched page title. The stored note
+     * text stays a bare URL (so the shelf keeps its one-tap "Open" action card);
+     * the title is kept as [SharePayload.title] purely for display in the sheet.
+     * Only applies if the pending share still holds the original URL.
+     */
+    fun updatePendingShareText(originalUrl: String, title: String) {
+        _ui.update { st ->
+            val cur = st.pendingShare
+            if (cur != null && cur.uris.isEmpty() && cur.text == originalUrl) {
+                st.copy(pendingShare = cur.copy(title = title))
+            } else st
+        }
     }
 
     fun submitPendingShare(ttl: Int = 0, burn: Boolean = false, bundle: Boolean = false) {

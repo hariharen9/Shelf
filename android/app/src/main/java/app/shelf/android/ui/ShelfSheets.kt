@@ -643,7 +643,11 @@ fun ShareToShelfSheet(
             }
 
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(summary.first, color = ShelfColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    payload.title?.takeIf { it.isNotBlank() } ?: summary.first,
+                    color = ShelfColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
                 Text(summary.second, color = ShelfColors.Muted, fontSize = 12.5.sp)
             }
 
@@ -1018,7 +1022,9 @@ fun PairDeviceSheet(
     onScanLan: () -> Unit,
     onScanQr: () -> Unit,
     onConnectUrl: (String, String?) -> Unit,
-    onUnpair: () -> Unit
+    onUnpair: () -> Unit,
+    onSwitchHost: (PairedServer) -> Unit,
+    onForgetHost: (String) -> Unit
 ) {
     val accent = shelfAccent()
     var manualUrl by remember(ui.paired?.url) { mutableStateOf(ui.paired?.url ?: "") }
@@ -1061,12 +1067,42 @@ fun PairDeviceSheet(
                 ) {
                     Row(modifier = Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("PAIRED DEVICE", color = ShelfColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                            Text("ACTIVE PC", color = ShelfColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                             Text(p.name, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold)
                             Text(p.url, color = ShelfColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                         }
                         TextButton(onClick = onUnpair) {
                             Text("Unpair", color = ShelfColors.Danger)
+                        }
+                    }
+                }
+            }
+
+            // Saved PCs (multi-host switch): jump between your desktop and laptop
+            // without re-scanning. The active host is shown above.
+            val others = ui.savedHosts.filter { it.url.trimEnd('/') != ui.paired?.url?.trimEnd('/') }
+            if (others.isNotEmpty()) {
+                Text("SAVED PCS", color = ShelfColors.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                others.forEach { host ->
+                    Surface(
+                        color = ShelfColors.SurfaceAlt,
+                        border = BorderStroke(1.dp, ShelfColors.Border),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Computer, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(host.name, color = ShelfColors.Text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(host.url, color = ShelfColors.Muted, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(onClick = { onSwitchHost(host) }) {
+                                Text("Switch", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            }
+                            IconButton(onClick = { onForgetHost(host.url) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Forget ${host.name}", tint = ShelfColors.Faint, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }

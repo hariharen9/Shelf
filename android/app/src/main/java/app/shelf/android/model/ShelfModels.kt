@@ -89,7 +89,8 @@ data class UploadProgress(
 
 data class SharePayload(
     val uris: List<Uri> = emptyList(),
-    val text: String? = null
+    val text: String? = null,
+    val title: String? = null  // fetched page title for a shared link (display only)
 ) {
     val isEmpty: Boolean get() = uris.isEmpty() && text.isNullOrBlank()
 }
