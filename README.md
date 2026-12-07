@@ -262,6 +262,7 @@ Phones are **clients**. They never need to stay paired, and they use no battery 
 `android/` · Kotlin · Jetpack Compose · OkHttp · CameraX · **2.4 MB** R8-minified release APK
 
 - **Zero background drain.** No `Service`, no `ForegroundService`, no `WorkManager`. It connects while open (or via Share) and closes its SSE stream on exit.
+- **Offline Outbox (add now, deliver later).** Share a link or file with no Wi‑Fi and it is staged on the phone in app storage; the moment the app is open and your PC is reachable it syncs automatically. The phone is still a client, not a host: one real board, one PIN, one authority.
 - **Floating dock:** **Shelf · Live · Devices · Settings**, with a `+` speed dial (upload, **Snap photo**, **Voice memo**, **Paste clipboard**, new note/card, scan QR) plus a **Paste to Shelf** Quick Settings Tile.
 - **Gestures:** swipe right to download/copy, swipe left to delete, long-press to multi-select as `.zip`.
 - **Item Detail sheet:** image / rendered-Markdown preview and a 4-column stat row.

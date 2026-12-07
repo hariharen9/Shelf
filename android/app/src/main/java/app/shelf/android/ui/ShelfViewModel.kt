@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.shelf.android.data.LanDiscovery
+import app.shelf.android.data.OutboxStore
 import app.shelf.android.data.PinRequiredException
 import app.shelf.android.data.PrefsStore
 import app.shelf.android.data.ShelfApiClient
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.Closeable
+import java.io.File
 
 enum class ConnStatus {
     CONNECTING,
@@ -54,12 +56,15 @@ data class ShelfUiState(
     val compactRows: Boolean = false,
     val showLiveStrip: Boolean = true,
     val autoConnect: Boolean = true,
-    val rememberPin: Boolean = true
+    val rememberPin: Boolean = true,
+    val outbox: List<OutboxStore.Entry> = emptyList(),
+    val outboxFlushing: Boolean = false
 )
 
 class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     val prefs = PrefsStore(application)
     val api = ShelfApiClient(prefs)
+    val outbox = OutboxStore(application)
 
     private val _ui = MutableStateFlow(
         ShelfUiState(
@@ -68,7 +73,8 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             compactRows = prefs.getCompactRows(),
             showLiveStrip = prefs.getShowLiveStrip(),
             autoConnect = prefs.getAutoConnect(),
-            rememberPin = prefs.getRememberPin()
+            rememberPin = prefs.getRememberPin(),
+            outbox = outbox.list()
         )
     )
     val ui: StateFlow<ShelfUiState> = _ui.asStateFlow()
@@ -202,6 +208,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
         startSse(target.url)
         processPendingShareIfReady()
+        flushOutbox()
     }
 
     private fun startSse(url: String) {
@@ -230,6 +237,8 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             api.fetchState(target.url, fastProbe = false).onSuccess { st ->
                 _ui.update { it.copy(status = ConnStatus.CONNECTED, state = st) }
+                // A successful refresh proves reachability: drain the outbox.
+                if (outbox.count() > 0) flushOutbox()
             }.onFailure { err ->
                 if (err is PinRequiredException) {
                     closeSse()
@@ -276,25 +285,36 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
 
     fun submitPendingShare(ttl: Int = 0, burn: Boolean = false, bundle: Boolean = false) {
         val payload = _ui.value.pendingShare ?: return
-        val target = _ui.value.paired ?: return
-        if (_ui.value.status != ConnStatus.CONNECTED) {
-            showToast("Connect to a PC first")
-            return
-        }
         _ui.update { it.copy(pendingShare = null) }
         val maxHits = if (burn) 1 else 0
-        viewModelScope.launch {
-            if (payload.uris.isNotEmpty()) {
-                uploadUris(target.url, payload.uris, ttl = ttl, maxHits = maxHits, bundle = bundle)
-            } else if (!payload.text.isNullOrBlank()) {
-                api.addNote(target.url, payload.text.trim(), ttl = ttl, maxHits = maxHits).onSuccess {
-                    showToast("On the shelf")
-                    refreshState()
-                }.onFailure {
-                    showToast(it.message ?: "Failed to share note")
-                }
-            }
+        val added = enqueueToOutbox(payload, ttl, maxHits, bundle)
+        if (added <= 0) return
+        if (_ui.value.status == ConnStatus.CONNECTED) {
+            showToast("Added to Shelf")
+            flushOutbox()
+        } else {
+            showToast("Saved to Outbox — sends when your PC is reachable")
         }
+    }
+
+    /**
+     * Stages content in the outbox immediately, regardless of connection. Files
+     * are copied now so a later flush never depends on the original share grant.
+     * Returns the number of entries queued.
+     */
+    private fun enqueueToOutbox(payload: SharePayload, ttl: Int, maxHits: Int, bundle: Boolean): Int {
+        return try {
+            val n = outbox.enqueue(payload, ttl, maxHits, bundle)
+            refreshOutbox()
+            n
+        } catch (e: Exception) {
+            showToast(e.message ?: "Couldn't stage this item")
+            0
+        }
+    }
+
+    private fun refreshOutbox() {
+        _ui.update { it.copy(outbox = outbox.list()) }
     }
 
     private fun processPendingShareIfReady() {
@@ -303,69 +323,111 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
 
     fun uploadPickedUris(uris: List<Uri>, ttl: Int = 0, maxHits: Int = 0, bundle: Boolean = false) {
         if (uris.isEmpty()) return
-        val target = _ui.value.paired ?: return
-        viewModelScope.launch {
-            uploadUris(target.url, uris, ttl = ttl, maxHits = maxHits, bundle = bundle)
+        val added = enqueueToOutbox(SharePayload(uris = uris), ttl, maxHits, bundle)
+        if (added <= 0) return
+        if (_ui.value.status == ConnStatus.CONNECTED) {
+            flushOutbox()
+        } else {
+            showToast("Saved to Outbox — sends when your PC is reachable")
         }
     }
 
-    private suspend fun uploadUris(
-        baseUrl: String,
-        uris: List<Uri>,
-        ttl: Int = 0,
-        maxHits: Int = 0,
-        bundle: Boolean = false
-    ) {
-        val resolver = getApplication<Application>().contentResolver
-        if (bundle && uris.size > 1) {
-            val res = api.uploadBundleUris(baseUrl, resolver, uris, ttl, maxHits) { sent, total, name ->
-                _ui.update {
-                    it.copy(
-                        uploadProgress = UploadProgress(
-                            totalFiles = uris.size,
-                            currentIndex = uris.size,
-                            currentName = name,
-                            bytesSent = sent,
-                            totalBytes = total
-                        )
-                    )
-                }
-            }
-            _ui.update { it.copy(uploadProgress = null) }
-            if (res.isSuccess) {
-                showToast("On the shelf (${uris.size} bundled)")
-                refreshState()
-            } else {
-                showToast(res.exceptionOrNull()?.message ?: "Upload failed")
-            }
+    /**
+     * Sends everything queued in the outbox to the paired host. Runs only while
+     * the app is open and connected (no background service, by design). Safe to
+     * call repeatedly; it no-ops when offline or already flushing.
+     */
+    fun flushOutbox() {
+        val target = _ui.value.paired ?: return
+        if (_ui.value.status != ConnStatus.CONNECTED) return
+        if (_ui.value.outboxFlushing) return
+        val pending = outbox.list().filter { it.status != OutboxStore.Status.FAILED || it.attempts < 3 }
+        if (pending.isEmpty()) {
+            refreshOutbox()
             return
         }
-        var okCount = 0
-        for ((idx, uri) in uris.withIndex()) {
-            val res = api.uploadUri(baseUrl, resolver, uri, ttl, maxHits) { sent, total, name ->
-                _ui.update {
-                    it.copy(
-                        uploadProgress = UploadProgress(
-                            totalFiles = uris.size,
-                            currentIndex = idx + 1,
-                            currentName = name,
-                            bytesSent = sent,
-                            totalBytes = total
-                        )
-                    )
+        viewModelScope.launch {
+            _ui.update { it.copy(outboxFlushing = true) }
+            val delivered = mutableListOf<String>()
+            var failed = 0
+            for (entry in pending) {
+                if (_ui.value.status != ConnStatus.CONNECTED) break
+                outbox.markUploading(entry.id)
+                refreshOutbox()
+                val ok = deliverEntry(target.url, entry)
+                if (ok) {
+                    delivered += entry.id
+                } else {
+                    failed++
                 }
             }
-            if (res.isSuccess) {
-                okCount++
-            } else {
-                showToast(res.exceptionOrNull()?.message ?: "Upload failed")
+            if (delivered.isNotEmpty()) {
+                outbox.removeMany(delivered)
+            }
+            _ui.update { it.copy(outboxFlushing = false) }
+            refreshOutbox()
+            if (delivered.isNotEmpty()) refreshState()
+            if (delivered.isNotEmpty()) {
+                showToast(if (delivered.size == 1) "Delivered to Shelf" else "Delivered ${delivered.size} items")
+            } else if (failed > 0) {
+                showToast("Sync failed — will retry when connected")
             }
         }
-        _ui.update { it.copy(uploadProgress = null) }
-        if (okCount > 0) {
-            showToast(if (okCount == 1) "On the shelf" else "Dropped $okCount files")
-            refreshState()
+    }
+
+    private suspend fun deliverEntry(baseUrl: String, entry: OutboxStore.Entry): Boolean {
+        return try {
+            when (entry.kind) {
+                "note" -> api.addNote(baseUrl, entry.text ?: "", ttl = entry.ttl, maxHits = entry.maxHits)
+                    .isSuccess
+                else -> {
+                    val dir = outbox.entryDir(entry.id)
+                    val files = entry.fileNames.map { File(dir, it) }
+                    if (files.any { !it.exists() }) {
+                        outbox.remove(entry.id)
+                        return true // nothing to send; drop the stale entry
+                    }
+                    if (entry.kind == "bundle" && files.size > 1) {
+                        api.uploadStagedBundle(
+                            baseUrl, files, entry.fileNames, entry.name,
+                            entry.ttl, entry.maxHits
+                        ) { sent, total ->
+                            _ui.update {
+                                it.copy(uploadProgress = UploadProgress(files.size, files.size, entry.name, sent, total))
+                            }
+                        }.also { _ui.update { it.copy(uploadProgress = null) } }.isSuccess
+                    } else {
+                        val file = files.first()
+                        api.uploadStagedFile(
+                            baseUrl, file, file.name, entry.mime, entry.ttl, entry.maxHits
+                        ) { sent, total ->
+                            _ui.update {
+                                it.copy(uploadProgress = UploadProgress(1, 1, entry.name, sent, total))
+                            }
+                        }.also { _ui.update { it.copy(uploadProgress = null) } }.isSuccess
+                    }
+                }
+            }.also { ok ->
+                if (!ok) outbox.markFailed(entry.id, "Upload failed")
+            }
+        } catch (e: Exception) {
+            outbox.markFailed(entry.id, e.message ?: "Upload failed")
+            false
         }
+    }
+
+    /** Drops one outbox entry, deleting its staged bytes. */
+    fun removeOutboxEntry(id: String) {
+        outbox.remove(id)
+        refreshOutbox()
+        showToast("Removed from Outbox")
+    }
+
+    /** Resets failed entries so the next flush retries them. */
+    fun retryOutbox() {
+        outbox.list().filter { it.status == OutboxStore.Status.FAILED }.forEach { outbox.markQueued(it.id) }
+        refreshOutbox()
+        flushOutbox()
     }
 
     fun requestClipboardPaste() {
@@ -377,14 +439,21 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addNote(text: String, maxHits: Int = 0, subKind: String = "", secret: Boolean = false) {
-        val target = _ui.value.paired ?: return
         if (text.isBlank()) return
+        val target = _ui.value.paired
+        if (target == null || _ui.value.status != ConnStatus.CONNECTED) {
+            val added = enqueueToOutbox(SharePayload(text = text), 0, maxHits, false)
+            if (added > 0) showToast("Saved to Outbox — sends when your PC is reachable")
+            return
+        }
         viewModelScope.launch {
             api.addNote(target.url, text.trim(), maxHits = maxHits, subKind = subKind, secret = secret).onSuccess {
                 showToast("Added to shelf")
                 refreshState()
             }.onFailure {
-                showToast(it.message ?: "Failed to add note")
+                // Connectivity may have dropped mid-action; keep the note safe.
+                val added = enqueueToOutbox(SharePayload(text = text), 0, maxHits, false)
+                showToast(if (added > 0) "Saved to Outbox — will retry" else (it.message ?: "Failed to add note"))
             }
         }
     }

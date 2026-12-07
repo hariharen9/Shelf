@@ -835,4 +835,189 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             storage = storage
         )
     }
+
+    /**
+     * Uploads a file already staged in app storage (the outbox). Mirrors the
+     * content:// upload paths but never depends on a transient share grant.
+     * Returns the delivered item's display name, as reported by /api/state.
+     */
+    suspend fun uploadStagedFile(
+        baseUrl: String,
+        file: File,
+        displayName: String,
+        mime: String,
+        ttl: Int,
+        maxHits: Int,
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val size = file.length()
+            val threshold = 8L * 1024L * 1024L
+            if (size > threshold) {
+                uploadStagedChunked(baseUrl, file, displayName, size, ttl, maxHits, onProgress)
+            } else {
+                val mediaType = (mime.ifBlank { "application/octet-stream" }).toMediaTypeOrNull()
+                val body = object : RequestBody() {
+                    override fun contentType() = mediaType
+                    override fun contentLength() = size
+                    override fun writeTo(sink: BufferedSink) {
+                        var sent = 0L
+                        file.inputStream().use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                sink.write(buf, 0, read)
+                                sent += read
+                                onProgress(sent, size)
+                            }
+                        }
+                    }
+                }
+                val multipart = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("files", displayName, body)
+                    .build()
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/upload?ttl=$ttl&maxHits=$maxHits")
+                    .post(multipart)
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) throw PinRequiredException()
+                    if (!resp.isSuccessful) error("Upload failed (${resp.code})")
+                }
+            }
+        }
+    }
+
+    /** Uploads staged files as one bundle (folder drop, multi-select). */
+    suspend fun uploadStagedBundle(
+        baseUrl: String,
+        files: List<File>,
+        displayNames: List<String>,
+        bundleName: String,
+        ttl: Int,
+        maxHits: Int,
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val total = files.sumOf { it.length() }
+            var sent = 0L
+            val mb = MultipartBody.Builder().setType(MultipartBody.FORM)
+            files.forEachIndexed { idx, file ->
+                val name = displayNames.getOrElse(idx) { file.name }
+                mb.addFormDataPart("path", "$bundleName/$name")
+                val body = object : RequestBody() {
+                    override fun contentType() = "application/octet-stream".toMediaTypeOrNull()
+                    override fun contentLength() = file.length()
+                    override fun writeTo(sink: BufferedSink) {
+                        file.inputStream().use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                sink.write(buf, 0, read)
+                                sent += read
+                                onProgress(sent, total)
+                            }
+                        }
+                    }
+                }
+                mb.addFormDataPart("files", name, body)
+            }
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/upload?bundle=1&ttl=$ttl&maxHits=$maxHits&name=${URLEncoder.encode(bundleName, "UTF-8")}")
+                .post(mb.build())
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.code == 401) throw PinRequiredException()
+                if (!resp.isSuccessful) error("Bundle upload failed (${resp.code})")
+            }
+        }
+    }
+
+    private fun uploadStagedChunked(
+        baseUrl: String,
+        file: File,
+        name: String,
+        size: Long,
+        ttl: Int,
+        maxHits: Int,
+        onProgress: (Long, Long) -> Unit
+    ) {
+        val chunkSize = 4 * 1024 * 1024
+        val init = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/upload/init")
+            .post(JSONObject()
+                .put("uploadId", "")
+                .put("name", name)
+                .put("size", size)
+                .put("ttl", ttl)
+                .put("maxHits", maxHits)
+                .toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        var uploadId = ""
+        http.newCall(init).execute().use { resp ->
+            if (resp.code == 401) throw PinRequiredException()
+            if (!resp.isSuccessful) error("Upload init failed (${resp.code})")
+            val j = JSONObject(resp.body?.string() ?: "{}")
+            uploadId = j.optString("uploadId")
+        }
+        if (uploadId.isBlank()) error("Upload init returned no id")
+        val buf = ByteArray(chunkSize)
+        var offset = 0L
+        file.inputStream().use { input ->
+            while (offset < size) {
+                var filled = 0
+                while (filled < chunkSize) {
+                    val n = input.read(buf, filled, chunkSize - filled)
+                    if (n <= 0) break
+                    filled += n
+                }
+                if (filled == 0) error("File ended early at $offset of $size bytes")
+                putStagedChunk(baseUrl, uploadId, offset, buf, filled)
+                offset += filled
+                onProgress(offset, size)
+            }
+        }
+        val fin = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/upload/finish/$uploadId")
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+        http.newCall(fin).execute().use { resp ->
+            if (resp.code == 401) throw PinRequiredException()
+            if (!resp.isSuccessful) error("Upload finish failed (${resp.code})")
+        }
+    }
+
+    /** PUTs one chunk, retrying on a 409 offset mismatch by resending the slice. */
+    private fun putStagedChunk(baseUrl: String, uploadId: String, offset: Long, buf: ByteArray, filled: Int) {
+        val off = offset
+        var attempts = 0
+        while (true) {
+            val body = buf.toRequestBody(null, 0, filled)
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/upload/chunk/$uploadId?offset=$off")
+                .put(body)
+                .build()
+            var retry = false
+            http.newCall(req).execute().use { resp ->
+                when (resp.code) {
+                    401 -> throw PinRequiredException()
+                    409 -> {
+                        val want = JSONObject(resp.body?.string() ?: "{}").optLong("offset", off)
+                        // Only rewind if the server wants bytes before our slice.
+                        if (want >= off + filled) error("Server offset jumped past chunk")
+                        retry = want < off
+                    }
+                    else -> if (!resp.isSuccessful) error("Chunk failed (${resp.code})")
+                }
+            }
+            if (retry) {
+                if (++attempts > 5) error("Chunk offset conflict")
+                continue
+            }
+            return
+        }
+    }
 }

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.shelf.android.R
 import app.shelf.android.data.ShelfApiClient
+import app.shelf.android.data.OutboxStore
 import app.shelf.android.model.*
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -91,6 +92,7 @@ fun ShelfApp(vm: ShelfViewModel) {
     var fullImageItem by remember { mutableStateOf<ShelfItem?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
+    var showOutbox by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -119,10 +121,6 @@ fun ShelfApp(vm: ShelfViewModel) {
     }
 
     fun pasteFromClipboard() {
-        if (ui.status != ConnStatus.CONNECTED) {
-            vm.showToast("Connect to a PC first")
-            return
-        }
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clip = cm?.primaryClip
         if (clip == null || clip.itemCount == 0) {
@@ -144,8 +142,9 @@ fun ShelfApp(vm: ShelfViewModel) {
     }
 
     val windowFocus = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(ui.pendingClipboardPaste, windowFocus, ui.status) {
-        if (ui.pendingClipboardPaste && windowFocus && ui.status == ConnStatus.CONNECTED) {
+    LaunchedEffect(ui.pendingClipboardPaste, windowFocus) {
+        // Works offline too: files/notes are staged in the outbox.
+        if (ui.pendingClipboardPaste && windowFocus) {
             vm.consumeClipboardPaste()
             pasteFromClipboard()
         }
@@ -164,6 +163,21 @@ fun ShelfApp(vm: ShelfViewModel) {
             delay(450)
             isRefreshing = false
         }
+    }
+
+    // "Open the app → sync": every time the app comes back to the foreground,
+    // reconnect (which drains the outbox on success). This is the only wake-up;
+    // there is no background service or scheduler, by design.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME || event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                if (ui.paired != null && ui.status == ConnStatus.DISCONNECTED) vm.autoConnect()
+                else if (ui.paired != null && ui.outbox.isNotEmpty()) vm.flushOutbox()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(
@@ -226,7 +240,8 @@ fun ShelfApp(vm: ShelfViewModel) {
                         isRefreshing = isRefreshing,
                         onRefresh = { isRefreshing = true },
                         onOpenItem = { detailItem = it },
-                        onOpenPair = { vm.setShowPairSheet(true) }
+                        onOpenPair = { vm.setShowPairSheet(true) },
+                        onOpenOutbox = { showOutbox = true }
                     )
                     DockTab.LIVE -> LiveSyncTab(
                         ui = ui,
@@ -273,28 +288,20 @@ fun ShelfApp(vm: ShelfViewModel) {
             ) {
                 SpeedDialPill(Icons.Outlined.UploadFile, "Upload files") {
                     fabOpen = false
-                    if (ui.status == ConnStatus.CONNECTED) filePicker.launch(arrayOf("*/*"))
-                    else vm.showToast("Connect to a PC first")
+                    // Works offline: staged in the outbox and sent when reachable.
+                    filePicker.launch(arrayOf("*/*"))
                 }
                 SpeedDialPill(Icons.Outlined.PhotoCamera, "Snap photo") {
                     fabOpen = false
-                    if (ui.status == ConnStatus.CONNECTED) {
-                        val photoFile = File(context.cacheDir, "snap-${System.currentTimeMillis()}.jpg")
-                        pendingPhotoFile = photoFile
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
-                        cameraLauncher.launch(uri)
-                    } else {
-                        vm.showToast("Connect to a PC first")
-                    }
+                    val photoFile = File(context.cacheDir, "snap-${System.currentTimeMillis()}.jpg")
+                    pendingPhotoFile = photoFile
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+                    cameraLauncher.launch(uri)
                 }
                 SpeedDialPill(Icons.Outlined.Mic, "Voice memo") {
                     fabOpen = false
-                    if (ui.status == ConnStatus.CONNECTED) {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                        if (granted) showVoiceSheet = true else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        vm.showToast("Connect to a PC first")
-                    }
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (granted) showVoiceSheet = true else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
                 SpeedDialPill(Icons.Outlined.ContentPaste, "Paste clipboard") {
                     fabOpen = false
@@ -302,8 +309,7 @@ fun ShelfApp(vm: ShelfViewModel) {
                 }
                 SpeedDialPill(Icons.Outlined.EditNote, "New note / card") {
                     fabOpen = false
-                    if (ui.status == ConnStatus.CONNECTED) showNoteSheet = true
-                    else vm.showToast("Connect to a PC first")
+                    showNoteSheet = true
                 }
                 SpeedDialPill(Icons.Outlined.QrCodeScanner, "Scan QR") {
                     fabOpen = false
@@ -457,6 +463,16 @@ fun ShelfApp(vm: ShelfViewModel) {
                 vm.pairAndConnect(code)
             },
             onDismiss = { showQrScanner = false }
+        )
+    }
+
+    if (showOutbox) {
+        OutboxSheet(
+            ui = ui,
+            onDismiss = { showOutbox = false },
+            onSync = { vm.flushOutbox() },
+            onRetry = { vm.retryOutbox() },
+            onRemove = { vm.removeOutboxEntry(it) }
         )
     }
 }
@@ -626,7 +642,8 @@ private fun ShelfHomeTab(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenItem: (ShelfItem) -> Unit,
-    onOpenPair: () -> Unit
+    onOpenPair: () -> Unit,
+    onOpenOutbox: () -> Unit
 ) {
     val accent = shelfAccent()
     val context = LocalContext.current
@@ -687,6 +704,32 @@ private fun ShelfHomeTab(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                    if (ui.outbox.isNotEmpty()) {
+                        val queued = ui.outbox.count { it.status != OutboxStore.Status.FAILED }
+                        Surface(
+                            color = accent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenOutbox() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.CloudUpload, contentDescription = "Outbox", tint = accent, modifier = Modifier.size(20.dp))
+                                if (queued > 0) {
+                                    Text(
+                                        "$queued",
+                                        color = Color(0xFF1A0D05),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(end = 2.dp, top = 2.dp)
+                                            .background(accent, RoundedCornerShape(50))
+                                            .padding(horizontal = 4.dp, vertical = 0.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

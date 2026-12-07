@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.shelf.android.R
+import app.shelf.android.data.OutboxStore
 import app.shelf.android.data.ShelfApiClient
 import app.shelf.android.model.*
 import java.util.Locale
@@ -1236,6 +1237,139 @@ fun ImagePreviewDialog(
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Outlined.Close, contentDescription = "Close", tint = ShelfColors.Text)
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OutboxSheet(
+    ui: ShelfUiState,
+    onDismiss: () -> Unit,
+    onSync: () -> Unit,
+    onRetry: () -> Unit,
+    onRemove: (String) -> Unit
+) {
+    val accent = shelfAccent()
+    val entries = ui.outbox
+    val totalBytes = entries.sumOf { it.totalBytes }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = ShelfColors.Surface,
+        contentColor = ShelfColors.Text,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Outbox", color = ShelfColors.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    val online = ui.status == ConnStatus.CONNECTED
+                    Text(
+                        when {
+                            entries.isEmpty() -> "Nothing waiting"
+                            !online -> "${entries.size} waiting · sends when your PC is reachable"
+                            ui.outboxFlushing -> "Delivering ${entries.size} item(s)..."
+                            else -> "${entries.size} waiting · tap Send now"
+                        },
+                        color = ShelfColors.Muted, fontSize = 12.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            if (entries.isEmpty()) {
+                Surface(
+                    color = ShelfColors.SurfaceAlt,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Anything you share while away is staged here and delivered once Shelf is reachable on your Wi-Fi.",
+                        color = ShelfColors.Muted, fontSize = 13.sp,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                if (totalBytes > 0) {
+                    Text("Using ${formatBytes(totalBytes)} of 1 GB", color = ShelfColors.Muted, fontSize = 11.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                }
+                entries.forEach { entry ->
+                    OutboxRow(entry = entry, onRemove = { onRemove(entry.id) })
+                    Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onSync,
+                        enabled = ui.status == ConnStatus.CONNECTED && !ui.outboxFlushing,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                    ) {
+                        Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (ui.outboxFlushing) "Sending..." else "Send now")
+                    }
+                    if (entries.any { it.status == OutboxStore.Status.FAILED }) {
+                        OutlinedButton(onClick = onRetry, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Retry")
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun OutboxRow(entry: OutboxStore.Entry, onRemove: () -> Unit) {
+    val (label, tint) = when (entry.status) {
+        OutboxStore.Status.UPLOADING -> "Sending" to ShelfColors.Accent
+        OutboxStore.Status.FAILED -> "Needs attention" to ShelfColors.Danger
+        else -> "Waiting" to ShelfColors.Muted
+    }
+    Surface(
+        color = ShelfColors.SurfaceAlt,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val icon = when (entry.kind) {
+                "note" -> Icons.Outlined.Notes
+                "bundle" -> Icons.Outlined.FolderZip
+                else -> Icons.Outlined.InsertDriveFile
+            }
+            Icon(icon, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(entry.name, color = ShelfColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sub = buildList {
+                    if (entry.kind == "note") add("Link / text") else add(formatBytes(entry.size))
+                    add(label)
+                    if (entry.lastError.isNotBlank() && entry.status == OutboxStore.Status.FAILED) add(entry.lastError)
+                }.joinToString(" · ")
+                Text(sub, color = tint, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Outlined.Close, contentDescription = "Remove from outbox", tint = ShelfColors.Muted, modifier = Modifier.size(18.dp))
             }
         }
     }
