@@ -51,6 +51,7 @@ func (s *Store) WatchFile(rawPath, from string) (Item, error) {
 		if s.items[i].ID == it.ID {
 			s.items[i].WatchPath = cleanPath
 			s.items[i].Watching = true
+			s.items[i].SrcName = filepath.Base(cleanPath)
 			s.items[i].Version = 1
 			it = s.items[i]
 			break
@@ -144,7 +145,14 @@ func (s *Store) RefreshWatched(id string) (Item, bool, error) {
 	defer s.mu.Unlock()
 	for i := range s.items {
 		if s.items[i].ID == id {
-			s.items[i].Name = name
+			// Only a rename of the file on disk changes the display name. A
+			// content-only save keeps whatever the host last named it, so a UI
+			// rename survives the next live-sync.
+			adopt := s.items[i].Name == "" || s.items[i].SrcName == "" || s.items[i].SrcName != name
+			s.items[i].SrcName = name
+			if adopt {
+				s.items[i].Name = name
+			}
 			s.items[i].Size = n
 			s.items[i].Time = time.Now().UnixMilli()
 			s.items[i].Img = isImg

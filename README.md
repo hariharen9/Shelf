@@ -202,7 +202,10 @@ Files over **8 MiB** upload in **4 MiB** chunks and resume with offset-checks ac
 Keep until removed, or expire in 10m / 1h / 24h / 7d. Mark `.env` snippets or OTPs as masked secrets, or burn after first pull.
 
 **🛡️ Controls**<br/>
-PIN lock, guest upload/delete permissions, max file size, storage budget with oldest-first eviction. All persisted, all in `⚙`.
+PIN lock, guest upload/delete permissions, max file size, storage budget with oldest-first eviction. Rename items, change their expiry, and lock individual items with their own download password. All persisted, all in `⚙`.
+
+**🏷️ Named devices**<br/>
+Rename or revoke a connected phone from the Devices list, so "Pixel 9 Pro" reads "Sam's phone".
 
 **🔒 HTTPS by default**<br/>
 Self-signed cert with SHA-256 pinning through the QR and discovery, or bring your own with `-cert` / `-key`. See [Security](#-security).
@@ -421,6 +424,11 @@ shelf/
 | `POST /api/upload/finish/{id}`                             | `AddGate`    | Finalize chunked upload                                                                                    |
 | `POST /api/note`                                           | `AddGate`    | Create note / action card `{ text, subKind, secret, ttl, maxHits }`                                        |
 | `POST /api/items/{id}/reveal`                              | Authed       | Reveal a one-time note; burns at `maxHits`                                                                 |
+| `PATCH /api/items/{id}`                                    | Host         | Rename (`name`) and/or change expiry (`ttl` seconds; `0` = never)                                          |
+| `POST /api/items/{id}/password`                            | Host         | Set (`password: "..."`) or clear (`password: ""`) a per-item download password                            |
+| `POST /api/items/{id}/unlock`                              | Authed       | Check an item password; sets a scoped cookie so the client may download that item                         |
+| `POST /api/devices/{token}`                                | Host         | Rename (`name`) or hide (`hidden`) a guest device session                                                  |
+| `DELETE /api/devices/{token}`                              | Host         | Revoke one guest device session ("sign out this device")                                                   |
 | `GET /api/items/{id}/qr.png`                               | Authed       | 320×320 QR for Wi-Fi, vCard, note, or item download                                                        |
 | `POST /api/watch` · `DELETE /api/items/{id}/watch`         | Host         | Start / stop live file                                                                                     |
 | `POST /api/watch-folder` · `DELETE /api/watch-folder/{id}` | Host         | Start / stop live folder                                                                                   |

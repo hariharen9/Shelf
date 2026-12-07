@@ -703,6 +703,8 @@ if(new URLSearchParams(location.search).has("app")||sessionStorage.getItem("shel
 const human=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
 const ago=ms=>{const s=Math.max(0,Math.round(ms/1000));if(s<10)return"just now";if(s<60)return s+"s ago";const m=Math.round(s/60);if(m<60)return m+"m ago";const hr=Math.round(m/60);return hr<24?hr+"h ago":Math.round(hr/24)+"d ago"};
 const left=ms=>{const s=Math.max(0,Math.round(ms/1000));if(s<60)return s+"s";const m=Math.round(s/60);if(m<60)return m+"m";const hr=Math.round(m/60);return hr<24?hr+"h":Math.round(hr/24)+"d"};
+// ttlToSecs parses the same shorthand the CLI accepts (10m, 1h, 24h, 7d, 90s).
+const ttlToSecs=v=>{v=String(v).trim().toLowerCase();const m=v.match(/^(\d+(?:\.\d+)?)\s*([smhd])?$/);if(!m)return 0;const n=parseFloat(m[1]);return Math.round(n*({s:1,m:60,h:3600,d:86400}[m[2]||"m"]))};
 
 const previewKind=n=>{const e=(n.split(".").pop()||"").toLowerCase();
   if(/^(png|jpe?g|gif|webp|avif|bmp)$/.test(e))return"image";
@@ -882,6 +884,23 @@ async function copyFileItem(it){
   copy(location.origin+"/dl/"+it.id+"?dl=1");
 }
 
+// startDownload opens a protected item by asking for its password when the
+// server answers 401, then retries. Unprotected items go straight to the file.
+async function startDownload(it){
+  const url="/dl/"+it.id+"?dl=1";
+  if(!it.protected){location.href=url;return}
+  try{
+    const probe=await fetch(url,{headers:{Range:"bytes=0-0"}});
+    if(probe.status!==401){location.href=url;return}
+  }catch(e){}
+  const pw=prompt("This item is password protected. Enter the password to download:");
+  if(pw===null)return;
+  const r=await fetch("/api/items/"+it.id+"/unlock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw})});
+  if(r.status===403){toast("Wrong password",true);return}
+  if(!r.ok){toast("Unlock failed",true);return}
+  location.href=url;
+}
+
 async function openPreview(name,inlineURL,dlURL,metaText){
   const kind=previewKind(name);if(!kind)return;
   $("#pn").textContent=name;$("#pm").textContent=metaText||"";$("#pdl").href=dlURL;$("#pdl").hidden=false;
@@ -1053,6 +1072,7 @@ function buildRow(it,me){
   if(it.hits){addM(h("span",null,it.hits+(it.hits>1?" pulls":" pull")),first)}
   if(it.expires){const eEl=h("span","tag");eEl.innerHTML=ic("cl");const sp=h("span",null,"Expires in "+left(it.expires-now()));sp.dataset.e=it.expires;eEl.append(sp);addM(eEl,false)}
   if(it.maxHits){const fEl=h("span","tag f");fEl.innerHTML=ic("fl")+"One-time";addM(fEl,false)}
+  if(it.protected){const pEl=h("span","tag");pEl.innerHTML=ic("lk")+"Locked";addM(pEl,false)}
   if(it.watching){const wEl=h("span","tag live",h("i","ldot"),"LIVE · v"+(it.version||1));addM(wEl,false)}
 
   const trimmedNote=it.kind==="note"?(it.text||"").trim():"";
@@ -1150,12 +1170,12 @@ function buildRow(it,me){
       acts.append(b);
     }
   }else if(it.kind==="bundle"){
-    const dl=h("a","btn pri");dl.href="/dl/"+it.id+"?dl=1";dl.innerHTML=ic("dl")+"Download .zip";
-    dl.onclick=e=>e.stopPropagation();
+    const dl=h("button","btn pri");dl.innerHTML=ic("dl")+"Download .zip";
+    dl.onclick=e=>{e.stopPropagation();startDownload(it)};
     acts.append(dl);
   }else{
-    const dl=h("a","btn pri");dl.href="/dl/"+it.id+"?dl=1";dl.innerHTML=ic("dl")+"Download";
-    dl.onclick=e=>e.stopPropagation();
+    const dl=h("button","btn pri");dl.innerHTML=ic("dl")+"Download";
+    dl.onclick=e=>{e.stopPropagation();startDownload(it)};
     acts.append(dl);
   }
 
@@ -1168,6 +1188,24 @@ function buildRow(it,me){
       m.append(b);
     };
     if(canPreview)addAct("eye","Preview",()=>openPreview(it.name,"/dl/"+it.id+"?inline=1","/dl/"+it.id+"?dl=1",human(it.size)+(it.from?" · "+it.from:"")));
+    if(me.host&&it.kind!=="note"){
+      addAct("tx","Rename",async()=>{
+        const next=prompt("Rename item",it.name);if(next===null||!next.trim())return;
+        await api("PATCH","/api/items/"+it.id,{name:next.trim()});toast("Renamed");refresh();
+      });
+      addAct("cl","Change expiry",async()=>{
+        const v=prompt("Expire in (e.g. 10m, 1h, 24h, 7d; blank = never)","");
+        if(v===null)return;
+        const sec=v.trim()?ttlToSecs(v):0;
+        if(v.trim()&&!sec){toast("Invalid duration",true);return}
+        await api("PATCH","/api/items/"+it.id,{ttl:sec});toast(sec?"Expiry updated":"Expiry cleared");refresh();
+      });
+      addAct("lk",it.protected?"Remove password":"Set password",async()=>{
+        let pw="";
+        if(!it.protected){const v=prompt("Password for this item (blank = remove)");if(v===null)return;pw=v.trim()}
+        await api("POST","/api/items/"+it.id+"/password",{password:pw});toast(pw?"Password set":"Password removed");refresh();
+      });
+    }
     if(it.kind==="bundle"){
       const isOpen=openBundles.has(it.id);
       addAct("ch",isOpen?"Hide files":"Show files",doDefaultAction);
@@ -1266,11 +1304,19 @@ function render(){
   if(!peers.length){
     pl.innerHTML='<div class="peer-empty">No other devices open right now</div>';
   }else{
-    pl.replaceChildren(...peers.map(p=>h("div","peer",
-      h("span","pdot"),
-      h("div","pinf",h("div","pnm",p.name),h("div","pip",p.ip)),
-      h("span","tag",p.kind==="app"?"App":"Web")
-    )));
+    pl.replaceChildren(...peers.map(p=>{
+      const inf=h("div","pinf",h("div","pnm",p.name),h("div","pip",p.ip),h("span","tag",p.kind==="app"?"App":"Web"));
+      if(me.host&&p.token){
+        const r=h("button","btn sq");r.type="button";r.title="Rename device";r.innerHTML=ic("tx");r.setAttribute("aria-label","Rename device");
+        r.onclick=async e=>{
+          e.stopPropagation();
+          const next=prompt("Rename device",p.name);if(next===null||!next.trim())return;
+          await api("POST","/api/devices/"+p.token,{name:next.trim()});toast("Device renamed");refresh();
+        };
+        return h("div","peer",h("span","pdot"),inf,r);
+      }
+      return h("div","peer",h("span","pdot"),inf,h("span","tag",p.kind==="app"?"App":"Web"));
+    }));
   }
   $("#tb").hidden=!items.length;
   const liveIds=new Set(items.map(i=>i.id));

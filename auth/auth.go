@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -54,7 +55,9 @@ var publicPaths = map[string]bool{
 type Session struct {
 	Token     string `json:"token"`
 	Device    string `json:"device,omitempty"`
-	ExpiresAt int64  `json:"expiresAt"` // unix ms
+	Name      string `json:"name,omitempty"`   // host-assigned label, overrides Device
+	Hidden    bool   `json:"hidden,omitempty"` // host hid this device from the list
+	ExpiresAt int64  `json:"expiresAt"`        // unix ms
 }
 
 // attemptState tracks consecutive failed PIN attempts for one device.
@@ -178,6 +181,81 @@ func (m *Manager) RevokeSessions() {
 	defer m.sessMu.Unlock()
 	m.sessions = make(map[string]Session)
 	m.saveSessionsLocked()
+}
+
+// Sessions returns a copy of all live sessions, for the host Devices view.
+func (m *Manager) Sessions() []Session {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	now := time.Now().UnixMilli()
+	out := make([]Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		if s.ExpiresAt > now {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// SetSessionName assigns a host label to a live session.
+func (m *Manager) SetSessionName(token, name string) bool {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	s, ok := m.sessions[token]
+	if !ok {
+		return false
+	}
+	s.Name = strings.TrimSpace(name)
+	m.sessions[token] = s
+	m.saveSessionsLocked()
+	return true
+}
+
+// SetSessionHidden marks a session hidden (or visible) in the host Devices view.
+func (m *Manager) SetSessionHidden(token string, hidden bool) bool {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	s, ok := m.sessions[token]
+	if !ok {
+		return false
+	}
+	s.Hidden = hidden
+	m.sessions[token] = s
+	m.saveSessionsLocked()
+	return true
+}
+
+// RevokeSession invalidates a single session token. Returns false if unknown.
+func (m *Manager) RevokeSession(token string) bool {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	if _, ok := m.sessions[token]; !ok {
+		return false
+	}
+	delete(m.sessions, token)
+	m.saveSessionsLocked()
+	return true
+}
+
+// HiddenTokens returns the set of session tokens the host has hidden.
+func (m *Manager) HiddenTokens() map[string]bool {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	out := make(map[string]bool)
+	for tok, s := range m.sessions {
+		if s.Hidden {
+			out[tok] = true
+		}
+	}
+	return out
+}
+
+// SessionForToken returns the current token string for the caller's cookie.
+func (m *Manager) SessionForToken(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookieName); err == nil {
+		return c.Value
+	}
+	return ""
 }
 
 // GuestUpload reports whether non-host devices may add items.

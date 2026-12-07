@@ -758,17 +758,17 @@
             <div id="ref-api" class="hidden grid grid-cols-1 gap-4 font-mono text-xs">
               <div class="p-5 rounded-xl bg-paper nb-box space-y-2 font-semibold">
                 <div class="text-ember font-bold mb-2">HTTP &amp; SSE (:7373)</div>
-                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/items</span><span class="text-inksoft">Active items</span></div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/state</span><span class="text-inksoft">Items, peers, storage</span></div>
                 <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">POST</span> /api/upload</span><span class="text-inksoft">Multipart drop</span></div>
-                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">POST</span> /api/chunk/*</span><span class="text-inksoft">4 MiB resumable</span></div>
-                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /events</span><span class="text-inksoft">SSE + peers</span></div>
-                <div class="flex justify-between py-1.5"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/download-all</span><span class="text-inksoft">Streamed .zip</span></div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-ember px-1.5 rounded border border-ink mr-1">PUT</span> /api/upload/chunk/{id}</span><span class="text-inksoft">4 MiB resumable</span></div>
+                <div class="flex justify-between py-1.5 border-b-2 border-ink"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /api/events</span><span class="text-inksoft">SSE + peers</span></div>
+                <div class="flex justify-between py-1.5"><span><span class="bg-mint px-1.5 rounded border border-ink mr-1">GET</span> /zip</span><span class="text-inksoft">Streamed .zip</span></div>
               </div>
               <pre class="p-5 rounded-xl bg-night text-paper border-2 border-ink shadow-[5px_5px_0px_#0e0e0d] overflow-x-auto leading-relaxed" data-lenis-prevent>// UDP Broadcast -> 255.255.255.255:7374
-"SHELF_DISCOVER?"
+"SHELF_DISCOVER_V1"
 
 // Host Reply
-{ "service": "shelf", "url": "http://192.168.0.104:7373", "version": "1.0.0" }</pre>
+{ "proto": "shelf-discover-v1", "name": "HOST-PC", "url": "https://192.168.0.104:7373", "port": 7373, "pinRequired": true, "fingerprint": "a1b2…" }</pre>
             </div>
           </div>
         </div>

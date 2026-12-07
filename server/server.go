@@ -4,7 +4,10 @@ package server
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -172,6 +175,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/watch-folder/{id}", s.cfg.Auth.HostOnly(s.handleUnwatchFolder))
 	mux.HandleFunc("POST /api/settings", s.cfg.Auth.HostOnly(s.handleSettings))
 	mux.HandleFunc("POST /api/items/{id}/reveal", s.handleReveal)
+	mux.HandleFunc("PATCH /api/items/{id}", s.cfg.Auth.HostOnly(s.handleModifyItem))
+	mux.HandleFunc("POST /api/items/{id}/password", s.cfg.Auth.HostOnly(s.handleItemPassword))
+	mux.HandleFunc("POST /api/items/{id}/unlock", s.handleItemUnlock)
+	mux.HandleFunc("POST /api/devices/{token}", s.cfg.Auth.HostOnly(s.handleDevice))
+	mux.HandleFunc("DELETE /api/devices/{token}", s.cfg.Auth.HostOnly(s.handleRevokeDevice))
 	mux.HandleFunc("GET /api/items/{id}/qr.png", s.handleItemQR)
 	mux.HandleFunc("DELETE /api/items/{id}", s.cfg.Auth.DelGate(s.handleDelete))
 	mux.HandleFunc("DELETE /api/items", s.cfg.Auth.HostOnly(s.handleClear))
@@ -274,8 +282,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			items[i].Text = ""
 		}
 		items[i].Watching = items[i].WatchPath != ""
+		items[i].PasswordHash = "" // never expose the item password hash
 		if !isHost {
 			items[i].WatchPath = ""
+			items[i].SrcName = ""
 		}
 	}
 	folders := s.cfg.Store.WatchedFolders()
@@ -285,6 +295,12 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	lim := s.cfg.Store.Limits()
+	// Device labels are only meaningful to the host, which is also the only
+	// one allowed to change them.
+	var devices []auth.Session
+	if isHost {
+		devices = s.cfg.Auth.Sessions()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -292,6 +308,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"items":        items,
 		"watchFolders": folders,
 		"peers":        s.activePeers(),
+		"devices":      devices,
 		"now":          time.Now().UnixMilli(),
 		"storage": map[string]any{
 			"used":        s.cfg.Store.UsedBytes(),
@@ -582,6 +599,10 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if it.PasswordHash != "" && !s.cfg.Auth.IsHost(r) && !s.itemUnlocked(r, id) {
+		http.Error(w, "item is password protected", http.StatusUnauthorized)
+		return
+	}
 
 	if it.Kind == store.KindBundle {
 		if fid := r.URL.Query().Get("file"); fid != "" {
@@ -769,6 +790,153 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// itemUnlocked reports whether the caller already proved knowledge of an
+// item's password. The proof is the credential half of an item-specific
+// cookie, so a single item password never grants access to other items.
+func (s *Server) itemUnlocked(r *http.Request, id string) bool {
+	c, err := r.Cookie("shelf_unlock_" + id)
+	if err != nil {
+		return false
+	}
+	it, ok := s.cfg.Store.Get(id)
+	return ok && c.Value != "" && c.Value == it.PasswordHash
+}
+
+// handleItemPassword sets or clears an item password. Only the host may do this.
+func (s *Server) handleItemPassword(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.cfg.Store.Get(id); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var in struct {
+		Password *string `json:"password"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	var hash string
+	if in.Password != nil && strings.TrimSpace(*in.Password) != "" {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(*in.Password)))
+		hash = hex.EncodeToString(sum[:])
+	}
+	it, _ := s.cfg.Store.SetItemPassword(id, hash)
+	s.cfg.Hub.Emit(hub.Event{Type: hub.EventSettings, Message: "item password updated"})
+	writeItemJSON(w, it)
+}
+
+// handleItemUnlock checks an item password and, on success, sets a scoped
+// cookie so the caller can download that one item.
+func (s *Server) handleItemUnlock(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	it, ok := s.cfg.Store.Get(id)
+	if !ok || it.PasswordHash == "" {
+		http.NotFound(w, r)
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	sum := sha256.Sum256([]byte(in.Password))
+	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(it.PasswordHash)) != 1 {
+		http.Error(w, "wrong password", http.StatusForbidden)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "shelf_unlock_" + id,
+		Value:    it.PasswordHash,
+		Path:     "/dl/" + id,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   3600,
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleModifyItem renames an item and/or changes its TTL. Host only.
+func (s *Server) handleModifyItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.cfg.Store.Get(id); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var in struct {
+		Name *string `json:"name"`
+		TTL  *int    `json:"ttl"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if in.Name != nil {
+		it, _ := s.cfg.Store.SetItemName(id, *in.Name)
+		if it.ID != "" {
+			s.cfg.Hub.Emit(hub.Event{Type: hub.EventSettings, Message: "item renamed"})
+		}
+	}
+	if in.TTL != nil {
+		ttl := store.ParseTTL(*in.TTL)
+		it, _ := s.cfg.Store.SetItemTTL(id, ttl)
+		if it.ID != "" {
+			s.cfg.Hub.Emit(hub.Event{Type: hub.EventSettings, Message: "item expiry updated"})
+		}
+	}
+	if it, ok := s.cfg.Store.Get(id); ok {
+		it.PasswordHash = ""
+		writeItemJSON(w, it)
+		return
+	}
+	http.NotFound(w, r)
+}
+
+// handleDevice renames or hides a device session in the host's Devices view.
+func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
+	tok := r.PathValue("token")
+	var in struct {
+		Name   *string `json:"name"`
+		Hidden *bool   `json:"hidden"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	ok := true
+	if in.Name != nil {
+		ok = s.cfg.Auth.SetSessionName(tok, *in.Name) && ok
+	}
+	if in.Hidden != nil {
+		ok = s.cfg.Auth.SetSessionHidden(tok, *in.Hidden) && ok
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.cfg.Hub.Ping()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleRevokeDevice revokes one guest session ("sign out this device").
+func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.Auth.RevokeSession(r.PathValue("token")) {
+		http.NotFound(w, r)
+		return
+	}
+	s.cfg.Hub.Ping()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeItemJSON(w http.ResponseWriter, it store.Item) {
+	it.PasswordHash = ""
+	it.SrcName = ""
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(it)
 }
 
 func (s *Server) handleClear(w http.ResponseWriter, r *http.Request) {

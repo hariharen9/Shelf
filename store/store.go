@@ -65,7 +65,16 @@ type Item struct {
 	Files     []BundleFile `json:"files,omitempty"`
 	WatchPath string       `json:"watchPath,omitempty"`
 	Watching  bool         `json:"watching,omitempty"`
-	Version   int          `json:"version,omitempty"`
+	// SrcName is the last filename seen on disk for a watched file. Used to
+	// detect real renames vs. content-only saves so the display Name can be
+	// renamed by the host without the watcher overwriting it.
+	SrcName string `json:"srcName,omitempty"`
+	Version int    `json:"version,omitempty"`
+	// Protected is true when a per-item password gates remote downloads.
+	// The password itself (PasswordHash) is never serialized to clients.
+	Protected bool `json:"protected,omitempty"`
+	// PasswordHash is the SHA-256 hex of the item password. Never sent to clients.
+	PasswordHash string `json:"passwordHash,omitempty"`
 }
 
 // Label returns a human-friendly display name for the item.
@@ -478,6 +487,68 @@ func (s *Store) Remove(id string) (Item, bool) {
 			s.save()
 			return it, true
 		}
+	}
+	return Item{}, false
+}
+
+// SetItemName renames an item. The most recent change wins, so after a live
+// watched file syncs and re-exposes its on-disk name, a host rename still sticks.
+func (s *Store) SetItemName(id, name string) (Item, bool) {
+	clean := netutil.SanitizeFilename(strings.TrimSpace(name))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.items {
+		if s.items[i].ID == id {
+			if clean != "" {
+				s.items[i].Name = clean
+			}
+			s.save()
+			return s.items[i], true
+		}
+	}
+	return Item{}, false
+}
+
+// SetItemTTL sets the expiration for an item. Only the current TTL is changed;
+// the new window is measured from now (not from the original creation time).
+// A ttl of 0 removes the expiration so the item never auto-expires.
+func (s *Store) SetItemTTL(id string, ttl time.Duration) (Item, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.items {
+		if s.items[i].ID != id {
+			continue
+		}
+		if ttl > 0 {
+			s.items[i].Expires = time.Now().Add(ttl).UnixMilli()
+		} else {
+			s.items[i].Expires = 0
+		}
+		s.save()
+		return s.items[i], true
+	}
+	return Item{}, false
+}
+
+// SetItemPassword protects (or, with an empty hash, unprotects) an item. The
+// caller hashes the password before calling; short throwaway item passwords
+// gain nothing from bcrypt Argon2-class hashing beyond this.
+func (s *Store) SetItemPassword(id, sha256Hex string) (Item, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.items {
+		if s.items[i].ID != id {
+			continue
+		}
+		if sha256Hex == "" {
+			s.items[i].PasswordHash = ""
+			s.items[i].Protected = false
+		} else {
+			s.items[i].PasswordHash = sha256Hex
+			s.items[i].Protected = true
+		}
+		s.save()
+		return s.items[i], true
 	}
 	return Item{}, false
 }
