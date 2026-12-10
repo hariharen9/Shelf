@@ -355,8 +355,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                 .post(mb.build())
                 .build()
             http.newCall(req).execute().use { resp ->
-                if (resp.code == 401) throw PinRequiredException()
-                if (!resp.isSuccessful) error("Bundle upload failed (${resp.code})")
+                if (!resp.isSuccessful) throwHttpError(resp, "Bundle upload failed")
             }
         }
     }
@@ -399,8 +398,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             .post(body)
             .build()
         http.newCall(req).execute().use { resp ->
-            if (resp.code == 401) throw PinRequiredException()
-            if (!resp.isSuccessful) error("Upload failed (${resp.code})")
+            if (!resp.isSuccessful) throwHttpError(resp, "Upload failed")
         }
     }
 
@@ -435,8 +433,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                 .post(initJson.toRequestBody("application/json".toMediaType()))
                 .build()
             return http.newCall(req).execute().use { resp ->
-                if (resp.code == 401) throw PinRequiredException()
-                if (!resp.isSuccessful) error("Upload init failed (${resp.code})")
+                if (!resp.isSuccessful) throwHttpError(resp, "Upload init failed")
                 val j = JSONObject(resp.body?.string() ?: "{}")
                 j.getString("uploadId") to j.optLong("offset", 0L)
             }
@@ -902,11 +899,16 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                     .post(multipart)
                     .build()
                 http.newCall(req).execute().use { resp ->
-                    if (resp.code == 401) throw PinRequiredException()
-                    if (!resp.isSuccessful) error("Upload failed (${resp.code})")
+                    if (!resp.isSuccessful) throwHttpError(resp, "Upload failed")
                 }
             }
         }
+    }
+
+    private fun throwHttpError(resp: okhttp3.Response, fallback: String): Nothing {
+        if (resp.code == 401) throw PinRequiredException()
+        val msg = runCatching { resp.body?.string()?.trim() }.getOrNull().orEmpty()
+        throw IllegalStateException(if (msg.isNotBlank()) msg else "$fallback (${resp.code})")
     }
 
     /** Uploads staged files as one bundle (folder drop, multi-select). */
@@ -949,8 +951,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                 .post(mb.build())
                 .build()
             http.newCall(req).execute().use { resp ->
-                if (resp.code == 401) throw PinRequiredException()
-                if (!resp.isSuccessful) error("Bundle upload failed (${resp.code})")
+                if (!resp.isSuccessful) throwHttpError(resp, "Bundle upload failed")
             }
         }
     }
@@ -977,8 +978,7 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             .build()
         var uploadId = ""
         http.newCall(init).execute().use { resp ->
-            if (resp.code == 401) throw PinRequiredException()
-            if (!resp.isSuccessful) error("Upload init failed (${resp.code})")
+            if (!resp.isSuccessful) throwHttpError(resp, "Upload init failed")
             val j = JSONObject(resp.body?.string() ?: "{}")
             uploadId = j.optString("uploadId")
         }

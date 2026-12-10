@@ -45,7 +45,7 @@ class OutboxStore(private val context: Context) {
 
     companion object {
         /** Hard cap on what the outbox will hold while offline. */
-        const val MAX_BYTES = 1L * 1024 * 1024 * 1024 // 1 GiB
+        const val MAX_BYTES = 5L * 1024 * 1024 * 1024 // 5 GiB
         const val MAX_ITEMS = 50
     }
 
@@ -78,7 +78,7 @@ class OutboxStore(private val context: Context) {
         if (before.sumOf { it.totalBytes } + newBytes > MAX_BYTES) {
             // Roll back the just-copied bytes so a too-big share doesn't fill the disk.
             added.forEach { entryDir(it.id).deleteRecursively() }
-            throw IllegalStateException("Not enough outbox space (1 GB cap).")
+            throw IllegalStateException("Not enough outbox space (5 GB cap).")
         }
         write(before + added)
         return added.size

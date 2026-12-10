@@ -349,14 +349,25 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         val payload = _ui.value.pendingShare ?: return
         _ui.update { it.copy(pendingShare = null) }
         val maxHits = if (burn) 1 else 0
-        val added = enqueueToOutbox(payload, ttl, maxHits, bundle)
-        if (added <= 0) return
-        if (_ui.value.status == ConnStatus.CONNECTED) {
-            showToast("Added to Shelf")
-            flushOutbox()
-        } else {
-            showToast("Saved to Outbox — sends when your PC is reachable")
+        if (payload.uris.isEmpty() && !payload.text.isNullOrBlank()) {
+            val target = _ui.value.paired
+            if (target == null || _ui.value.status != ConnStatus.CONNECTED) {
+                val added = enqueueToOutbox(payload, ttl, maxHits, false)
+                if (added > 0) showToast("Saved to Outbox — sends when your PC is reachable")
+                return
+            }
+            viewModelScope.launch {
+                api.addNote(target.url, payload.text.trim(), ttl = ttl, maxHits = maxHits).onSuccess {
+                    showToast("Added to Shelf")
+                    refreshState()
+                }.onFailure {
+                    val added = enqueueToOutbox(payload, ttl, maxHits, false)
+                    showToast(if (added > 0) "Saved to Outbox — will retry" else (it.message ?: "Failed to add note"))
+                }
+            }
+            return
         }
+        uploadOrStageUris(payload.uris, ttl, maxHits, bundle)
     }
 
     /**
@@ -385,12 +396,50 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
 
     fun uploadPickedUris(uris: List<Uri>, ttl: Int = 0, maxHits: Int = 0, bundle: Boolean = false) {
         if (uris.isEmpty()) return
-        val added = enqueueToOutbox(SharePayload(uris = uris), ttl, maxHits, bundle)
-        if (added <= 0) return
-        if (_ui.value.status == ConnStatus.CONNECTED) {
-            flushOutbox()
-        } else {
-            showToast("Saved to Outbox — sends when your PC is reachable")
+        uploadOrStageUris(uris, ttl, maxHits, bundle)
+    }
+
+    /**
+     * Streams URIs directly to the connected host (avoiding unnecessary phone-disk
+     * copies and Outbox caps), or stages them in the Outbox when offline.
+     */
+    private fun uploadOrStageUris(uris: List<Uri>, ttl: Int, maxHits: Int, bundle: Boolean) {
+        if (uris.isEmpty()) return
+        val target = _ui.value.paired
+        if (target == null || _ui.value.status != ConnStatus.CONNECTED) {
+            val added = enqueueToOutbox(SharePayload(uris = uris), ttl, maxHits, bundle)
+            if (added > 0) showToast("Saved to Outbox — sends when your PC is reachable")
+            return
+        }
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            try {
+                if (bundle && uris.size > 1) {
+                    val res = api.uploadBundleUris(target.url, resolver, uris, ttl, maxHits) { sent, total, name ->
+                        _ui.update {
+                            it.copy(uploadProgress = UploadProgress(uris.size, uris.size, name, sent, total))
+                        }
+                    }
+                    res.getOrThrow()
+                } else {
+                    uris.forEachIndexed { idx, uri ->
+                        val res = api.uploadUri(target.url, resolver, uri, ttl, maxHits) { sent, total, name ->
+                            _ui.update {
+                                it.copy(uploadProgress = UploadProgress(idx + 1, uris.size, name, sent, total))
+                            }
+                        }
+                        res.getOrThrow()
+                    }
+                }
+                showToast(if (uris.size == 1) "Added to Shelf" else "Added ${uris.size} items to Shelf")
+                refreshState()
+            } catch (e: PinRequiredException) {
+                _ui.update { it.copy(status = ConnStatus.PIN_REQUIRED, pinError = "Enter the host PIN to upload") }
+            } catch (e: Exception) {
+                showToast(e.message ?: "Upload failed")
+            } finally {
+                _ui.update { it.copy(uploadProgress = null) }
+            }
         }
     }
 

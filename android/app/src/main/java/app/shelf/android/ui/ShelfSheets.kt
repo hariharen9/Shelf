@@ -1338,7 +1338,7 @@ fun OutboxSheet(
                 }
             } else {
                 if (totalBytes > 0) {
-                    Text("Using ${formatBytes(totalBytes)} of 1 GB", color = ShelfColors.Muted, fontSize = 11.5.sp)
+                    Text("Using ${formatBytes(totalBytes)} of ${formatBytes(OutboxStore.MAX_BYTES)}", color = ShelfColors.Muted, fontSize = 11.5.sp)
                     Spacer(Modifier.height(8.dp))
                 }
                 entries.forEach { entry ->
