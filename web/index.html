@@ -574,6 +574,7 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
         </div>
         <div class="srow"><div><strong>Guests can upload</strong><small>Phones may add files and notes</small></div><label class="sw"><input type="checkbox" id="sGu"><s></s></label></div>
         <div class="srow"><div><strong>Guests can delete</strong><small>Phones may remove items</small></div><label class="sw"><input type="checkbox" id="sGd"><s></s></label></div>
+        <div class="srow"><div><strong>Sign out all devices</strong><small>Revoke every active guest PIN session</small></div><button class="btn dg" id="sRevokeAll" type="button">Sign out all</button></div>
       </div>
     </div>
 
@@ -1868,6 +1869,7 @@ async function openSettings(){
 }
 $("#setBtn").onclick=openSettings;
 $("#sGu").onchange=e=>api("POST","/api/settings",{guestUpload:e.target.checked}).then(refresh);
+$("#sRevokeAll").onclick=async()=>{await api("POST","/api/devices/revoke-all");toast("All guest devices signed out");refresh()};
 $("#sGd").onchange=e=>api("POST","/api/settings",{guestDelete:e.target.checked}).then(refresh);
 $("#sPinSet").onclick=async()=>{const p=$("#sPinInp").value.trim();await api("POST","/api/settings",{pin:p});await refresh();openSettings();toast(p?"PIN updated":"PIN cleared")};
 $("#sPinAuto").onclick=async()=>{await api("POST","/api/settings",{pin:"auto"});await refresh();openSettings();toast("Generated random PIN")};

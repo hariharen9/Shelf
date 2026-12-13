@@ -81,6 +81,7 @@ fun ItemDetailSheet(
     revealedText: String?,
     nowMs: Long,
     canDelete: Boolean,
+    isHost: Boolean = false,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onDownloadBundleFile: (BundleFile) -> Unit,
@@ -89,6 +90,8 @@ fun ItemDetailSheet(
     onCopyLink: () -> Unit,
     onOpenFullImage: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onStreamMedia: () -> Unit = {},
+    onSetPassword: (String) -> Unit = {},
     onDelete: () -> Unit
 ) {
     val accent = shelfAccent()
@@ -103,6 +106,11 @@ fun ItemDetailSheet(
     var textBody by remember(item.id, item.version) { mutableStateOf<String?>(null) }
     var imgBmp by remember(item.id, item.version) { mutableStateOf<Bitmap?>(null) }
     var rawMode by remember { mutableStateOf(false) }
+    var showPwDialog by remember { mutableStateOf(false) }
+    var pwInput by remember { mutableStateOf("") }
+    val isMedia = remember(item.name, item.kind, item.maxHits) {
+        item.kind == "file" && item.maxHits == 0 && isStreamableMediaFile(item.name)
+    }
 
     LaunchedEffect(item.id, item.version) {
         if (item.img && item.maxHits == 0 && baseUrl.isNotEmpty()) {
@@ -350,6 +358,42 @@ fun ItemDetailSheet(
                 }
             }
 
+            if (item.sha256.isNotBlank() || item.protected) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    color = ShelfColors.SurfaceAlt,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().let { mod ->
+                        if (item.sha256.isNotBlank()) mod.clickable { onCopyText(item.sha256) } else mod
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        if (item.sha256.isNotBlank()) {
+                            Text(
+                                "SHA-256: ${item.sha256.take(16)}…",
+                                color = ShelfColors.Muted,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        if (item.protected) {
+                            Text(
+                                "LOCKED",
+                                color = accent,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+
             // Primary CTA
             Spacer(Modifier.height(16.dp))
             val noteText = (revealedText ?: item.text).trim()
@@ -441,6 +485,32 @@ fun ItemDetailSheet(
                     Spacer(Modifier.width(8.dp))
                     Text("Download to Shelf folder", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
+                if (isMedia) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { onStreamMedia(); onDismiss() },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, ShelfColors.Border)
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = accent)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Stream / Play", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (isHost) {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = { pwInput = ""; showPwDialog = true },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            if (item.protected) "Change / Clear download password" else "Set download password",
+                            color = ShelfColors.Muted,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
             }
 
             // 3-col secondary actions
@@ -476,6 +546,45 @@ fun ItemDetailSheet(
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showPwDialog) {
+        AlertDialog(
+            onDismissRequest = { showPwDialog = false },
+            containerColor = ShelfColors.Surface,
+            titleContentColor = ShelfColors.Text,
+            textContentColor = ShelfColors.Muted,
+            title = { Text(if (item.protected) "Download Password" else "Set Download Password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (item.protected) "Enter a new password, or leave blank to clear protection."
+                        else "Require a password before guests can download this item.",
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = pwInput,
+                        onValueChange = { pwInput = it },
+                        placeholder = { Text("Password (blank clears)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPwDialog = false
+                    onSetPassword(pwInput.trim())
+                }) {
+                    Text("Save", color = accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPwDialog = false }) {
+                    Text("Cancel", color = ShelfColors.Muted)
+                }
+            }
+        )
     }
 }
 
@@ -1409,4 +1518,9 @@ private fun OutboxRow(entry: OutboxStore.Entry, onRemove: () -> Unit) {
             }
         }
     }
+}
+
+private fun isStreamableMediaFile(name: String): Boolean {
+    val ext = name.substringAfterLast('.', "").lowercase(Locale.getDefault())
+    return ext in setOf("mp4", "mkv", "webm", "mov", "m4v", "3gp", "mp3", "m4a", "wav", "ogg", "aac", "flac")
 }

@@ -2,6 +2,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -75,6 +77,7 @@ type Item struct {
 	Protected bool `json:"protected,omitempty"`
 	// PasswordHash is the SHA-256 hex of the item password. Never sent to clients.
 	PasswordHash string `json:"passwordHash,omitempty"`
+	SHA256       string `json:"sha256,omitempty"`
 }
 
 // Label returns a human-friendly display name for the item.
@@ -311,6 +314,12 @@ func (s *Store) OpenBundleFile(bundleID, fileID string) (*os.File, BundleFile, e
 // WriteBlob streams r to a new random blob file in filesDir and returns its ID and byte size.
 // Enforces Limits.MaxFileSize if configured.
 func (s *Store) WriteBlob(r io.Reader) (string, int64, error) {
+	id, n, _, err := s.WriteBlobHash(r)
+	return id, n, err
+}
+
+// WriteBlobHash streams r to a new random blob file in filesDir and returns its ID, byte size, and SHA-256 hex.
+func (s *Store) WriteBlobHash(r io.Reader) (string, int64, string, error) {
 	maxFile := s.Limits().MaxFileSize
 	if maxFile > 0 {
 		r = io.LimitReader(r, maxFile+1)
@@ -319,21 +328,22 @@ func (s *Store) WriteBlob(r io.Reader) (string, int64, error) {
 	path := filepath.Join(s.filesDir, id)
 	dst, err := os.Create(path)
 	if err != nil {
-		return "", 0, err
+		return "", 0, "", err
 	}
-	n, err := io.Copy(dst, r)
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(dst, h), r)
 	if closeErr := dst.Close(); err == nil && closeErr != nil {
 		err = closeErr
 	}
 	if err != nil {
 		_ = os.Remove(path)
-		return "", 0, err
+		return "", 0, "", err
 	}
 	if maxFile > 0 && n > maxFile {
 		_ = os.Remove(path)
-		return "", 0, ErrFileTooLarge
+		return "", 0, "", ErrFileTooLarge
 	}
-	return id, n, nil
+	return id, n, hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // DeleteBlob removes an unreferenced blob file by ID.
@@ -343,7 +353,7 @@ func (s *Store) DeleteBlob(id string) {
 
 // SaveFile streams r to disk and records a new file item in the store.
 func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Duration, maxHits int) (Item, error) {
-	id, n, err := s.WriteBlob(r)
+	id, n, sum, err := s.WriteBlobHash(r)
 	if err != nil {
 		return Item{}, err
 	}
@@ -362,6 +372,7 @@ func (s *Store) SaveFile(rawName string, r io.Reader, from string, ttl time.Dura
 		From:    from,
 		MaxHits: maxHits,
 		Img:     isImg,
+		SHA256:  sum,
 	}
 	if ttl > 0 {
 		it.Expires = now.Add(ttl).UnixMilli()

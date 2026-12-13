@@ -25,7 +25,9 @@ data class ShelfItem(
     val img: Boolean = false,
     val files: List<BundleFile> = emptyList(),
     val watching: Boolean = false,
-    val version: Int = 0
+    val version: Int = 0,
+    val protected: Boolean = false,
+    val sha256: String = ""
 )
 
 data class ShelfMe(
@@ -90,7 +92,8 @@ data class UploadProgress(
 data class DownloadProgress(
     val name: String,
     val bytesReceived: Long,
-    val totalBytes: Long
+    val totalBytes: Long,
+    val queuedCount: Int = 0
 ) {
     val knownTotal: Boolean
         get() = totalBytes > 0L
@@ -109,6 +112,16 @@ data class SharePayload(
 
 data class WifiInfo(val ssid: String, val pass: String, val auth: String)
 data class VCardInfo(val fn: String, val tel: String, val email: String)
+
+data class AuditEvent(
+    val type: String,
+    val time: String,
+    val actor: String = "",
+    val itemName: String = "",
+    val size: Long = 0L,
+    val count: Int = 0,
+    val message: String = ""
+)
 
 fun effectiveSubKind(item: ShelfItem, body: String = item.text): String {
     if (item.subKind.isNotBlank()) return item.subKind

@@ -2,13 +2,16 @@ package app.shelf.android.ui
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.shelf.android.data.ItemLockedException
 import app.shelf.android.data.LanDiscovery
 import app.shelf.android.data.OutboxStore
 import app.shelf.android.data.PinRequiredException
 import app.shelf.android.data.PrefsStore
 import app.shelf.android.data.ShelfApiClient
+import app.shelf.android.model.AuditEvent
 import app.shelf.android.model.DiscoveredServer
 import app.shelf.android.model.ItemFilter
 import app.shelf.android.model.PairedServer
@@ -62,7 +65,9 @@ data class ShelfUiState(
     val outbox: List<OutboxStore.Entry> = emptyList(),
     val outboxFlushing: Boolean = false,
     val savedHosts: List<PairedServer> = emptyList(),
-    val offlineCacheAt: Long = 0L
+    val offlineCacheAt: Long = 0L,
+    val lockedDownloadItem: Pair<ShelfItem, BundleFile?>? = null,
+    val auditEvents: List<AuditEvent> = emptyList()
 )
 
 class ShelfViewModel(application: Application) : AndroidViewModel(application) {
@@ -396,6 +401,47 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         // Pending share stays open in the Share -> Shelf bottom sheet so user can set TTL / burn / bundle.
     }
 
+    fun uploadFolderTree(treeUri: Uri) {
+        viewModelScope.launch {
+            val uris = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                collectTreeDocumentUris(treeUri)
+            }
+            if (uris.isEmpty()) {
+                showToast("Folder is empty")
+                return@launch
+            }
+            uploadOrStageUris(uris, ttl = 0, maxHits = 0, bundle = true)
+        }
+    }
+
+    private fun collectTreeDocumentUris(treeUri: Uri): List<Uri> {
+        val resolver = getApplication<Application>().contentResolver
+        val out = mutableListOf<Uri>()
+        fun walk(parentDocId: String) {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+            val cols = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            resolver.query(childrenUri, cols, null, null, null)?.use { c ->
+                val idIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val mimeIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (c.moveToNext()) {
+                    val docId = c.getString(idIdx)
+                    val mime = c.getString(mimeIdx)
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walk(docId)
+                    } else {
+                        out.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
+                    }
+                }
+            }
+        }
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        walk(rootDocId)
+        return out
+    }
+
     fun uploadPickedUris(uris: List<Uri>, ttl: Int = 0, maxHits: Int = 0, bundle: Boolean = false) {
         if (uris.isEmpty()) return
         uploadOrStageUris(uris, ttl, maxHits, bundle)
@@ -583,50 +629,124 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private sealed class DownloadTask(val displayName: String) {
+        class Single(
+            displayName: String,
+            val item: ShelfItem,
+            val bundleFile: BundleFile?
+        ) : DownloadTask(displayName)
+
+        class Zip(
+            displayName: String,
+            val ids: List<String>
+        ) : DownloadTask(displayName)
+    }
+
+    private val downloadQueue = ArrayDeque<DownloadTask>()
     private var downloadJob: Job? = null
 
     fun cancelDownload() {
+        downloadQueue.clear()
         downloadJob?.cancel()
         downloadJob = null
         _ui.update { it.copy(downloadProgress = null) }
         showToast("Download cancelled")
     }
 
-    private fun runDownload(
-        displayName: String,
-        block: suspend ((Long, Long) -> Unit) -> Result<String>
-    ) {
-        downloadJob?.cancel()
+    fun dismissLockedDownload() {
+        _ui.update { it.copy(lockedDownloadItem = null) }
+    }
+
+    fun unlockAndRetryDownload(password: String) {
+        val target = _ui.value.paired ?: return
+        val pending = _ui.value.lockedDownloadItem ?: return
+        _ui.update { it.copy(lockedDownloadItem = null) }
+        viewModelScope.launch {
+            api.unlockItem(target.url, pending.first.id, password)
+                .onSuccess {
+                    downloadItem(pending.first, pending.second)
+                }
+                .onFailure {
+                    showToast(it.message ?: "Wrong password")
+                }
+        }
+    }
+
+    private fun enqueueDownload(task: DownloadTask) {
+        downloadQueue.addLast(task)
+        if (downloadJob?.isActive == true) {
+            _ui.update { st ->
+                st.downloadProgress?.let { dp ->
+                    st.copy(downloadProgress = dp.copy(queuedCount = downloadQueue.size))
+                } ?: st
+            }
+            showToast("Queued: ${task.displayName}")
+            return
+        }
+        processNextDownload()
+    }
+
+    private fun processNextDownload() {
+        val target = _ui.value.paired ?: run {
+            downloadQueue.clear()
+            return
+        }
+        val task = downloadQueue.removeFirstOrNull() ?: run {
+            _ui.update { it.copy(downloadProgress = null) }
+            return
+        }
         downloadJob = viewModelScope.launch {
             _ui.update {
-                it.copy(downloadProgress = DownloadProgress(displayName, 0L, -1L))
+                it.copy(downloadProgress = DownloadProgress(task.displayName, 0L, -1L, downloadQueue.size))
             }
             try {
-                val res = block { received, total ->
-                    _ui.update {
-                        it.copy(downloadProgress = DownloadProgress(displayName, received, total))
+                val onProg: (Long, Long) -> Unit = { received, total ->
+                    _ui.update { st ->
+                        st.copy(downloadProgress = DownloadProgress(task.displayName, received, total, downloadQueue.size))
                     }
+                }
+                val res = when (task) {
+                    is DownloadTask.Single -> api.downloadToDownloads(getApplication(), target.url, task.item, task.bundleFile, onProg)
+                    is DownloadTask.Zip -> api.downloadSelectedZip(getApplication(), target.url, task.ids, onProg)
                 }
                 res.onSuccess { savedName ->
                     showToast("Saved to Downloads/Shelf/$savedName")
                 }.onFailure { err ->
-                    if (err !is kotlinx.coroutines.CancellationException) {
-                        showToast(err.message ?: "Download failed")
+                    when (err) {
+                        is ItemLockedException -> {
+                            if (task is DownloadTask.Single) {
+                                _ui.update { it.copy(lockedDownloadItem = task.item to task.bundleFile) }
+                            } else {
+                                showToast("Item is password protected")
+                            }
+                        }
+                        is kotlinx.coroutines.CancellationException -> Unit
+                        else -> showToast(err.message ?: "Download failed")
                     }
                 }
             } finally {
-                _ui.update { it.copy(downloadProgress = null) }
+                if (downloadQueue.isNotEmpty()) {
+                    processNextDownload()
+                } else {
+                    _ui.update { it.copy(downloadProgress = null) }
+                }
             }
         }
     }
 
     fun downloadItem(item: ShelfItem, bundleFile: BundleFile? = null) {
-        val target = _ui.value.paired ?: return
         val displayName = bundleFile?.name?.let { java.io.File(it).name }
             ?: if (item.kind == "bundle") "${item.name.ifBlank { "bundle" }}.zip"
             else item.name.ifBlank { "shelf-${item.id}" }
-        runDownload(displayName) { onProgress ->
-            api.downloadToDownloads(getApplication(), target.url, item, bundleFile, onProgress)
+        enqueueDownload(DownloadTask.Single(displayName, item, bundleFile))
+    }
+
+    fun loadAudit() {
+        val target = _ui.value.paired ?: return
+        viewModelScope.launch {
+            api.fetchAudit(target.url).onSuccess { list ->
+                _ui.update { it.copy(auditEvents = list) }
+            }
         }
     }
 
@@ -653,20 +773,14 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadSelected() {
-        val target = _ui.value.paired ?: return
         val ids = _ui.value.selectedIds.toList()
         if (ids.isEmpty()) return
         clearSelection()
-        runDownload("shelf-selected.zip (${ids.size} items)") { onProgress ->
-            api.downloadSelectedZip(getApplication(), target.url, ids, onProgress)
-        }
+        enqueueDownload(DownloadTask.Zip("shelf-selected.zip (${ids.size} items)", ids))
     }
 
     fun downloadAllZip() {
-        val target = _ui.value.paired ?: return
-        runDownload("shelf.zip") { onProgress ->
-            api.downloadSelectedZip(getApplication(), target.url, emptyList(), onProgress)
-        }
+        enqueueDownload(DownloadTask.Zip("shelf.zip", emptyList()))
     }
 
     fun setAccentHex(hex: Long) {

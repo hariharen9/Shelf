@@ -360,18 +360,14 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	key := clientKey(r.RemoteAddr)
-	if wait, locked := m.lockoutRemaining(key); locked {
+	if wait, locked, ok := m.verifyPIN(key, in.PIN); locked {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		http.Error(w, "too many attempts, try again shortly", http.StatusTooManyRequests)
 		return
-	}
-
-	if subtle.ConstantTimeCompare([]byte(in.PIN), []byte(m.PIN())) != 1 {
-		m.recordFailure(key)
+	} else if !ok {
 		http.Error(w, "wrong PIN", http.StatusForbidden)
 		return
 	}
-	m.clearFailures(key)
 
 	tok := netutil.RandomHex(16)
 	m.sessMu.Lock()
@@ -401,26 +397,30 @@ func clientKey(remoteAddr string) string {
 	return remoteAddr
 }
 
-// lockoutRemaining reports how long the device must wait and whether it is locked.
-func (m *Manager) lockoutRemaining(key string) (time.Duration, bool) {
+// verifyPIN atomically checks lockout, compares the PIN, and updates failure
+// state under attMu so concurrent login requests cannot slip past backoff.
+func (m *Manager) verifyPIN(key, pin string) (wait time.Duration, locked bool, ok bool) {
+	now := time.Now()
+	target := m.PIN()
+
 	m.attMu.Lock()
 	defer m.attMu.Unlock()
-	st, ok := m.attempts[key]
-	if !ok {
-		return 0, false
+	if st, exists := m.attempts[key]; exists {
+		if w := st.lockedTil.Sub(now); w > 0 {
+			return w, true, false
+		}
 	}
-	wait := time.Until(st.lockedTil)
-	if wait <= 0 {
-		return 0, false
+	if subtle.ConstantTimeCompare([]byte(pin), []byte(target)) == 1 {
+		delete(m.attempts, key)
+		return 0, false, true
 	}
-	return wait, true
+	m.recordFailureLocked(key, now)
+	return 0, false, false
 }
 
-// recordFailure increments the failure counter and applies exponential backoff.
-func (m *Manager) recordFailure(key string) {
-	now := time.Now()
-	m.attMu.Lock()
-	defer m.attMu.Unlock()
+// recordFailureLocked increments the failure counter and applies exponential backoff.
+// Caller must hold m.attMu.
+func (m *Manager) recordFailureLocked(key string, now time.Time) {
 	m.pruneAttemptsLocked(now)
 
 	st, ok := m.attempts[key]
@@ -443,13 +443,6 @@ func (m *Manager) recordFailure(key string) {
 		}
 		st.lockedTil = now.Add(backoff)
 	}
-}
-
-// clearFailures drops the failure record for a device after a successful login.
-func (m *Manager) clearFailures(key string) {
-	m.attMu.Lock()
-	defer m.attMu.Unlock()
-	delete(m.attempts, key)
 }
 
 // pruneAttemptsLocked drops idle records and bounds the map size.

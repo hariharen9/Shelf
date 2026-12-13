@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -152,12 +154,27 @@ func (s *Store) FinishUpload(id string) (Item, error) {
 		return Item{}, ErrOffsetMismatch
 	}
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ensureSpaceLocked(sess.Size); err != nil {
+		return Item{}, err
+	}
+
 	blobID := netutil.RandomHex(6)
 	dstPath := filepath.Join(s.filesDir, blobID)
 	if err := os.Rename(partPath, dstPath); err != nil {
 		return Item{}, err
 	}
 	_ = os.Remove(metaPath)
+
+	var sum string
+	if hf, err := os.Open(dstPath); err == nil {
+		h := sha256.New()
+		if _, err := io.Copy(h, hf); err == nil {
+			sum = hex.EncodeToString(h.Sum(nil))
+		}
+		_ = hf.Close()
+	}
 
 	_, isImg := netutil.ImageMIME(sess.Name)
 	now := time.Now()
@@ -174,17 +191,12 @@ func (s *Store) FinishUpload(id string) (Item, error) {
 		From:    sess.From,
 		MaxHits: maxHits,
 		Img:     isImg,
+		SHA256:  sum,
 	}
 	if d := ParseTTL(sess.TTL); d > 0 {
 		it.Expires = now.Add(d).UnixMilli()
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.ensureSpaceLocked(sess.Size); err != nil {
-		_ = os.Remove(dstPath)
-		return Item{}, err
-	}
 	s.items = append(s.items, it)
 	s.save()
 	return it, nil

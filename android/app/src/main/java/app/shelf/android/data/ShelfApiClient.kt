@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.LruCache
 import android.webkit.MimeTypeMap
+import app.shelf.android.model.AuditEvent
 import app.shelf.android.model.BundleFile
 import app.shelf.android.model.ShelfItem
 import app.shelf.android.model.ShelfMe
@@ -54,6 +55,7 @@ import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
 class PinRequiredException : Exception("PIN required")
+class ItemLockedException(val itemId: String) : Exception("Item is password protected")
 
 /** Outcome of one chunk PUT, keeping expected offsets away from transport errors. */
 private sealed interface ChunkOutcome {
@@ -63,6 +65,8 @@ private sealed interface ChunkOutcome {
 }
 
 class ShelfApiClient(private val prefs: PrefsStore) {
+
+    internal val httpClient: OkHttpClient get() = http
 
     private val cookieJar = object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -573,16 +577,74 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                 else -> item.name.ifBlank { "shelf-${item.id}" }
             }
 
-            val req = Request.Builder().url(url).build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Download failed (${resp.code})")
-                val body = resp.body ?: error("Empty download")
-                val mime = resolveDownloadMime(fileName, resp.header("Content-Type"))
-                val totalBytes = body.contentLength().takeIf { it > 0L }
-                    ?: if (bundleFile != null) bundleFile.size.takeIf { it > 0L } ?: -1L
-                    else if (item.kind != "bundle") item.size.takeIf { it > 0L } ?: -1L
-                    else -1L
-                saveBodyToDownloads(context, fileName, mime, body.byteStream(), totalBytes, onProgress)
+            // Streamed bundle ZIPs don't support Range resume; single files do.
+            val supportsResume = bundleFile != null || item.kind != "bundle"
+            if (!supportsResume) {
+                val req = Request.Builder().url(url).build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) throw ItemLockedException(item.id)
+                    if (!resp.isSuccessful) error("Download failed (${resp.code})")
+                    val body = resp.body ?: error("Empty download")
+                    val mime = resolveDownloadMime(fileName, resp.header("Content-Type"))
+                    return@runCatching saveBodyToDownloads(context, fileName, mime, body.byteStream(), -1L, onProgress)
+                }
+            }
+
+            val partDir = File(context.cacheDir, "dl_part").apply { mkdirs() }
+            val partKey = "${item.id}_${bundleFile?.id ?: "main"}".replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val partFile = File(partDir, "$partKey.part")
+            val knownSize = (bundleFile?.size ?: item.size).takeIf { it > 0L } ?: -1L
+
+            var mime = resolveDownloadMime(fileName, null)
+            var attempt = 0
+            var done = false
+            while (attempt < 2 && !done) {
+                attempt++
+                val existing = if (partFile.exists()) partFile.length() else 0L
+                val reqBuilder = Request.Builder().url(url)
+                if (existing > 0L && (knownSize <= 0L || existing < knownSize)) {
+                    reqBuilder.header("Range", "bytes=$existing-")
+                } else if (existing > 0L && knownSize > 0L && existing > knownSize) {
+                    partFile.delete()
+                }
+
+                http.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (resp.code == 401) throw ItemLockedException(item.id)
+                    if (resp.code == 416) {
+                        partFile.delete()
+                    } else {
+                        if (!resp.isSuccessful) error("Download failed (${resp.code})")
+                        val body = resp.body ?: error("Empty download")
+                        mime = resolveDownloadMime(fileName, resp.header("Content-Type"))
+
+                        val isPartial = resp.code == 206 && existing > 0L
+                        val startOffset = if (isPartial) existing else 0L
+                        val totalBytes = if (isPartial) {
+                            val cl = body.contentLength()
+                            if (cl > 0L) startOffset + cl else knownSize
+                        } else {
+                            body.contentLength().takeIf { it > 0L } ?: knownSize
+                        }
+
+                        try {
+                            FileOutputStream(partFile, isPartial).use { out ->
+                                copyWithProgress(body.byteStream(), out, totalBytes, onProgress, startOffset)
+                            }
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            partFile.delete()
+                            throw ce
+                        }
+                        done = true
+                    }
+                }
+            }
+
+            try {
+                partFile.inputStream().use { ins ->
+                    saveBodyToDownloads(context, fileName, mime, ins, partFile.length()) { _, _ -> }
+                }
+            } finally {
+                partFile.delete()
             }
         }
     }
@@ -661,12 +723,13 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         input: InputStream,
         output: OutputStream,
         totalBytes: Long,
-        onProgress: (Long, Long) -> Unit
+        onProgress: (Long, Long) -> Unit,
+        startOffset: Long = 0L
     ) {
         val buf = ByteArray(64 * 1024)
-        var received = 0L
+        var received = startOffset
         var lastEmitAt = 0L
-        onProgress(0L, totalBytes)
+        onProgress(received, totalBytes)
         val ctx = currentCoroutineContext()
         while (true) {
             ctx.ensureActive()
@@ -685,6 +748,66 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         output.flush()
         onProgress(received, totalBytes)
     }
+
+    suspend fun unlockItem(baseUrl: String, itemId: String, password: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().put("password", password).toString()
+                    .toRequestBody("application/json".toMediaType())
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/items/$itemId/unlock")
+                    .post(body)
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 403) error("Wrong password")
+                    if (!resp.isSuccessful) error("Unlock failed (${resp.code})")
+                }
+            }
+        }
+
+    suspend fun setItemPassword(baseUrl: String, itemId: String, password: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().put("password", password).toString()
+                    .toRequestBody("application/json".toMediaType())
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/items/$itemId/password")
+                    .post(body)
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Failed (${resp.code})")
+                }
+            }
+        }
+
+    suspend fun fetchAudit(baseUrl: String): Result<List<AuditEvent>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/audit")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Audit unavailable (${resp.code})")
+                    val arr = JSONArray(resp.body?.string().orEmpty())
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            add(
+                                AuditEvent(
+                                    type = o.optString("type", ""),
+                                    time = o.optString("time", ""),
+                                    actor = o.optString("actor", ""),
+                                    itemName = o.optString("itemName", ""),
+                                    size = o.optLong("size", 0L),
+                                    count = o.optInt("count", 0),
+                                    message = o.optString("message", "")
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
     fun subscribeEvents(
         baseUrl: String,
@@ -861,7 +984,9 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                         img = o.optBoolean("img", false),
                         files = files,
                         watching = o.optBoolean("watching", false),
-                        version = o.optInt("version", 0)
+                        version = o.optInt("version", 0),
+                        protected = o.optBoolean("protected", false),
+                        sha256 = o.optString("sha256", "")
                     )
                 )
             }

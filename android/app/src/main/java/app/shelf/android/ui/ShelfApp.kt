@@ -7,7 +7,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.MediaDataSource
+import android.media.MediaPlayer
 import android.net.Uri
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -90,6 +101,7 @@ fun ShelfApp(vm: ShelfViewModel) {
     var showQrScanner by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<ShelfItem?>(null) }
     var fullImageItem by remember { mutableStateOf<ShelfItem?>(null) }
+    var streamItem by remember { mutableStateOf<ShelfItem?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
     var showOutbox by remember { mutableStateOf(false) }
@@ -98,6 +110,12 @@ fun ShelfApp(vm: ShelfViewModel) {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) vm.uploadPickedUris(uris)
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) vm.uploadFolderTree(uri)
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -248,7 +266,7 @@ fun ShelfApp(vm: ShelfViewModel) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Pulling: ${prog.name}",
+                                    text = if (prog.queuedCount > 0) "Pulling (+${prog.queuedCount} queued): ${prog.name}" else "Pulling: ${prog.name}",
                                     color = ShelfColors.Text,
                                     fontSize = 12.5.sp,
                                     maxLines = 1,
@@ -357,6 +375,10 @@ fun ShelfApp(vm: ShelfViewModel) {
                     // Works offline: staged in the outbox and sent when reachable.
                     filePicker.launch(arrayOf("*/*"))
                 }
+                SpeedDialPill(Icons.Outlined.CreateNewFolder, "Upload folder") {
+                    fabOpen = false
+                    folderPicker.launch(null)
+                }
                 SpeedDialPill(Icons.Outlined.PhotoCamera, "Snap photo") {
                     fabOpen = false
                     val photoFile = File(context.cacheDir, "snap-${System.currentTimeMillis()}.jpg")
@@ -442,6 +464,8 @@ fun ShelfApp(vm: ShelfViewModel) {
     detailItem?.let { item ->
         val freshItem = ui.state?.items?.firstOrNull { it.id == item.id } ?: item
         val canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false
+        val isHost = ui.state?.me?.host == true
+        val scope = rememberCoroutineScope()
         ItemDetailSheet(
             item = freshItem,
             baseUrl = ui.paired?.url.orEmpty(),
@@ -449,6 +473,7 @@ fun ShelfApp(vm: ShelfViewModel) {
             revealedText = ui.revealedNotes[freshItem.id],
             nowMs = ui.state?.now ?: System.currentTimeMillis(),
             canDelete = canDelete,
+            isHost = isHost,
             onDismiss = { detailItem = null },
             onDownload = { vm.downloadItem(freshItem) },
             onDownloadBundleFile = { bf -> vm.downloadItem(freshItem, bf) },
@@ -463,6 +488,20 @@ fun ShelfApp(vm: ShelfViewModel) {
                 vm.showToast("Link copied")
             },
             onOpenFullImage = { fullImageItem = freshItem },
+            onStreamMedia = { streamItem = freshItem },
+            onSetPassword = { pw ->
+                val base = ui.paired?.url.orEmpty()
+                if (base.isNotEmpty()) {
+                    scope.launch {
+                        vm.api.setItemPassword(base, freshItem.id, pw)
+                            .onSuccess {
+                                vm.showToast(if (pw.isBlank()) "Password cleared" else "Password set")
+                                vm.refreshState()
+                            }
+                            .onFailure { vm.showToast(it.message ?: "Failed") }
+                    }
+                }
+            },
             onOpenUrl = { url ->
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             },
@@ -477,6 +516,48 @@ fun ShelfApp(vm: ShelfViewModel) {
             api = vm.api,
             onDownload = { vm.downloadItem(imgItem) },
             onDismiss = { fullImageItem = null }
+        )
+    }
+
+    streamItem?.let { mediaItem ->
+        StreamMediaDialog(
+            item = mediaItem,
+            baseUrl = ui.paired?.url.orEmpty(),
+            httpClient = vm.api.httpClient,
+            onDismiss = { streamItem = null }
+        )
+    }
+
+    ui.lockedDownloadItem?.let { (lockedItem, _) ->
+        var pw by remember(lockedItem.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { vm.dismissLockedDownload() },
+            containerColor = ShelfColors.Surface,
+            titleContentColor = ShelfColors.Text,
+            textContentColor = ShelfColors.Muted,
+            title = { Text("Password Required") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${lockedItem.name} is protected. Enter its download password:", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = pw,
+                        onValueChange = { pw = it },
+                        placeholder = { Text("Password") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.unlockAndRetryDownload(pw) }) {
+                    Text("Unlock & Download", color = shelfAccent())
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.dismissLockedDownload() }) {
+                    Text("Cancel", color = ShelfColors.Muted)
+                }
+            }
         )
     }
 
@@ -1469,12 +1550,14 @@ private fun DevicesTab(
 
         if (ui.paired != null) {
             item {
+                val fp = ui.paired.fingerprint
+                val fpShort = if (fp.length >= 12) " · TLS ${fp.take(12).uppercase().chunked(4).joinToString("·")}" else ""
                 DeviceCard(
                     icon = Icons.Outlined.Computer,
                     name = ui.paired.name,
-                    pill = "HOST",
-                    pillColor = accent,
-                    subtitle = ui.paired.url.removePrefix("http://"),
+                    pill = if (fp.isNotBlank()) "VERIFIED" else "HOST",
+                    pillColor = if (fp.isNotBlank()) ShelfColors.Live else accent,
+                    subtitle = ui.paired.url.removePrefix("http://").removePrefix("https://") + fpShort,
                     online = ui.status == ConnStatus.CONNECTED,
                     actionLabel = if (ui.status == ConnStatus.CONNECTED) "CONNECTED" else "Retry",
                     actionColor = if (ui.status == ConnStatus.CONNECTED) ShelfColors.Live else ShelfColors.Text,
@@ -1528,6 +1611,57 @@ private fun DevicesTab(
                     border = BorderStroke(1.dp, ShelfColors.Border2)
                 ) {
                     Text("Manual IP", color = ShelfColors.Text)
+                }
+            }
+        }
+
+        if (ui.state?.me?.host == true) {
+            item {
+                LaunchedEffect(Unit) { vm.loadAudit() }
+                SectionHeader("Activity", actionText = "Refresh", onAction = { vm.loadAudit() })
+            }
+            if (ui.auditEvents.isEmpty()) {
+                item {
+                    Text(
+                        "No recent activity yet.",
+                        color = ShelfColors.Muted,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
+                items(ui.auditEvents.take(25)) { ev ->
+                    Surface(
+                        color = ShelfColors.Surface,
+                        border = BorderStroke(1.dp, ShelfColors.Border),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${ev.type.uppercase()}${if (ev.itemName.isNotBlank()) " · ${ev.itemName}" else ""}",
+                                    color = ShelfColors.Text,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val sub = listOfNotNull(
+                                    ev.actor.takeIf { it.isNotBlank() },
+                                    ev.size.takeIf { it > 0L }?.let { formatBytes(it) },
+                                    ev.message.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ")
+                                if (sub.isNotBlank()) {
+                                    Text(sub, color = ShelfColors.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1969,4 +2103,196 @@ private fun timeBucket(diffMs: Long): String {
         min < 1440 -> "TODAY"
         else -> "EARLIER"
     }
+}
+
+@Composable
+private fun StreamMediaDialog(
+    item: ShelfItem,
+    baseUrl: String,
+    httpClient: OkHttpClient,
+    onDismiss: () -> Unit
+) {
+    val accent = shelfAccent()
+    val url = "${baseUrl.trimEnd('/')}/dl/${item.id}?inline=1"
+    var isPlaying by remember { mutableStateOf(false) }
+    var durationMs by remember { mutableIntStateOf(0) }
+    var positionMs by remember { mutableIntStateOf(0) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val playerRef = remember { mutableStateOf<MediaPlayer?>(null) }
+
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            playerRef.value?.let { mp ->
+                runCatching {
+                    if (mp.isPlaying) positionMs = mp.currentPosition
+                }
+            }
+            delay(400L)
+        }
+    }
+
+    DisposableEffect(item.id) {
+        val mp = MediaPlayer()
+        playerRef.value = mp
+        runCatching {
+            mp.setDataSource(OkHttpMediaDataSource(httpClient, url, item.size))
+            mp.setOnPreparedListener {
+                durationMs = it.duration.coerceAtLeast(0)
+                it.start()
+                isPlaying = true
+            }
+            mp.setOnCompletionListener { isPlaying = false }
+            mp.setOnErrorListener { _, what, extra ->
+                errorMsg = "Playback error ($what/$extra)"
+                true
+            }
+            mp.prepareAsync()
+        }.onFailure {
+            errorMsg = it.message ?: "Unable to stream"
+        }
+        onDispose {
+            runCatching { mp.release() }
+            playerRef.value = null
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = Color.Black,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        item.name,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (errorMsg != null) {
+                        Text(errorMsg.orEmpty(), color = ShelfColors.Danger, fontSize = 13.sp)
+                    } else {
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceView(ctx).apply {
+                                    holder.addCallback(object : SurfaceHolder.Callback {
+                                        override fun surfaceCreated(holder: SurfaceHolder) {
+                                            runCatching { playerRef.value?.setDisplay(holder) }
+                                        }
+                                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                            runCatching { playerRef.value?.setDisplay(null) }
+                                        }
+                                    })
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    if (durationMs > 0) {
+                        Slider(
+                            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                            onValueChange = { pos ->
+                                positionMs = pos.toInt()
+                                runCatching { playerRef.value?.seekTo(positionMs) }
+                            },
+                            valueRange = 0f..durationMs.toFloat(),
+                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            playerRef.value?.let { mp ->
+                                runCatching {
+                                    if (mp.isPlaying) {
+                                        mp.pause()
+                                        isPlaying = false
+                                    } else {
+                                        mp.start()
+                                        isPlaying = true
+                                    }
+                                }
+                            }
+                        }) {
+                            Icon(
+                                if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class OkHttpMediaDataSource(
+    private val client: OkHttpClient,
+    private val url: String,
+    private val knownSize: Long
+) : MediaDataSource() {
+    private var totalSize: Long = knownSize
+
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (size <= 0) return 0
+        val sz = getSize()
+        if (sz > 0 && position >= sz) return -1
+        val end = if (sz > 0) minOf(position + size - 1, sz - 1) else position + size - 1
+        val req = Request.Builder()
+            .url(url)
+            .header("Range", "bytes=$position-$end")
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return -1
+                val body = resp.body ?: return -1
+                val bytes = body.bytes()
+                if (bytes.isEmpty()) return -1
+                val count = minOf(bytes.size, size)
+                System.arraycopy(bytes, 0, buffer, offset, count)
+                count
+            }
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    override fun getSize(): Long {
+        if (totalSize > 0L) return totalSize
+        val req = Request.Builder().url(url).head().build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                val cl = resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                if (cl > 0L) totalSize = cl
+            }
+        }
+        return totalSize
+    }
+
+    override fun close() = Unit
 }

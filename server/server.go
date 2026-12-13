@@ -178,6 +178,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PATCH /api/items/{id}", s.cfg.Auth.HostOnly(s.handleModifyItem))
 	mux.HandleFunc("POST /api/items/{id}/password", s.cfg.Auth.HostOnly(s.handleItemPassword))
 	mux.HandleFunc("POST /api/items/{id}/unlock", s.handleItemUnlock)
+	mux.HandleFunc("POST /api/devices/revoke-all", s.cfg.Auth.HostOnly(s.handleRevokeAllDevices))
 	mux.HandleFunc("POST /api/devices/{token}", s.cfg.Auth.HostOnly(s.handleDevice))
 	mux.HandleFunc("DELETE /api/devices/{token}", s.cfg.Auth.HostOnly(s.handleRevokeDevice))
 	mux.HandleFunc("GET /api/items/{id}/qr.png", s.handleItemQR)
@@ -677,30 +678,59 @@ func (s *Server) recordPullHit(r *http.Request, id, name string) {
 }
 
 func (s *Server) serveBundleZip(w http.ResponseWriter, r *http.Request, it store.Item) {
+	type openEntry struct {
+		name string
+		f    io.ReadCloser
+	}
+	entries := make([]openEntry, 0, len(it.Files))
+	closeEntries := func() {
+		for _, e := range entries {
+			_ = e.f.Close()
+		}
+	}
+
+	seen := make(map[string]int)
+	for _, bf := range it.Files {
+		f, _, err := s.cfg.Store.OpenBundleFile(it.ID, bf.ID)
+		if err != nil {
+			closeEntries()
+			http.Error(w, "bundle file unavailable", http.StatusInternalServerError)
+			return
+		}
+		entries = append(entries, openEntry{
+			name: uniqueZipName(bf.Name, seen),
+			f:    f,
+		})
+	}
+	defer closeEntries()
+
 	zipName := netutil.SanitizeFilename(it.Name) + ".zip"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": zipName}))
 	zw := zip.NewWriter(w)
 
-	seen := make(map[string]int)
-	for _, bf := range it.Files {
-		entryName := uniqueZipName(bf.Name, seen)
-		f, _, err := s.cfg.Store.OpenBundleFile(it.ID, bf.ID)
-		if err != nil {
-			continue
-		}
+	var writeErr error
+	for _, e := range entries {
 		zh, err := zw.CreateHeader(&zip.FileHeader{
-			Name:     entryName,
+			Name:     e.name,
 			Method:   zip.Store,
 			Modified: time.UnixMilli(it.Time),
 		})
-		if err == nil {
-			_, _ = io.Copy(zh, f)
+		if err != nil {
+			writeErr = err
+			break
 		}
-		_ = f.Close()
+		if _, err := io.Copy(zh, e.f); err != nil {
+			writeErr = err
+			break
+		}
 	}
-	_ = zw.Close()
-	s.recordPullHit(r, it.ID, zipName)
+	if err := zw.Close(); err != nil && writeErr == nil {
+		writeErr = err
+	}
+	if writeErr == nil {
+		s.recordPullHit(r, it.ID, zipName)
+	}
 }
 
 func uniqueZipName(name string, seen map[string]int) string {
@@ -928,6 +958,13 @@ func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	s.cfg.Hub.Ping()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleRevokeAllDevices revokes every guest PIN session.
+func (s *Server) handleRevokeAllDevices(w http.ResponseWriter, r *http.Request) {
+	s.cfg.Auth.RevokeSessions()
 	s.cfg.Hub.Ping()
 	w.WriteHeader(http.StatusNoContent)
 }
