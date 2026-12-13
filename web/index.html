@@ -128,11 +128,20 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:co
 .zone:hover .up,.zone.over .up{transform:translateY(-4px);color:var(--ac);border-color:var(--ac)}
 .up .i{width:21px;height:21px}
 .zone b{display:block;font-size:16px;font-weight:600;letter-spacing:-.02em}.zone small{color:var(--mu)}
-.ups{display:grid;gap:8px;margin-top:12px}
-.uprow{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;background:var(--p2)}
-.uprow .utop{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;margin-bottom:6px}
-.uprow .utop span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.ups{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+.uprow{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;background:var(--p2);min-width:0;overflow:hidden}
+.uprow .utop{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;margin-bottom:6px;min-width:0}
+.uprow .utop span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;min-width:0;flex:1}
 .uprow .ubar{height:3px;background:var(--ln);border-radius:9px;overflow:hidden}.uprow .ubar i{display:block;height:100%;width:0;background:var(--ac);transition:width .15s}
+.uprow.indet .ubar i{width:40%;animation:indet 1.2s ease-in-out infinite}
+@keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+.uprow .umeta{font-size:11.5px;color:var(--mu);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uprow .ux{background:none;border:0;color:var(--mu);cursor:pointer;padding:2px 4px;font-size:15px;line-height:1;flex:none;border-radius:6px}
+.uprow .ux:hover{color:var(--tx);background:var(--ln)}
+.dls{position:fixed;right:20px;bottom:20px;width:min(360px,calc(100vw - 24px));display:grid;grid-template-columns:minmax(0,1fr);gap:8px;z-index:45}
+.dls:empty{display:none}
+.dls .uprow{box-shadow:var(--sh);border-color:var(--ln2)}
+@media(max-width:600px){.dls{left:12px;right:12px;bottom:14px;width:auto}}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap;font-size:12px;color:var(--mu)}
 textarea{width:100%;height:190px;resize:vertical;padding:16px;border-radius:14px;border:1px solid var(--ln);background:var(--p2);color:var(--tx);font:13.5px/1.6 "Geist Mono",monospace;outline:0;transition:.2s}
 textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
@@ -669,6 +678,7 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
   <button class="btn sq" id="selDone" type="button" aria-label="Clear selection"><svg class="i"><use href="#x"/></svg></button>
 </div>
 <div class="rmenu" id="rmenu"></div>
+<div class="dls" id="dls" aria-live="polite"></div>
 <div class="toast" id="toast"><svg class="i"><use href="#ck"/></svg><span></span></div>
 
 <script>
@@ -886,26 +896,128 @@ async function copyFileItem(it){
   copy(location.origin+"/dl/"+it.id+"?dl=1");
 }
 
+function triggerNativeDownload(url,name){
+  const a=document.createElement("a");a.href=url;if(name)a.download=name;a.style.display="none";
+  document.body.appendChild(a);a.click();a.remove();
+}
+
+function makeDlRow(label,onCancel){
+  const bar=h("i"),pct=h("div","umeta mono","0%"),nm=h("span",null,label);
+  const cancel=h("button","ux","×");cancel.type="button";cancel.title="Cancel download";cancel.setAttribute("aria-label","Cancel download");
+  cancel.onclick=onCancel;
+  const row=h("div","uprow",h("div","utop",nm,cancel),h("div","ubar",bar),pct);
+  $("#dls").append(row);return{row,bar,pct,nm};
+}
+
+async function downloadWithProgress(url,fileName,expectedSize){
+  const safeName=fileName||"download";
+  // Prefer streaming directly to disk when the File System Access API is available
+  // so large files (e.g. movies) never buffer in browser RAM.
+  let writable=null;
+  if(typeof window.showSaveFilePicker==="function"){
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:safeName});
+      writable=await handle.createWritable();
+    }catch(err){
+      if(err&&err.name==="AbortError")return;
+      writable=null;
+    }
+  }
+
+  // On mobile/browsers without showSaveFilePicker, avoid buffering >512 MiB in RAM.
+  const maxInMem=512*1024*1024;
+  if(!writable&&expectedSize>maxInMem){
+    toast("Downloading via browser (large file)…");
+    triggerNativeDownload(url,safeName);
+    return;
+  }
+
+  const ac=new AbortController();
+  let aborted=false;
+  const{row,bar,pct}=makeDlRow("Pulling: "+safeName,()=>{aborted=true;ac.abort()});
+  try{
+    const resp=await fetch(url,{signal:ac.signal});
+    if(!resp.ok)throw new Error("Download failed ("+resp.status+")");
+    const cl=Number(resp.headers.get("Content-Length")||0);
+    const total=cl>0?cl:(expectedSize>0?expectedSize:0);
+    if(!total)row.classList.add("indet");
+
+    if(!resp.body||!resp.body.getReader){
+      const blob=await resp.blob();
+      if(writable){await writable.write(blob);await writable.close()}
+      else{const u=URL.createObjectURL(blob);triggerNativeDownload(u,safeName);setTimeout(()=>URL.revokeObjectURL(u),60000)}
+      row.remove();toast("Saved "+safeName);return;
+    }
+
+    const reader=resp.body.getReader();
+    const chunks=writable?null:[];
+    let received=0,lastUi=0;
+    const t0=performance.now();
+    const updateUi=(force)=>{
+      const now=performance.now();
+      if(!force&&now-lastUi<80)return;
+      lastUi=now;
+      const elapsed=(now-t0)/1000;
+      const spd=elapsed>0.25?human(Math.round(received/elapsed))+"/s":"";
+      if(total>0){
+        const p=Math.min(100,Math.round(received/total*100));
+        bar.style.width=p+"%";
+        pct.textContent=p+"% · "+human(received)+" / "+human(total)+(spd?" · "+spd:"");
+      }else{
+        pct.textContent=human(received)+(spd?" · "+spd:"");
+      }
+    };
+    updateUi(true);
+    while(true){
+      const{done,value}=await reader.read();
+      if(done)break;
+      if(writable)await writable.write(value);
+      else chunks.push(value);
+      received+=value.byteLength;
+      updateUi(false);
+    }
+    updateUi(true);
+    if(writable){
+      await writable.close();
+    }else{
+      const blob=new Blob(chunks,{type:resp.headers.get("Content-Type")||"application/octet-stream"});
+      const u=URL.createObjectURL(blob);
+      triggerNativeDownload(u,safeName);
+      setTimeout(()=>URL.revokeObjectURL(u),60000);
+    }
+    row.remove();
+    toast("Saved "+safeName);
+  }catch(err){
+    if(writable){try{await writable.abort()}catch(e){}}
+    row.remove();
+    if(aborted||(err&&err.name==="AbortError"))toast("Download cancelled");
+    else toast((err&&err.message)||"Download failed",true);
+  }
+}
+
 // startDownload opens a protected item by asking for its password when the
 // server answers 401, then retries. Unprotected items go straight to the file.
 async function startDownload(it){
   const url="/dl/"+it.id+"?dl=1";
-  if(!it.protected){location.href=url;return}
+  const name=it.kind==="bundle"?((it.name||"bundle")+".zip"):(it.name||("shelf-"+it.id));
+  const size=it.kind==="bundle"?0:(it.size||0);
+  if(!it.protected){downloadWithProgress(url,name,size);return}
   try{
     const probe=await fetch(url,{headers:{Range:"bytes=0-0"}});
-    if(probe.status!==401){location.href=url;return}
+    if(probe.status!==401){downloadWithProgress(url,name,size);return}
   }catch(e){}
   const pw=prompt("This item is password protected. Enter the password to download:");
   if(pw===null)return;
   const r=await fetch("/api/items/"+it.id+"/unlock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw})});
   if(r.status===403){toast("Wrong password",true);return}
   if(!r.ok){toast("Unlock failed",true);return}
-  location.href=url;
+  downloadWithProgress(url,name,size);
 }
 
 async function openPreview(name,inlineURL,dlURL,metaText){
   const kind=previewKind(name);if(!kind)return;
   $("#pn").textContent=name;$("#pm").textContent=metaText||"";$("#pdl").href=dlURL;$("#pdl").hidden=false;
+  $("#pdl").onclick=e=>{e.preventDefault();downloadWithProgress(dlURL,name,0)};
   const pv=$("#pv");pv.replaceChildren();
   if(kind==="image"){const i=h("img");i.src=inlineURL;i.alt=name;pv.append(i)}
   else if(kind==="video"){const v=h("video");v.controls=true;v.autoplay=true;v.playsInline=true;v.src=inlineURL;pv.append(v)}
@@ -1276,7 +1388,9 @@ function buildRow(it,me){
         p.onclick=()=>openPreview(bf.name,"/dl/"+it.id+"?file="+encodeURIComponent(bf.id)+"&inline=1","/dl/"+it.id+"?file="+encodeURIComponent(bf.id)+"&dl=1",human(bf.size));
         sacts.append(p);
       }
-      const d=h("a",null,"Download");d.href="/dl/"+it.id+"?file="+encodeURIComponent(bf.id)+"&dl=1";sacts.append(d);
+      const d=h("a",null,"Download");d.href="/dl/"+it.id+"?file="+encodeURIComponent(bf.id)+"&dl=1";
+      d.onclick=e=>{e.preventDefault();downloadWithProgress(d.href,bf.name.split("/").pop()||bf.name,bf.size||0)};
+      sacts.append(d);
       return h("li",null,h("span","sname",bf.name),sacts);
     }));
     const sub=h("div","sub"+(isOpen?" on":""),h("div",null,ul));
@@ -1331,11 +1445,16 @@ function render(){
     const dlIds=picked.filter(i=>i.kind==="file"||i.kind==="bundle").map(i=>i.id);
     $("#scnt").textContent=picked.length+" selected";
     $("#selZip").hidden=!dlIds.length;
-    if(dlIds.length)$("#selZip").href="/zip?ids="+encodeURIComponent(dlIds.join(","));
+    if(dlIds.length){
+      const zu="/zip?ids="+encodeURIComponent(dlIds.join(","));
+      $("#selZip").href=zu;
+      $("#selZip").onclick=e=>{e.preventDefault();downloadWithProgress(zu,"shelf-selected.zip",0)};
+    }
     $("#selDel").hidden=!(picked.length&&(me.host||me.guestDelete));
     $("#selAll").textContent=picked.length===items.length?"None":"Select all";
   }
   $("#zip").hidden=items.filter(i=>i.kind==="file"||i.kind==="bundle").length<2;
+  $("#zip").onclick=e=>{e.preventDefault();downloadWithProgress("/zip","shelf.zip",0)};
 
   if(storage&&(storage.used>0||storage.maxStorage>0)){
     $("#usage").hidden=false;
@@ -1682,7 +1801,7 @@ document.addEventListener("keydown",e=>{
     if(it.kind==="file"&&!it.maxHits&&previewKind(it.name))openPreview(it.name,"/dl/"+it.id+"?inline=1","/dl/"+it.id+"?dl=1",human(it.size)+(it.from?" · "+it.from:""));
   }else if(k==="d"){
     e.preventDefault();
-    if(it.kind!=="note")location.href="/dl/"+it.id+"?dl=1";
+    if(it.kind!=="note")startDownload(it);
   }else if(k==="c"){
     e.preventDefault();
     if(it.kind==="note"&&!it.maxHits)copy(it.text);

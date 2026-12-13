@@ -15,6 +15,7 @@ import app.shelf.android.model.PairedServer
 import app.shelf.android.model.SharePayload
 import app.shelf.android.model.ShelfItem
 import app.shelf.android.model.ShelfState
+import app.shelf.android.model.DownloadProgress
 import app.shelf.android.model.UploadProgress
 import app.shelf.android.model.BundleFile
 import kotlinx.coroutines.Job
@@ -47,6 +48,7 @@ data class ShelfUiState(
     val filter: ItemFilter = ItemFilter.ALL,
     val query: String = "",
     val uploadProgress: UploadProgress? = null,
+    val downloadProgress: DownloadProgress? = null,
     val pendingShare: SharePayload? = null,
     val pendingClipboardPaste: Boolean = false,
     val toastMessage: String? = null,
@@ -581,17 +583,50 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var downloadJob: Job? = null
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _ui.update { it.copy(downloadProgress = null) }
+        showToast("Download cancelled")
+    }
+
+    private fun runDownload(
+        displayName: String,
+        block: suspend ((Long, Long) -> Unit) -> Result<String>
+    ) {
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch {
+            _ui.update {
+                it.copy(downloadProgress = DownloadProgress(displayName, 0L, -1L))
+            }
+            try {
+                val res = block { received, total ->
+                    _ui.update {
+                        it.copy(downloadProgress = DownloadProgress(displayName, received, total))
+                    }
+                }
+                res.onSuccess { savedName ->
+                    showToast("Saved to Downloads/Shelf/$savedName")
+                }.onFailure { err ->
+                    if (err !is kotlinx.coroutines.CancellationException) {
+                        showToast(err.message ?: "Download failed")
+                    }
+                }
+            } finally {
+                _ui.update { it.copy(downloadProgress = null) }
+            }
+        }
+    }
+
     fun downloadItem(item: ShelfItem, bundleFile: BundleFile? = null) {
         val target = _ui.value.paired ?: return
-        viewModelScope.launch {
-            showToast("Downloading ${bundleFile?.name ?: item.name}...")
-            api.downloadToDownloads(getApplication(), target.url, item, bundleFile)
-                .onSuccess { savedName ->
-                    showToast("Saved to Downloads/Shelf/$savedName")
-                }
-                .onFailure {
-                    showToast(it.message ?: "Download failed")
-                }
+        val displayName = bundleFile?.name?.let { java.io.File(it).name }
+            ?: if (item.kind == "bundle") "${item.name.ifBlank { "bundle" }}.zip"
+            else item.name.ifBlank { "shelf-${item.id}" }
+        runDownload(displayName) { onProgress ->
+            api.downloadToDownloads(getApplication(), target.url, item, bundleFile, onProgress)
         }
     }
 
@@ -622,21 +657,15 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
         val ids = _ui.value.selectedIds.toList()
         if (ids.isEmpty()) return
         clearSelection()
-        viewModelScope.launch {
-            showToast("Downloading ${ids.size} item(s)...")
-            api.downloadSelectedZip(getApplication(), target.url, ids)
-                .onSuccess { name -> showToast("Saved to Downloads/Shelf/$name") }
-                .onFailure { showToast(it.message ?: "Download failed") }
+        runDownload("shelf-selected.zip (${ids.size} items)") { onProgress ->
+            api.downloadSelectedZip(getApplication(), target.url, ids, onProgress)
         }
     }
 
     fun downloadAllZip() {
         val target = _ui.value.paired ?: return
-        viewModelScope.launch {
-            showToast("Downloading shelf.zip...")
-            api.downloadSelectedZip(getApplication(), target.url, emptyList())
-                .onSuccess { name -> showToast("Saved to Downloads/Shelf/$name") }
-                .onFailure { showToast(it.message ?: "Download failed") }
+        runDownload("shelf.zip") { onProgress ->
+            api.downloadSelectedZip(getApplication(), target.url, emptyList(), onProgress)
         }
     }
 

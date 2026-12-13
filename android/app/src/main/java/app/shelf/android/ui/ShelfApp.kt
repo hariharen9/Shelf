@@ -230,6 +230,72 @@ fun ShelfApp(vm: ShelfViewModel) {
                 }
             }
 
+            // Download progress banner
+            AnimatedVisibility(visible = ui.downloadProgress != null) {
+                ui.downloadProgress?.let { prog ->
+                    Surface(
+                        color = ShelfColors.Surface,
+                        border = BorderStroke(1.dp, ShelfColors.Border),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Pulling: ${prog.name}",
+                                    color = ShelfColors.Text,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (prog.knownTotal) {
+                                        "${(prog.fraction * 100).toInt()}% · ${formatBytes(prog.bytesReceived)} / ${formatBytes(prog.totalBytes)}"
+                                    } else {
+                                        formatBytes(prog.bytesReceived)
+                                    },
+                                    color = accent,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Cancel download",
+                                    tint = ShelfColors.Muted,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { vm.cancelDownload() }
+                                )
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            if (prog.knownTotal) {
+                                LinearProgressIndicator(
+                                    progress = { prog.fraction },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                    color = accent,
+                                    trackColor = ShelfColors.Border
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                    color = accent,
+                                    trackColor = ShelfColors.Border
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (activeTab) {
                     DockTab.SHELF -> ShelfHomeTab(

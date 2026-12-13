@@ -19,6 +19,8 @@ import app.shelf.android.model.ShelfState
 import app.shelf.android.model.ShelfStorage
 import app.shelf.android.model.WatchedFolder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -37,7 +39,9 @@ import java.io.BufferedReader
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.net.URLEncoder
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -553,7 +557,8 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         context: Context,
         baseUrl: String,
         item: ShelfItem,
-        bundleFile: BundleFile? = null
+        bundleFile: BundleFile? = null,
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanBase = baseUrl.trimEnd('/')
@@ -573,36 +578,11 @@ class ShelfApiClient(private val prefs: PrefsStore) {
                 if (!resp.isSuccessful) error("Download failed (${resp.code})")
                 val body = resp.body ?: error("Empty download")
                 val mime = resolveDownloadMime(fileName, resp.header("Content-Type"))
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val relPath = "${Environment.DIRECTORY_DOWNLOADS}/Shelf"
-                    val uniqueName = uniqueMediaStoreName(context.contentResolver, relPath, fileName)
-                    val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, uniqueName)
-                        put(MediaStore.Downloads.MIME_TYPE, mime)
-                        put(MediaStore.Downloads.RELATIVE_PATH, relPath)
-                    }
-                    val destUri = context.contentResolver.insert(
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        values
-                    ) ?: error("Could not create download entry")
-                    context.contentResolver.openOutputStream(destUri)?.use { out ->
-                        body.byteStream().copyTo(out)
-                    } ?: error("Could not write download")
-                    uniqueName
-                } else {
-                    @Suppress("DEPRECATION")
-                    val dir = File(
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "Shelf"
-                    )
-                    dir.mkdirs()
-                    val destFile = uniqueLocalFile(dir, fileName)
-                    FileOutputStream(destFile).use { out ->
-                        body.byteStream().copyTo(out)
-                    }
-                    destFile.name
-                }
+                val totalBytes = body.contentLength().takeIf { it > 0L }
+                    ?: if (bundleFile != null) bundleFile.size.takeIf { it > 0L } ?: -1L
+                    else if (item.kind != "bundle") item.size.takeIf { it > 0L } ?: -1L
+                    else -1L
+                saveBodyToDownloads(context, fileName, mime, body.byteStream(), totalBytes, onProgress)
             }
         }
     }
@@ -610,7 +590,8 @@ class ShelfApiClient(private val prefs: PrefsStore) {
     suspend fun downloadSelectedZip(
         context: Context,
         baseUrl: String,
-        ids: List<String>
+        ids: List<String>,
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanBase = baseUrl.trimEnd('/')
@@ -621,33 +602,88 @@ class ShelfApiClient(private val prefs: PrefsStore) {
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("Download failed (${resp.code})")
                 val body = resp.body ?: error("Empty download")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val relPath = "${Environment.DIRECTORY_DOWNLOADS}/Shelf"
-                    val uniqueName = uniqueMediaStoreName(context.contentResolver, relPath, fileName)
-                    val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, uniqueName)
-                        put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-                        put(MediaStore.Downloads.RELATIVE_PATH, relPath)
-                    }
-                    val destUri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: error("Could not create download entry")
-                    context.contentResolver.openOutputStream(destUri)?.use { out ->
-                        body.byteStream().copyTo(out)
-                    } ?: error("Could not write download")
-                    uniqueName
-                } else {
-                    @Suppress("DEPRECATION")
-                    val dir = File(
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "Shelf"
-                    )
-                    dir.mkdirs()
-                    val destFile = uniqueLocalFile(dir, fileName)
-                    FileOutputStream(destFile).use { out -> body.byteStream().copyTo(out) }
-                    destFile.name
+                val totalBytes = body.contentLength().takeIf { it > 0L } ?: -1L
+                saveBodyToDownloads(context, fileName, "application/zip", body.byteStream(), totalBytes, onProgress)
+            }
+        }
+    }
+
+    private suspend fun saveBodyToDownloads(
+        context: Context,
+        fileName: String,
+        mime: String,
+        input: InputStream,
+        totalBytes: Long,
+        onProgress: (Long, Long) -> Unit
+    ): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val relPath = "${Environment.DIRECTORY_DOWNLOADS}/Shelf"
+            val uniqueName = uniqueMediaStoreName(context.contentResolver, relPath, fileName)
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, uniqueName)
+                put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+            }
+            val destUri = context.contentResolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values
+            ) ?: error("Could not create download entry")
+            try {
+                context.contentResolver.openOutputStream(destUri)?.use { out ->
+                    copyWithProgress(input, out, totalBytes, onProgress)
+                } ?: error("Could not write download")
+            } catch (t: Throwable) {
+                runCatching { context.contentResolver.delete(destUri, null, null) }
+                throw t
+            }
+            return uniqueName
+        }
+
+        @Suppress("DEPRECATION")
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Shelf"
+        )
+        dir.mkdirs()
+        val destFile = uniqueLocalFile(dir, fileName)
+        try {
+            FileOutputStream(destFile).use { out ->
+                copyWithProgress(input, out, totalBytes, onProgress)
+            }
+        } catch (t: Throwable) {
+            runCatching { destFile.delete() }
+            throw t
+        }
+        return destFile.name
+    }
+
+    private suspend fun copyWithProgress(
+        input: InputStream,
+        output: OutputStream,
+        totalBytes: Long,
+        onProgress: (Long, Long) -> Unit
+    ) {
+        val buf = ByteArray(64 * 1024)
+        var received = 0L
+        var lastEmitAt = 0L
+        onProgress(0L, totalBytes)
+        val ctx = currentCoroutineContext()
+        while (true) {
+            ctx.ensureActive()
+            val n = input.read(buf)
+            if (n < 0) break
+            if (n > 0) {
+                output.write(buf, 0, n)
+                received += n
+                val now = System.currentTimeMillis()
+                if (now - lastEmitAt >= 80L) {
+                    lastEmitAt = now
+                    onProgress(received, totalBytes)
                 }
             }
         }
+        output.flush()
+        onProgress(received, totalBytes)
     }
 
     fun subscribeEvents(

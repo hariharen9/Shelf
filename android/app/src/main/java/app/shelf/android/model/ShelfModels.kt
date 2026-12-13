@@ -87,6 +87,18 @@ data class UploadProgress(
         get() = if (totalBytes > 0) (bytesSent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+data class DownloadProgress(
+    val name: String,
+    val bytesReceived: Long,
+    val totalBytes: Long
+) {
+    val knownTotal: Boolean
+        get() = totalBytes > 0L
+
+    val fraction: Float
+        get() = if (totalBytes > 0L) (bytesReceived.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
 data class SharePayload(
     val uris: List<Uri> = emptyList(),
     val text: String? = null,
