@@ -24,12 +24,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -77,6 +85,9 @@ import androidx.compose.ui.unit.sp
 import app.shelf.android.R
 import app.shelf.android.data.ShelfApiClient
 import app.shelf.android.data.OutboxStore
+import app.shelf.android.host.HostedItem
+import app.shelf.android.host.PhoneHostManager
+import app.shelf.android.host.PhoneHostState
 import app.shelf.android.model.*
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -90,6 +101,7 @@ private enum class HomeFilter(val label: String) { ALL("All"), FILES("Files"), N
 @Composable
 fun ShelfApp(vm: ShelfViewModel) {
     val ui by vm.ui.collectAsState()
+    val hostState by vm.hostState.collectAsState()
     val context = LocalContext.current
     val accent = shelfAccent()
 
@@ -105,6 +117,32 @@ fun ShelfApp(vm: ShelfViewModel) {
     var isRefreshing by remember { mutableStateOf(false) }
     var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
     var showOutbox by remember { mutableStateOf(false) }
+    var showPhoneHostSheet by remember { mutableStateOf(false) }
+
+    val hostFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) PhoneHostManager.addUris(uris)
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        vm.startPhoneHost()
+        showPhoneHostSheet = true
+    }
+
+    fun launchPhoneHost() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        vm.startPhoneHost()
+        showPhoneHostSheet = true
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -318,6 +356,7 @@ fun ShelfApp(vm: ShelfViewModel) {
                 when (activeTab) {
                     DockTab.SHELF -> ShelfHomeTab(
                         ui = ui,
+                        hostState = hostState,
                         vm = vm,
                         filter = homeFilter,
                         onFilter = { homeFilter = it },
@@ -325,7 +364,28 @@ fun ShelfApp(vm: ShelfViewModel) {
                         onRefresh = { isRefreshing = true },
                         onOpenItem = { detailItem = it },
                         onOpenPair = { vm.setShowPairSheet(true) },
-                        onOpenOutbox = { showOutbox = true }
+                        onOpenOutbox = { showOutbox = true },
+                        onOpenPhoneHost = {
+                            if (hostState.running) showPhoneHostSheet = true else launchPhoneHost()
+                        },
+                        onStartPhoneHost = { launchPhoneHost() },
+                        onPickFiles = {
+                            if (hostState.running) hostFilePicker.launch(arrayOf("*/*"))
+                            else filePicker.launch(arrayOf("*/*"))
+                        },
+                        onPickFolder = { folderPicker.launch(null) },
+                        onSnapPhoto = {
+                            val photoFile = File(context.cacheDir, "snap-${System.currentTimeMillis()}.jpg")
+                            pendingPhotoFile = photoFile
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+                            cameraLauncher.launch(uri)
+                        },
+                        onVoiceMemo = {
+                            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                            if (granted) showVoiceSheet = true else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        onPasteClipboard = { pasteFromClipboard() },
+                        onNewNote = { showNoteSheet = true }
                     )
                     DockTab.LIVE -> LiveSyncTab(
                         ui = ui,
@@ -334,9 +394,13 @@ fun ShelfApp(vm: ShelfViewModel) {
                     )
                     DockTab.DEVICES -> DevicesTab(
                         ui = ui,
+                        hostState = hostState,
                         vm = vm,
                         onScanQr = { showQrScanner = true },
-                        onOpenPair = { vm.setShowPairSheet(true) }
+                        onOpenPair = { vm.setShowPairSheet(true) },
+                        onOpenPhoneHost = {
+                            if (hostState.running) showPhoneHostSheet = true else launchPhoneHost()
+                        }
                     )
                     DockTab.SETTINGS -> SettingsTab(
                         ui = ui,
@@ -588,7 +652,25 @@ fun ShelfApp(vm: ShelfViewModel) {
             pcName = ui.paired?.name ?: "No PC paired",
             api = vm.api,
             onDismiss = { vm.clearPendingShare() },
-            onDrop = { ttl, burn, bundle -> vm.submitPendingShare(ttl, burn, bundle) }
+            onDrop = { ttl, burn, bundle -> vm.submitPendingShare(ttl, burn, bundle) },
+            onHostOnPhone = { ttl, burn, bundle ->
+                vm.hostPendingShare(ttl, burn, bundle)
+                showPhoneHostSheet = true
+            }
+        )
+    }
+
+    if (showPhoneHostSheet) {
+        PhoneHostSheet(
+            hostState = hostState,
+            onDismiss = { showPhoneHostSheet = false },
+            onCopyUrl = { u ->
+                copyToClipboard(context, u)
+                vm.showToast("Host URL copied")
+            },
+            onAddFiles = { hostFilePicker.launch(arrayOf("*/*")) },
+            onAddNote = { txt -> PhoneHostManager.addNote(txt) },
+            onStopHost = { vm.stopPhoneHost() }
         )
     }
 
@@ -781,10 +863,11 @@ private fun SpeedDialPill(icon: ImageVector, label: String, onClick: () -> Unit)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ShelfHomeTab(
     ui: ShelfUiState,
+    hostState: PhoneHostState,
     vm: ShelfViewModel,
     filter: HomeFilter,
     onFilter: (HomeFilter) -> Unit,
@@ -792,10 +875,43 @@ private fun ShelfHomeTab(
     onRefresh: () -> Unit,
     onOpenItem: (ShelfItem) -> Unit,
     onOpenPair: () -> Unit,
-    onOpenOutbox: () -> Unit
+    onOpenOutbox: () -> Unit,
+    onOpenPhoneHost: () -> Unit,
+    onStartPhoneHost: () -> Unit,
+    onPickFiles: () -> Unit,
+    onPickFolder: () -> Unit,
+    onSnapPhoto: () -> Unit,
+    onVoiceMemo: () -> Unit,
+    onPasteClipboard: () -> Unit,
+    onNewNote: () -> Unit
 ) {
     val accent = shelfAccent()
     val context = LocalContext.current
+
+    // Automatically show the Phone Host board when hosting starts while no PC is connected,
+    // and let the user switch freely between Remote Shelf and This Phone anytime.
+    var viewingPhoneHost by remember { mutableStateOf(hostState.running && ui.status != ConnStatus.CONNECTED) }
+    LaunchedEffect(hostState.running) {
+        if (hostState.running && ui.status != ConnStatus.CONNECTED) {
+            viewingPhoneHost = true
+        } else if (!hostState.running && ui.status == ConnStatus.CONNECTED) {
+            viewingPhoneHost = false
+        }
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "pulseAlpha"
+    )
+    val refreshSpin by animateFloatAsState(
+        targetValue = if (isRefreshing) 360f else 0f,
+        animationSpec = tween(550),
+        label = "refreshSpin"
+    )
+
     val allItems = ui.state?.items.orEmpty()
     val liveItems = remember(allItems) { allItems.filter { it.watching } }
     val nowMs = ui.state?.now ?: System.currentTimeMillis()
@@ -824,58 +940,171 @@ private fun ShelfHomeTab(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 112.dp)
+            contentPadding = PaddingValues(bottom = 118.dp)
         ) {
-            // Top bar
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_shelf_logo),
-                            contentDescription = "Shelf",
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
-                        )
-                        Text("Shelf", color = ShelfColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+            // 1. Studio Header + Mode Switcher
+            item(key = "header") {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_shelf_logo),
+                                contentDescription = "Shelf",
+                                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                            )
+                            Column {
+                                Text(
+                                    "Shelf",
+                                    color = ShelfColors.Text,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.5).sp
+                                )
+                                Text(
+                                    if (viewingPhoneHost) "THIS PHONE · DROPBOARD" else (ui.paired?.name ?: "WI-FI DROPBOARD"),
+                                    color = ShelfColors.Muted,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 0.8.sp
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (ui.outbox.isNotEmpty()) {
+                                val queued = ui.outbox.count { it.status != OutboxStore.Status.FAILED }
+                                Surface(
+                                    color = accent.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenOutbox() }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Outlined.CloudUpload, contentDescription = "Outbox", tint = accent, modifier = Modifier.size(19.dp))
+                                        if (queued > 0) {
+                                            Text(
+                                                "$queued",
+                                                color = Color(0xFF1A0D05),
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(2.dp)
+                                                    .background(accent, CircleShape)
+                                                    .padding(horizontal = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Surface(
+                                color = if (hostState.running) ShelfColors.Live.copy(alpha = 0.14f) else ShelfColors.Surface,
+                                border = BorderStroke(1.dp, if (hostState.running) ShelfColors.Live.copy(alpha = 0.5f) else ShelfColors.Border),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenPhoneHost() }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Outlined.QrCode2,
+                                        contentDescription = "Host QR",
+                                        tint = if (hostState.running) ShelfColors.Live else ShelfColors.Muted,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = ShelfColors.Surface,
+                                border = BorderStroke(1.dp, ShelfColors.Border),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                                    if (ui.status == ConnStatus.CONNECTED) vm.refreshState() else vm.autoConnect()
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Outlined.Refresh,
+                                        contentDescription = "Refresh",
+                                        tint = ShelfColors.Muted,
+                                        modifier = Modifier.size(19.dp).rotate(refreshSpin)
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Animated Board Switcher (Remote Host vs This Phone)
                     Surface(
                         color = ShelfColors.Surface,
                         border = BorderStroke(1.dp, ShelfColors.Border),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                            if (ui.status == ConnStatus.CONNECTED) vm.refreshState() else vm.autoConnect()
-                        }
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = ShelfColors.Muted, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                    if (ui.outbox.isNotEmpty()) {
-                        val queued = ui.outbox.count { it.status != OutboxStore.Status.FAILED }
-                        Surface(
-                            color = accent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenOutbox() }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.CloudUpload, contentDescription = "Outbox", tint = accent, modifier = Modifier.size(20.dp))
-                                if (queued > 0) {
+                        Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val remoteBg by animateColorAsState(
+                                if (!viewingPhoneHost) ShelfColors.SurfaceAlt else Color.Transparent,
+                                label = "remoteBg"
+                            )
+                            val phoneBg by animateColorAsState(
+                                if (viewingPhoneHost) ShelfColors.SurfaceAlt else Color.Transparent,
+                                label = "phoneBg"
+                            )
+                            Surface(
+                                color = remoteBg,
+                                border = if (!viewingPhoneHost) BorderStroke(1.dp, ShelfColors.Border2) else null,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { viewingPhoneHost = false }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val dot = if (ui.status == ConnStatus.CONNECTED) ShelfColors.Live else ShelfColors.Faint
+                                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dot))
+                                    Spacer(Modifier.width(7.dp))
                                     Text(
-                                        "$queued",
-                                        color = Color(0xFF1A0D05),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        ui.paired?.name ?: "Remote Shelf",
+                                        color = if (!viewingPhoneHost) ShelfColors.Text else ShelfColors.Muted,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = phoneBg,
+                                border = if (viewingPhoneHost) BorderStroke(1.dp, if (hostState.running) ShelfColors.Live.copy(alpha = 0.45f) else ShelfColors.Border2) else null,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { viewingPhoneHost = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
                                         modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(end = 2.dp, top = 2.dp)
-                                            .background(accent, RoundedCornerShape(50))
-                                            .padding(horizontal = 4.dp, vertical = 0.dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (hostState.running) ShelfColors.Live.copy(alpha = pulseAlpha) else ShelfColors.Faint)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        if (hostState.running) "This Phone · ${hostState.items.size}" else "This Phone",
+                                        color = if (viewingPhoneHost) ShelfColors.Text else ShelfColors.Muted,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -884,233 +1113,627 @@ private fun ShelfHomeTab(
                 }
             }
 
-            // Connection + Storage card
-            item {
-                val dotColor = when (ui.status) {
-                    ConnStatus.CONNECTED -> ShelfColors.Live
-                    ConnStatus.CONNECTING, ConnStatus.PIN_REQUIRED -> accent
-                    ConnStatus.DISCONNECTED -> ShelfColors.Danger
-                    ConnStatus.UNPAIRED -> ShelfColors.Faint
-                }
-                val pcTitle = when (ui.status) {
-                    ConnStatus.UNPAIRED -> "Tap to pair your PC"
-                    ConnStatus.DISCONNECTED ->
-                        if (ui.state != null && ui.offlineCacheAt > 0)
-                            "${ui.paired?.name ?: "PC"} · offline · showing saved copy"
-                        else "${ui.paired?.name ?: "PC"} · offline"
-                    ConnStatus.PIN_REQUIRED -> "${ui.paired?.name ?: "PC"} · PIN required"
-                    ConnStatus.CONNECTING -> "Connecting to ${ui.paired?.name ?: "Shelf"}..."
-                    ConnStatus.CONNECTED -> ui.paired?.name ?: "Shelf PC"
-                }
-                val used = ui.state?.storage?.used ?: 0L
-                val maxStor = ui.state?.storage?.maxStorage ?: 0L
-                val frac = if (maxStor > 0) (used.toFloat() / maxStor.toFloat()).coerceIn(0.04f, 1f) else if (used > 0) 0.14f else 0f
-
-                Surface(
-                    color = ShelfColors.Surface,
-                    border = BorderStroke(1.dp, ShelfColors.Border),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable(onClick = onOpenPair)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(dotColor))
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(pcTitle, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                ui.paired?.url?.removePrefix("http://") ?: "Same Wi-Fi auto-discovery",
-                                color = ShelfColors.Muted,
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (ui.status == ConnStatus.CONNECTED) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(formatBytes(used), color = ShelfColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-                                Spacer(Modifier.height(5.dp))
-                                Box(
-                                    modifier = Modifier.width(66.dp).height(3.dp).clip(CircleShape).background(ShelfColors.Border)
-                                ) {
-                                    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(frac).background(accent))
-                                }
-                            }
-                        } else {
-                            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = ShelfColors.Muted)
-                        }
+            // 2. Hero Card (Animated Content between Phone Host & Remote Shelf)
+            item(key = "hero") {
+                AnimatedContent(
+                    targetState = viewingPhoneHost,
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                    label = "heroMode"
+                ) { isPhoneMode ->
+                    if (isPhoneMode) {
+                        PhoneHostHeroCard(
+                            hostState = hostState,
+                            pulseAlpha = pulseAlpha,
+                            onStart = onStartPhoneHost,
+                            onOpenQr = onOpenPhoneHost,
+                            onCopyUrl = { u ->
+                                copyToClipboard(context, u)
+                                vm.showToast("Host URL copied")
+                            },
+                            onStop = { vm.stopPhoneHost() }
+                        )
+                    } else {
+                        RemoteHostHeroCard(
+                            ui = ui,
+                            pulseAlpha = pulseAlpha,
+                            onOpenPair = onOpenPair
+                        )
                     }
                 }
             }
 
-            // Center state cards if not connected
-            if (ui.status != ConnStatus.CONNECTED) {
-                item {
-                    Box(modifier = Modifier.padding(top = 18.dp)) {
-                        when (ui.status) {
-                            ConnStatus.CONNECTING -> StatusCenterCard("Connecting...", ui.paired?.url ?: "Searching Wi-Fi", true, "Switch PC", onOpenPair)
-                            ConnStatus.PIN_REQUIRED -> PinUnlockCard(ui.paired?.name ?: "Shelf PC", ui.pinError, vm::submitPin, onOpenPair)
-                            ConnStatus.DISCONNECTED -> StatusCenterCard("${ui.paired?.name ?: "PC"} is offline", "Open Shelf on your PC on the same Wi-Fi.", false, "Retry", { vm.autoConnect() }, "Switch PC", onOpenPair)
-                            ConnStatus.UNPAIRED -> StatusCenterCard("Pair your PC once", "Scan the QR code in Shelf on your PC or pick it from Wi-Fi.", false, "Connect to PC", onOpenPair)
-                            else -> {}
-                        }
-                    }
-                }
-            } else {
-                // LIVE NOW horizontal carousel
-                if (ui.showLiveStrip && liveItems.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            title = "Live now",
-                            dotColor = accent,
-                            actionText = "${liveItems.size} syncing",
-                            onAction = { onFilter(HomeFilter.LIVE) }
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(liveItems, key = { "live_${it.id}" }) { item ->
-                                LiveNowCard(
-                                    item = item,
-                                    nowMs = nowMs,
-                                    onGetLatest = { vm.downloadItem(item) },
-                                    onClick = { onOpenItem(item) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // SHELF section header + Search + Filter chips
-                item {
-                    SectionHeader(
-                        title = "Shelf",
-                        actionText = if (allItems.any { it.kind != "note" }) "Download all" else null,
-                        onAction = { vm.downloadAllZip() }
-                    )
-                    OutlinedTextField(
-                        value = ui.query,
-                        onValueChange = vm::setQuery,
-                        placeholder = { Text("Search files, notes, devices…", color = ShelfColors.Muted, fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(19.dp)) },
-                        trailingIcon = {
-                            if (ui.query.isNotEmpty()) {
-                                IconButton(onClick = { vm.setQuery("") }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = ShelfColors.Muted, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(15.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = ShelfColors.Surface,
-                            unfocusedContainerColor = ShelfColors.Surface,
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = ShelfColors.Border,
-                            focusedTextColor = ShelfColors.Text,
-                            unfocusedTextColor = ShelfColors.Text
-                        ),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+            // 3. Quick Action Strip (Instant Drop / Host Controls)
+            if (viewingPhoneHost && hostState.running || (!viewingPhoneHost && ui.status == ConnStatus.CONNECTED)) {
+                item(key = "quick_actions") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HomeFilter.entries.forEach { f ->
-                            val cnt = when (f) {
-                                HomeFilter.ALL -> allItems.size
-                                HomeFilter.FILES -> allItems.count { it.kind == "file" || it.kind == "bundle" }
-                                HomeFilter.NOTES -> allItems.count { it.kind == "note" }
-                                HomeFilter.LIVE -> allItems.count { it.watching }
+                        item { QuickActionChip(Icons.Outlined.UploadFile, "Files", accent, onPickFiles) }
+                        if (!viewingPhoneHost) {
+                            item { QuickActionChip(Icons.Outlined.CreateNewFolder, "Folder", accent, onPickFolder) }
+                        }
+                        item { QuickActionChip(Icons.Outlined.PhotoCamera, "Snap", ShelfColors.Text, onSnapPhoto) }
+                        item { QuickActionChip(Icons.Outlined.Mic, "Voice", ShelfColors.Text, onVoiceMemo) }
+                        item { QuickActionChip(Icons.Outlined.ContentPaste, "Paste", ShelfColors.Text, onPasteClipboard) }
+                        item { QuickActionChip(Icons.Outlined.EditNote, "Note", ShelfColors.Text, onNewNote) }
+                    }
+                }
+            }
+
+            // 4. Board Body
+            if (viewingPhoneHost) {
+                if (!hostState.running) {
+                    item(key = "phone_idle") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Outlined.WifiTethering, contentDescription = null, tint = accent, modifier = Modifier.size(44.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "Share from this phone to any screen",
+                                color = ShelfColors.Text,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Start hosting to open a local dropboard. Friends on Wi-Fi can scan your QR and pull files in any browser — no app needed.",
+                                color = ShelfColors.Muted,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 19.sp
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "hosted_hdr") {
+                        SectionHeader(
+                            title = "Hosted on this phone",
+                            dotColor = ShelfColors.Live,
+                            actionText = if (hostState.items.isNotEmpty()) "Clear all" else "Add files",
+                            onAction = {
+                                if (hostState.items.isNotEmpty()) PhoneHostManager.clearAll() else onPickFiles()
                             }
-                            val sel = filter == f
+                        )
+                    }
+                    if (hostState.items.isEmpty()) {
+                        item(key = "hosted_empty") {
                             Surface(
-                                shape = CircleShape,
-                                color = if (sel) ShelfColors.Text else ShelfColors.Surface,
-                                border = BorderStroke(1.dp, if (sel) ShelfColors.Text else ShelfColors.Border),
-                                modifier = Modifier.height(34.dp).clip(CircleShape).clickable { onFilter(f) }
+                                color = ShelfColors.Surface,
+                                border = BorderStroke(1.dp, ShelfColors.Border),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clickable(onClick = onPickFiles)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(f.label, color = if (sel) ShelfColors.Bg else ShelfColors.Muted, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                                    Text("$cnt", color = if (sel) Color(0xFF6B6A62) else ShelfColors.Faint, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                                    Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Tap to add files or share from Gallery", color = ShelfColors.Text, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                                    Text("Anyone with your QR or URL can pull immediately", color = ShelfColors.Muted, fontSize = 12.sp)
                                 }
                             }
                         }
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    item {
-                        Text(
-                            text = if (allItems.isEmpty()) "NOTHING ON THE SHELF YET" else "NO MATCHING ITEMS",
-                            color = ShelfColors.Faint,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 42.dp)
-                        )
-                    }
-                } else {
-                    val grouped = filtered.groupBy { timeBucket(nowMs - it.time) }
-                    grouped.forEach { (bucket, groupItems) ->
-                        item(key = "grp_$bucket") {
-                            Text(
-                                text = bucket,
-                                color = ShelfColors.Faint,
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 6.dp)
-                            )
-                        }
-                        items(groupItems, key = { it.id }) { item ->
-                            val isSelecting = ui.selectedIds.isNotEmpty()
-                            val isSelected = item.id in ui.selectedIds
-                            ShelfFeedRow(
-                                item = item,
-                                baseUrl = ui.paired?.url.orEmpty(),
-                                api = vm.api,
-                                revealedText = ui.revealedNotes[item.id],
-                                nowMs = nowMs,
-                                compact = ui.compactRows,
-                                isSelected = isSelected,
-                                canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false,
-                                onClick = {
-                                    if (isSelecting) vm.toggleSelect(item.id) else onOpenItem(item)
-                                },
-                                onLongClick = { vm.toggleSelect(item.id) },
-                                onAction = {
-                                    if (item.kind == "note") {
-                                        val txt = (ui.revealedNotes[item.id] ?: item.text).trim()
-                                        if (txt.isBlank() && item.maxHits > 0) vm.revealNote(item)
-                                        else {
+                    } else {
+                        items(hostState.items, key = { "host_${it.id}" }) { hItem ->
+                            HostedFeedRow(
+                                item = hItem,
+                                nowMs = System.currentTimeMillis(),
+                                onOpen = {
+                                    if (hItem.kind == "note") {
+                                        val txt = hItem.text.trim()
+                                        if (Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(txt)) {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(txt))) }
+                                        } else {
                                             copyToClipboard(context, txt)
                                             vm.showToast("Copied note")
                                         }
                                     } else {
-                                        vm.downloadItem(item)
+                                        val viewUri = when {
+                                            hItem.uri != null -> hItem.uri
+                                            hItem.file != null && hItem.file.exists() ->
+                                                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", hItem.file)
+                                            else -> null
+                                        }
+                                        if (viewUri != null) {
+                                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(viewUri, context.contentResolver.getType(viewUri) ?: "*/*")
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            runCatching { context.startActivity(intent) }
+                                                .onFailure { vm.saveHostedItem(hItem) }
+                                        }
                                     }
                                 },
-                                onDelete = { vm.deleteItem(item) }
+                                onSave = { vm.saveHostedItem(hItem) },
+                                onRemove = { PhoneHostManager.removeItem(hItem.id) },
+                                modifier = Modifier.animateItem()
                             )
                         }
                     }
                 }
+            } else {
+                // Remote Shelf Mode
+                if (ui.status != ConnStatus.CONNECTED) {
+                    item(key = "remote_status") {
+                        Box(modifier = Modifier.padding(top = 12.dp)) {
+                            when (ui.status) {
+                                ConnStatus.CONNECTING -> StatusCenterCard("Connecting...", ui.paired?.url ?: "Searching Wi-Fi", true, "Switch PC", onOpenPair)
+                                ConnStatus.PIN_REQUIRED -> PinUnlockCard(ui.paired?.name ?: "Shelf PC", ui.pinError, vm::submitPin, onOpenPair)
+                                ConnStatus.DISCONNECTED -> StatusCenterCard("${ui.paired?.name ?: "PC"} is offline", "Open Shelf on your PC on the same Wi-Fi, or host directly from this phone.", false, "Retry", { vm.autoConnect() }, "Switch PC", onOpenPair)
+                                ConnStatus.UNPAIRED -> StatusCenterCard("Pair your PC once", "Scan the QR code in Shelf on your PC or pick it from Wi-Fi.", false, "Connect to PC", onOpenPair)
+                                else -> {}
+                            }
+                        }
+                    }
+                } else {
+                    if (ui.showLiveStrip && liveItems.isNotEmpty()) {
+                        item(key = "live_strip") {
+                            SectionHeader(
+                                title = "Live now",
+                                dotColor = accent,
+                                actionText = "${liveItems.size} syncing",
+                                onAction = { onFilter(HomeFilter.LIVE) }
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(liveItems, key = { "live_${it.id}" }) { item ->
+                                    LiveNowCard(
+                                        item = item,
+                                        nowMs = nowMs,
+                                        onGetLatest = { vm.downloadItem(item) },
+                                        onClick = { onOpenItem(item) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "search_filters") {
+                        SectionHeader(
+                            title = "Shelf",
+                            actionText = if (allItems.any { it.kind != "note" }) "Download all" else null,
+                            onAction = { vm.downloadAllZip() }
+                        )
+                        OutlinedTextField(
+                            value = ui.query,
+                            onValueChange = vm::setQuery,
+                            placeholder = { Text("Search files, notes, devices…", color = ShelfColors.Muted, fontSize = 14.sp) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ShelfColors.Muted, modifier = Modifier.size(19.dp)) },
+                            trailingIcon = {
+                                if (ui.query.isNotEmpty()) {
+                                    IconButton(onClick = { vm.setQuery("") }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = ShelfColors.Muted, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(15.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ShelfColors.Surface,
+                                unfocusedContainerColor = ShelfColors.Surface,
+                                focusedBorderColor = accent,
+                                unfocusedBorderColor = ShelfColors.Border,
+                                focusedTextColor = ShelfColors.Text,
+                                unfocusedTextColor = ShelfColors.Text
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            HomeFilter.entries.forEach { f ->
+                                val cnt = when (f) {
+                                    HomeFilter.ALL -> allItems.size
+                                    HomeFilter.FILES -> allItems.count { it.kind == "file" || it.kind == "bundle" }
+                                    HomeFilter.NOTES -> allItems.count { it.kind == "note" }
+                                    HomeFilter.LIVE -> allItems.count { it.watching }
+                                }
+                                val sel = filter == f
+                                val chipBg by animateColorAsState(if (sel) ShelfColors.Text else ShelfColors.Surface, label = "chipBg")
+                                Surface(
+                                    shape = CircleShape,
+                                    color = chipBg,
+                                    border = BorderStroke(1.dp, if (sel) ShelfColors.Text else ShelfColors.Border),
+                                    modifier = Modifier.height(34.dp).clip(CircleShape).clickable { onFilter(f) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(f.label, color = if (sel) ShelfColors.Bg else ShelfColors.Muted, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                                        Text("$cnt", color = if (sel) Color(0xFF6B6A62) else ShelfColors.Faint, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (filtered.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                text = if (allItems.isEmpty()) "NOTHING ON THE SHELF YET" else "NO MATCHING ITEMS",
+                                color = ShelfColors.Faint,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 42.dp)
+                            )
+                        }
+                    } else {
+                        val grouped = filtered.groupBy { timeBucket(nowMs - it.time) }
+                        grouped.forEach { (bucket, groupItems) ->
+                            item(key = "grp_$bucket") {
+                                Text(
+                                    text = bucket,
+                                    color = ShelfColors.Faint,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 1.sp,
+                                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 6.dp)
+                                )
+                            }
+                            items(groupItems, key = { it.id }) { item ->
+                                val isSelecting = ui.selectedIds.isNotEmpty()
+                                val isSelected = item.id in ui.selectedIds
+                                Box(modifier = Modifier.animateItem()) {
+                                    ShelfFeedRow(
+                                        item = item,
+                                        baseUrl = ui.paired?.url.orEmpty(),
+                                        api = vm.api,
+                                        revealedText = ui.revealedNotes[item.id],
+                                        nowMs = nowMs,
+                                        compact = ui.compactRows,
+                                        isSelected = isSelected,
+                                        canDelete = ui.state?.me?.let { it.host || it.guestDelete } ?: false,
+                                        onClick = {
+                                            if (isSelecting) vm.toggleSelect(item.id) else onOpenItem(item)
+                                        },
+                                        onLongClick = { vm.toggleSelect(item.id) },
+                                        onAction = {
+                                            if (item.kind == "note") {
+                                                val txt = (ui.revealedNotes[item.id] ?: item.text).trim()
+                                                if (txt.isBlank() && item.maxHits > 0) vm.revealNote(item)
+                                                else {
+                                                    copyToClipboard(context, txt)
+                                                    vm.showToast("Copied note")
+                                                }
+                                            } else {
+                                                vm.downloadItem(item)
+                                            }
+                                        },
+                                        onDelete = { vm.deleteItem(item) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteHostHeroCard(
+    ui: ShelfUiState,
+    pulseAlpha: Float,
+    onOpenPair: () -> Unit
+) {
+    val accent = shelfAccent()
+    val dotColor = when (ui.status) {
+        ConnStatus.CONNECTED -> ShelfColors.Live.copy(alpha = pulseAlpha)
+        ConnStatus.CONNECTING, ConnStatus.PIN_REQUIRED -> accent
+        ConnStatus.DISCONNECTED -> ShelfColors.Danger
+        ConnStatus.UNPAIRED -> ShelfColors.Faint
+    }
+    val pcTitle = when (ui.status) {
+        ConnStatus.UNPAIRED -> "Tap to pair your PC"
+        ConnStatus.DISCONNECTED ->
+            if (ui.state != null && ui.offlineCacheAt > 0)
+                "${ui.paired?.name ?: "PC"} · offline · cached"
+            else "${ui.paired?.name ?: "PC"} · offline"
+        ConnStatus.PIN_REQUIRED -> "${ui.paired?.name ?: "PC"} · PIN required"
+        ConnStatus.CONNECTING -> "Connecting to ${ui.paired?.name ?: "Shelf"}..."
+        ConnStatus.CONNECTED -> ui.paired?.name ?: "Shelf PC"
+    }
+    val used = ui.state?.storage?.used ?: 0L
+    val maxStor = ui.state?.storage?.maxStorage ?: 0L
+    val targetFrac = if (maxStor > 0) (used.toFloat() / maxStor.toFloat()).coerceIn(0.04f, 1f) else if (used > 0) 0.14f else 0f
+    val animFrac by animateFloatAsState(targetFrac, tween(450), label = "storageFrac")
+    val hasTls = !ui.paired?.fingerprint.isNullOrBlank()
+
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, if (ui.status == ConnStatus.CONNECTED) ShelfColors.Border2 else ShelfColors.Border),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpenPair)
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    listOf(
+                        if (ui.status == ConnStatus.CONNECTED) accent.copy(alpha = 0.08f) else Color.Transparent,
+                        ShelfColors.Surface
+                    )
+                )
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dotColor))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(pcTitle, color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (hasTls && ui.status == ConnStatus.CONNECTED) {
+                            Surface(color = ShelfColors.Live.copy(alpha = 0.14f), shape = CircleShape) {
+                                Text("TLS", color = ShelfColors.Live, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                            }
+                        }
+                    }
+                    Text(
+                        ui.paired?.url?.removePrefix("http://")?.removePrefix("https://") ?: "Same Wi-Fi auto-discovery",
+                        color = ShelfColors.Muted,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (ui.status == ConnStatus.CONNECTED) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(formatBytes(used), color = ShelfColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                        Spacer(Modifier.height(5.dp))
+                        Box(modifier = Modifier.width(68.dp).height(4.dp).clip(CircleShape).background(ShelfColors.Border)) {
+                            Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(animFrac).background(accent))
+                        }
+                    }
+                } else {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = ShelfColors.Muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneHostHeroCard(
+    hostState: PhoneHostState,
+    pulseAlpha: Float,
+    onStart: () -> Unit,
+    onOpenQr: () -> Unit,
+    onCopyUrl: (String) -> Unit,
+    onStop: () -> Unit
+) {
+    val accent = shelfAccent()
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, if (hostState.running) ShelfColors.Live.copy(alpha = 0.4f) else ShelfColors.Border),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    listOf(
+                        if (hostState.running) ShelfColors.Live.copy(alpha = 0.12f) else accent.copy(alpha = 0.08f),
+                        ShelfColors.Surface
+                    )
+                )
+            )
+        ) {
+            Column(modifier = Modifier.padding(15.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (hostState.running) ShelfColors.Live.copy(alpha = pulseAlpha) else ShelfColors.Faint)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (hostState.running) "Hosting on Wi-Fi" else "Phone Host Ready",
+                            color = ShelfColors.Text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            if (hostState.running) hostState.url else "Turn your phone into a pull-first dropboard",
+                            color = ShelfColors.Muted,
+                            fontSize = 12.sp,
+                            fontFamily = if (hostState.running) FontFamily.Monospace else FontFamily.Default,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!hostState.running) {
+                        Button(
+                            onClick = onStart,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05)),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text("Start", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (hostState.running) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onOpenQr,
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ShelfColors.Text, contentColor = ShelfColors.Bg)
+                        ) {
+                            Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Show QR", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onCopyUrl(hostState.url) },
+                            modifier = Modifier.height(40.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ShelfColors.Border2)
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = ShelfColors.Text, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Copy", color = ShelfColors.Text, fontSize = 12.5.sp)
+                        }
+                        OutlinedButton(
+                            onClick = onStop,
+                            modifier = Modifier.height(40.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ShelfColors.Danger.copy(alpha = 0.45f))
+                        ) {
+                            Text("Stop", color = ShelfColors.Danger, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = ShelfColors.Border)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Guests can upload", color = ShelfColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Allow other devices to drop files onto this phone", color = ShelfColors.Muted, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = hostState.guestUpload,
+                            onCheckedChange = { PhoneHostManager.setGuestUpload(it) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF1A0D05), checkedTrackColor = accent)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionChip(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(13.dp),
+        modifier = Modifier.height(38.dp).clip(RoundedCornerShape(13.dp)).clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Text(label, color = ShelfColors.Text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun HostedFeedRow(
+    item: HostedItem,
+    nowMs: Long,
+    onOpen: () -> Unit,
+    onSave: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = shelfAccent()
+    val icon = when (item.kind) {
+        "note" -> Icons.Outlined.Notes
+        "bundle" -> Icons.Outlined.FolderZip
+        else -> Icons.Outlined.InsertDriveFile
+    }
+    Surface(
+        color = ShelfColors.Surface,
+        border = BorderStroke(1.dp, ShelfColors.Border),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = accent.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (item.kind == "note") item.text.take(80) else item.name,
+                        color = ShelfColors.Text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (item.from == "Guest") {
+                        Surface(color = ShelfColors.Live.copy(alpha = 0.14f), shape = CircleShape) {
+                            Text(
+                                "GUEST",
+                                color = ShelfColors.Live,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                val meta = buildList {
+                    if (item.size > 0L) add(formatBytes(item.size))
+                    add("${item.hits} pulls")
+                    if (item.maxHits > 0) add("burn")
+                    add(relativeTime(nowMs - item.time))
+                }.joinToString(" · ")
+                Text(meta, color = ShelfColors.Muted, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+            }
+            if (item.kind == "file") {
+                IconButton(onClick = onSave, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Outlined.Download, contentDescription = "Save to Downloads", tint = accent, modifier = Modifier.size(18.dp))
+                }
+            }
+            IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = ShelfColors.Muted, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -1516,9 +2139,11 @@ private fun LiveSyncTab(
 @Composable
 private fun DevicesTab(
     ui: ShelfUiState,
+    hostState: PhoneHostState,
     vm: ShelfViewModel,
     onScanQr: () -> Unit,
-    onOpenPair: () -> Unit
+    onOpenPair: () -> Unit,
+    onOpenPhoneHost: () -> Unit
 ) {
     val accent = shelfAccent()
     LazyColumn(
@@ -1570,10 +2195,13 @@ private fun DevicesTab(
             DeviceCard(
                 icon = Icons.Outlined.Smartphone,
                 name = android.os.Build.MODEL ?: "This phone",
-                pill = "YOU",
-                pillColor = accent,
-                subtitle = "Android companion · zero background drain",
-                online = true
+                pill = if (hostState.running) "HOSTING" else "YOU",
+                pillColor = if (hostState.running) ShelfColors.Live else accent,
+                subtitle = if (hostState.running) hostState.url else "Tap to host a Wi-Fi shelf from this phone",
+                online = true,
+                actionLabel = if (hostState.running) "Open QR" else "Start Host",
+                actionColor = if (hostState.running) ShelfColors.Live else accent,
+                onAction = onOpenPhoneHost
             )
         }
 

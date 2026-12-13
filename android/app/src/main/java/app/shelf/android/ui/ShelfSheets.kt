@@ -13,6 +13,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import app.shelf.android.host.HostedItem
+import app.shelf.android.host.PhoneHostManager
+import app.shelf.android.host.PhoneHostState
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -663,7 +668,8 @@ fun ShareToShelfSheet(
     pcName: String,
     api: ShelfApiClient,
     onDismiss: () -> Unit,
-    onDrop: (ttl: Int, burn: Boolean, bundle: Boolean) -> Unit
+    onDrop: (ttl: Int, burn: Boolean, bundle: Boolean) -> Unit,
+    onHostOnPhone: (ttl: Int, burn: Boolean, bundle: Boolean) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val accent = shelfAccent()
@@ -830,6 +836,17 @@ fun ShareToShelfSheet(
                 Icon(Icons.Outlined.UploadFile, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Drop on shelf", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { onHostOnPhone(ttlSeconds, burn, bundle) },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, ShelfColors.Border2)
+            ) {
+                Icon(Icons.Outlined.WifiTethering, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Host on this phone", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -1523,4 +1540,275 @@ private fun OutboxRow(entry: OutboxStore.Entry, onRemove: () -> Unit) {
 private fun isStreamableMediaFile(name: String): Boolean {
     val ext = name.substringAfterLast('.', "").lowercase(Locale.getDefault())
     return ext in setOf("mp4", "mkv", "webm", "mov", "m4v", "3gp", "mp3", "m4a", "wav", "ogg", "aac", "flac")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PhoneHostSheet(
+    hostState: PhoneHostState,
+    onDismiss: () -> Unit,
+    onCopyUrl: (String) -> Unit,
+    onAddFiles: () -> Unit,
+    onAddNote: (String) -> Unit,
+    onStopHost: () -> Unit
+) {
+    val accent = shelfAccent()
+    var noteInput by remember { mutableStateOf("") }
+    var showNoteBox by remember { mutableStateOf(false) }
+
+    val qrBitmap = remember(hostState.url) {
+        if (hostState.url.isBlank()) null
+        else runCatching {
+            val size = 400
+            val matrix = QRCodeWriter().encode(hostState.url, BarcodeFormat.QR_CODE, size, size)
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+            for (x in 0 until size) {
+                for (y in 0 until size) {
+                    bmp.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                }
+            }
+            bmp
+        }.getOrNull()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = ShelfColors.Surface,
+        contentColor = ShelfColors.Text,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Phone Host", color = ShelfColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (hostState.running) "Scan QR or open URL on any device" else "Starting local server…",
+                        color = ShelfColors.Muted,
+                        fontSize = 12.5.sp
+                    )
+                }
+                if (hostState.running) {
+                    Surface(
+                        color = ShelfColors.Live.copy(alpha = 0.14f),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            "LIVE",
+                            color = ShelfColors.Live,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (qrBitmap != null) {
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .size(196.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .padding(10.dp)
+                ) {
+                    Image(
+                        bitmap = qrBitmap.asImageBitmap(),
+                        contentDescription = "Host QR",
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            if (hostState.url.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    color = ShelfColors.SurfaceAlt,
+                    border = BorderStroke(1.dp, ShelfColors.Border),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onCopyUrl(hostState.url) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(hostState.url, color = ShelfColors.Text, fontSize = 13.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy URL", tint = accent, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                color = ShelfColors.SurfaceAlt,
+                border = BorderStroke(1.dp, ShelfColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("PIN Lock", color = ShelfColors.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (hostState.pin.isNotEmpty()) "PIN: ${hostState.pin}" else "Open on Wi-Fi",
+                                color = if (hostState.pin.isNotEmpty()) accent else ShelfColors.Muted,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = { PhoneHostManager.generateRandomPin() },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Auto PIN", fontSize = 12.sp)
+                            }
+                            if (hostState.pin.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = { PhoneHostManager.setPin("") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Clear", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = ShelfColors.Border)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Guests can upload", color = ShelfColors.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text("Let other devices drop files onto this phone", color = ShelfColors.Muted, fontSize = 11.5.sp)
+                        }
+                        Switch(
+                            checked = hostState.guestUpload,
+                            onCheckedChange = { PhoneHostManager.setGuestUpload(it) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF1A0D05), checkedTrackColor = accent)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onAddFiles,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A0D05))
+                ) {
+                    Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add files", fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = { showNoteBox = !showNoteBox },
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, ShelfColors.Border2)
+                ) {
+                    Icon(Icons.Outlined.EditNote, contentDescription = null, tint = ShelfColors.Text, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add note", color = ShelfColors.Text, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            if (showNoteBox) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = noteInput,
+                        onValueChange = { noteInput = it },
+                        placeholder = { Text("Paste link or text…") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (noteInput.isNotBlank()) {
+                                onAddNote(noteInput)
+                                noteInput = ""
+                                showNoteBox = false
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Add") }
+                }
+            }
+
+            if (hostState.items.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text("HOSTED ITEMS (${hostState.items.size})", color = ShelfColors.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    hostState.items.forEach { it: HostedItem ->
+                        Surface(
+                            color = ShelfColors.SurfaceAlt,
+                            border = BorderStroke(1.dp, ShelfColors.Border),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        if (it.kind == "note") it.text.take(60) else it.name,
+                                        color = ShelfColors.Text,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val sub = buildList {
+                                        if (it.size > 0L) add(formatBytes(it.size))
+                                        add("${it.hits} pulls")
+                                    }.joinToString(" · ")
+                                    Text(sub, color = ShelfColors.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                IconButton(onClick = { PhoneHostManager.removeItem(it.id) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = ShelfColors.Muted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = { onStopHost(); onDismiss() },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, ShelfColors.Danger.copy(alpha = 0.5f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ShelfColors.Danger)
+            ) {
+                Text("Stop Hosting", fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
 }

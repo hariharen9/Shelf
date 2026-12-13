@@ -11,6 +11,9 @@ import app.shelf.android.data.OutboxStore
 import app.shelf.android.data.PinRequiredException
 import app.shelf.android.data.PrefsStore
 import app.shelf.android.data.ShelfApiClient
+import app.shelf.android.host.HostedItem
+import app.shelf.android.host.PhoneHostManager
+import app.shelf.android.host.PhoneHostState
 import app.shelf.android.model.AuditEvent
 import app.shelf.android.model.DiscoveredServer
 import app.shelf.android.model.ItemFilter
@@ -27,7 +30,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import java.io.Closeable
 import java.io.File
@@ -349,6 +354,78 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             if (cur != null && cur.uris.isEmpty() && cur.text == originalUrl) {
                 st.copy(pendingShare = cur.copy(title = title))
             } else st
+        }
+    }
+
+    val hostState: StateFlow<PhoneHostState> = PhoneHostManager.state
+
+    fun startPhoneHost() {
+        PhoneHostManager.start(getApplication())
+    }
+
+    fun stopPhoneHost() {
+        PhoneHostManager.stop(getApplication())
+    }
+
+    fun saveHostedItem(item: HostedItem) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val fileName = item.name.ifBlank { "shelf-${item.id}" }
+                    val ins = when {
+                        item.file != null && item.file.exists() -> item.file.inputStream()
+                        item.uri != null -> ctx.contentResolver.openInputStream(item.uri)
+                        else -> null
+                    } ?: error("File unavailable")
+                    ins.use { input ->
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                            val rel = "${android.os.Environment.DIRECTORY_DOWNLOADS}/Shelf"
+                            val values = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                                put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, rel)
+                            }
+                            val dest = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                ?: error("Could not create download")
+                            ctx.contentResolver.openOutputStream(dest)?.use { out ->
+                                input.copyTo(out)
+                            } ?: error("Could not write file")
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val dir = File(
+                                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                                "Shelf"
+                            ).apply { mkdirs() }
+                            File(dir, fileName).outputStream().use { out -> input.copyTo(out) }
+                        }
+                        fileName
+                    }
+                }
+            }
+            res.onSuccess { showToast("Saved to Downloads/Shelf/$it") }
+                .onFailure { showToast(it.message ?: "Save failed") }
+        }
+    }
+
+    fun hostPendingShare(ttlSeconds: Int, burn: Boolean, bundle: Boolean) {
+        val payload = _ui.value.pendingShare ?: return
+        _ui.update { it.copy(pendingShare = null) }
+        viewModelScope.launch {
+            if (!PhoneHostManager.state.value.running) {
+                PhoneHostManager.start(getApplication())
+                withTimeoutOrNull(2500L) {
+                    PhoneHostManager.state.first { it.running }
+                }
+            }
+            val maxHits = if (burn) 1 else 0
+            if (payload.uris.isNotEmpty()) {
+                PhoneHostManager.addUris(payload.uris, ttlSeconds, maxHits, bundle)
+            }
+            if (!payload.text.isNullOrBlank()) {
+                PhoneHostManager.addNote(payload.text, ttlSec = ttlSeconds, maxHits = maxHits)
+            }
+            showToast("Hosting on Wi-Fi")
         }
     }
 

@@ -64,6 +64,16 @@ android {
         jvmTarget = "17"
     }
 
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("src/main/assets", "../../web")
+        }
+    }
+
+    androidResources {
+        ignoreAssetsPattern = "*.go"
+    }
+
     buildFeatures {
         compose = true
     }
