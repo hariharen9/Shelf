@@ -105,13 +105,13 @@ Shelf has **hosts** and **clients**. A host runs the server (usually your PC). E
 **Windows** (PowerShell). Installs the desktop app, the `shelf` CLI on your `PATH`, Explorer **Send to → Shelf**, Startup, and bundles `Shelf.apk` for phones:
 
 ```powershell
-irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex
+irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.ps1 | iex
 ```
 
 **macOS / Linux.** Installs the app and the `shelf` CLI, verifying every download against the release's `SHA256SUMS`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.sh | sh
 ```
 
 Options: `--cli-only`, `--version vX.Y.Z`, `--dir PATH`, `--no-modify-path`, `--dry-run`.
@@ -493,7 +493,7 @@ go test -v ./...
 Register as a proper Windows app (Start Menu, Installed Apps), and remove it anytime:
 
 ```powershell
-.\scripts\install.ps1 -Startup
+.\scripts\install-local.ps1 -Startup
 .\scripts\uninstall.ps1
 ```
 

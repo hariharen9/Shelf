@@ -596,7 +596,7 @@
                       id="hero-cmd-text"
                       class="text-mint truncate select-all"
                       >irm
-                      https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1
+                      https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.ps1
                       | iex</code
                     >
                   </div>
@@ -1632,7 +1632,7 @@
                   ><strong class="text-ink">One-Line Unix Installer:</strong>
                   <code
                     class="font-mono bg-paper2 px-1.5 rounded border border-ink text-ink"
-                    >getShelf.sh</code
+                    >install.sh</code
                   >
                   verifies against
                   <code class="font-mono text-ink">SHA256SUMS</code>.
@@ -2692,14 +2692,14 @@ $ shelf start -pin auto
               </p>
               <code class="block font-mono text-xs text-mint pt-1 break-all"
                 >irm
-                https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1
+                https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.ps1
                 | iex</code
               >
             </div>
             <button
               type="button"
               class="copy-btn nb-btn self-start px-5 py-2.5 rounded-xl bg-lemon text-ink text-xs font-bold"
-              data-copy="irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex"
+              data-copy="irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.ps1 | iex"
             >
               Copy PowerShell
             </button>
@@ -2720,14 +2720,14 @@ $ shelf start -pin auto
               </p>
               <code class="block font-mono text-xs text-lemon pt-1 break-all"
                 >curl -fsSL
-                https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh
+                https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.sh
                 | sh</code
               >
             </div>
             <button
               type="button"
               class="copy-btn nb-btn self-start px-5 py-2.5 rounded-xl bg-mint text-ink text-xs font-bold"
-              data-copy="curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh"
+              data-copy="curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.sh | sh"
             >
               Copy Shell
             </button>
@@ -3570,8 +3570,8 @@ $ shelf start -pin auto
         // Auto-detected OS quick-install bar (Client Hints + UA/platform fallback, switchable)
         const installCmds = {
           windows:
-            "irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.ps1 | iex",
-          unix: "curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh",
+            "irm https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.ps1 | iex",
+          unix: "curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.sh | sh",
         };
         function detectHeroOS() {
           const uad = (

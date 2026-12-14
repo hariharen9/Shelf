@@ -1,7 +1,7 @@
 #!/bin/sh
-# Shelf installer for macOS and Linux. Windows users: scripts/getShelf.ps1 instead.
+# Shelf installer for macOS and Linux. Windows users: scripts/install.ps1 instead.
 #
-#   curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/getShelf.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/hariharen9/Shelf/master/scripts/install.sh | sh
 #
 set -eu
 
@@ -16,7 +16,7 @@ usage() {
   cat <<'EOF'
 Shelf installer (macOS / Linux)
 
-Usage: getShelf.sh [options]
+Usage: install.sh [options]
 
   --version vX.Y.Z   Install a specific release (default: latest)
   --cli-only         Install only the `shelf` CLI, not the desktop app
@@ -64,7 +64,7 @@ fi
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
-  *) die "this installer supports macOS and Linux; on Windows run scripts/getShelf.ps1" ;;
+  *) die "this installer supports macOS and Linux; on Windows run scripts/install.ps1" ;;
 esac
 
 case "$(uname -m)" in
