@@ -3,11 +3,17 @@
 package main
 
 import (
+	"crypto/tls"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	webview2 "github.com/jchv/go-webview2"
 )
@@ -84,6 +90,100 @@ func (a *appWindow) Show() {
 			if err := a.host.CopyFile(src, name); err != nil {
 				return err.Error()
 			}
+			return ""
+		})
+		_ = w.Bind("shelfDragFiles", func(items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+		}) string {
+			if len(items) == 0 {
+				return ""
+			}
+			go func() {
+				dragDir := filepath.Join(os.TempDir(), "ShelfDrag", fmt.Sprintf("%d", time.Now().UnixNano()))
+				if err := os.MkdirAll(dragDir, 0o755); err != nil {
+					return
+				}
+				seen := make(map[string]int)
+				uniqueName := func(raw string) string {
+					base := filepath.Base(raw)
+					if base == "." || base == "/" || base == "" {
+						base = "file"
+					}
+					k := seen[base]
+					seen[base] = k + 1
+					if k == 0 {
+						return base
+					}
+					ext := filepath.Ext(base)
+					return fmt.Sprintf("%s (%d)%s", base[:len(base)-len(ext)], k, ext)
+				}
+				var paths []string
+				var httpClient *http.Client
+				for _, it := range items {
+					name := it.Name
+					if it.Kind == "bundle" {
+						if name == "" {
+							name = "bundle"
+						}
+						name += ".zip"
+					}
+					dst := filepath.Join(dragDir, uniqueName(name))
+					if it.Kind == "bundle" {
+						if httpClient == nil {
+							httpClient = &http.Client{
+								Transport: &http.Transport{
+									TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+								},
+							}
+						}
+						resp, err := httpClient.Get(a.url + "/dl/" + it.ID + "?dl=1")
+						if err != nil || resp.StatusCode >= 300 {
+							if resp != nil {
+								resp.Body.Close()
+							}
+							continue
+						}
+						out, err := os.Create(dst)
+						if err == nil {
+							_, err = io.Copy(out, resp.Body)
+							_ = out.Close()
+						}
+						_ = resp.Body.Close()
+						if err == nil {
+							paths = append(paths, dst)
+						}
+						continue
+					}
+					src := filepath.Join(a.dataDir, "files", filepath.Base(it.ID))
+					if err := os.Link(src, dst); err == nil {
+						paths = append(paths, dst)
+						continue
+					}
+					in, err := os.Open(src)
+					if err != nil {
+						continue
+					}
+					out, err := os.Create(dst)
+					if err != nil {
+						_ = in.Close()
+						continue
+					}
+					_, copyErr := io.Copy(out, in)
+					_ = in.Close()
+					_ = out.Close()
+					if copyErr == nil {
+						paths = append(paths, dst)
+					}
+				}
+				if len(paths) == 0 {
+					return
+				}
+				w.Dispatch(func() {
+					_ = a.host.DragFiles(dragDir, paths)
+				})
+			}()
 			return ""
 		})
 		_ = w.Bind("shelfPasteClipboard", func() string {

@@ -31,6 +31,7 @@ type host interface {
 	PickFile() string
 	PickFolder() string
 	CopyFile(srcPath, displayName string) error
+	DragFiles(dirPath string, filePaths []string) error
 	CopyText(text string)
 	ReadClipboard() (clipboardPayload, error)
 	RegisterPasteHotkey(ctx context.Context, fn func())

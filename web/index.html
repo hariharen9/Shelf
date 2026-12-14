@@ -675,6 +675,7 @@ textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
   <span class="scnt" id="scnt">0 selected</span>
   <button class="btn" id="selAll" type="button">Select all</button>
   <a class="btn pri" id="selZip" href="/zip" hidden><svg class="i"><use href="#dl"/></svg>Download .zip</a>
+  <button class="btn" id="selDrag" type="button" hidden title="Drag selected files to any folder or app"><svg class="i"><use href="#up"/></svg>Drag out</button>
   <button class="btn dg" id="selDel" type="button" hidden><svg class="i"><use href="#tr"/></svg>Remove</button>
   <button class="btn sq" id="selDone" type="button" aria-label="Clear selection"><svg class="i"><use href="#x"/></svg></button>
 </div>
@@ -1397,7 +1398,58 @@ function buildRow(it,me){
     const sub=h("div","sub"+(isOpen?" on":""),h("div",null,ul));
     card.append(sub);
   }
+  if(it.kind!=="note"&&!it.maxHits){
+    attachNativeDrag(card,()=>{
+      if(selectedIds.has(it.id)){
+        return(S.items||[]).filter(x=>selectedIds.has(x.id)&&(x.kind==="file"||x.kind==="bundle"));
+      }
+      return[it];
+    });
+  }
   return card;
+}
+
+function attachNativeDrag(el,getItems){
+  if(typeof window.shelfDragFiles!=="function"){
+    if(!el.classList.contains("it"))return;
+    el.draggable=true;
+    el.addEventListener("dragstart",e=>{
+      const list=getItems();
+      const it=list&&list[0];
+      if(!it||it.protected){e.preventDefault();return}
+      const name=(it.kind==="bundle"?((it.name||"bundle")+".zip"):(it.name||("shelf-"+it.id))).replace(/:/g,"_");
+      const url=location.origin+"/dl/"+it.id+"?dl=1";
+      try{
+        e.dataTransfer.effectAllowed="copy";
+        e.dataTransfer.setData("DownloadURL","application/octet-stream:"+name+":"+url);
+      }catch(err){}
+    });
+    return;
+  }
+  el.addEventListener("dragstart",e=>e.preventDefault());
+  el.addEventListener("mousedown",e=>{
+    if(e.button!==0)return;
+    if(el.classList.contains("it")&&e.target.closest("button,a,input,label,.rowck,.acts"))return;
+    const list=getItems();
+    if(!list||!list.length)return;
+    const sx=e.clientX,sy=e.clientY;
+    let started=false;
+    const onMove=ev=>{
+      if(started)return;
+      if((ev.buttons&1)===0){cleanup();return}
+      if(Math.hypot(ev.clientX-sx,ev.clientY-sy)<8)return;
+      started=true;
+      cleanup();
+      window.shelfDragFiles(list.map(it=>({id:it.id,name:it.name||"file",kind:it.kind||"file"})))
+        .then(err=>{if(err)toast(err,true)});
+    };
+    const cleanup=()=>{
+      window.removeEventListener("mousemove",onMove);
+      window.removeEventListener("mouseup",cleanup);
+    };
+    window.addEventListener("mousemove",onMove);
+    window.addEventListener("mouseup",cleanup);
+  });
 }
 
 function render(){
@@ -1451,6 +1503,7 @@ function render(){
       $("#selZip").href=zu;
       $("#selZip").onclick=e=>{e.preventDefault();downloadWithProgress(zu,"shelf-selected.zip",0)};
     }
+    $("#selDrag").hidden=!(typeof window.shelfDragFiles==="function"&&dlIds.length);
     $("#selDel").hidden=!(picked.length&&(me.host||me.guestDelete));
     $("#selAll").textContent=picked.length===items.length?"None":"Select all";
   }
@@ -1527,6 +1580,7 @@ addEventListener("click",e=>{if(!$("#ttlWrap").contains(e.target))$("#menu").cla
 
 $("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;flt=b.dataset.k;if(S)render()};
 $("#selDone").onclick=()=>{selectedIds.clear();if(S)render()};
+attachNativeDrag($("#selDrag"),()=>(S&&S.items||[]).filter(i=>selectedIds.has(i.id)&&(i.kind==="file"||i.kind==="bundle")));
 $("#selAll").onclick=()=>{
   if(!S)return;
   if(selectedIds.size===S.items.length)selectedIds.clear();

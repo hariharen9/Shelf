@@ -146,8 +146,8 @@ class ShelfApiClient(private val prefs: PrefsStore) {
         .build()
 
     private val probeHttp: OkHttpClient = http.newBuilder()
-        .connectTimeout(1500, TimeUnit.MILLISECONDS)
-        .readTimeout(2000, TimeUnit.MILLISECONDS)
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(3000, TimeUnit.MILLISECONDS)
         .build()
 
     private val sseHttp: OkHttpClient = http.newBuilder()

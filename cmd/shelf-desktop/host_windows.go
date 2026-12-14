@@ -43,6 +43,10 @@ func (h *winHost) CopyFile(srcPath, displayName string) error {
 	return copyFileToClipboard(srcPath, displayName)
 }
 
+func (h *winHost) DragFiles(dirPath string, filePaths []string) error {
+	return dragFilesOut(dirPath, filePaths)
+}
+
 func (h *winHost) CopyText(text string) { copyToClipboard(text) }
 
 func (h *winHost) ReadClipboard() (clipboardPayload, error) { return readWindowsClipboard() }

@@ -128,7 +128,13 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
             _ui.update { it.copy(discovered = found, isScanning = false) }
 
             if (probeRes.isSuccess) {
-                onConnected(saved, probeRes.getOrThrow())
+                val matchedFp = found.firstOrNull { it.url == saved.url }?.fingerprint.orEmpty()
+                val target = if (saved.fingerprint.isBlank() && matchedFp.isNotBlank()) {
+                    saved.copy(fingerprint = matchedFp).also { prefs.savePairedServer(it) }
+                } else {
+                    saved
+                }
+                onConnected(target, probeRes.getOrThrow())
                 return@launch
             }
             if (probeRes.exceptionOrNull() is PinRequiredException) {
@@ -141,7 +147,11 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                 ?: if (found.size == 1 && saved.name == "Shelf PC") found.first() else null
 
             if (matched != null) {
-                val updated = PairedServer(name = matched.name, url = matched.url)
+                val updated = PairedServer(
+                    name = matched.name,
+                    url = matched.url,
+                    fingerprint = matched.fingerprint.ifBlank { saved.fingerprint }
+                )
                 prefs.savePairedServer(updated)
                 connectTo(updated)
             } else {
@@ -237,6 +247,7 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onConnected(target: PairedServer, st: ShelfState) {
+        val wasConnected = _ui.value.status == ConnStatus.CONNECTED
         _ui.update {
             it.copy(
                 status = ConnStatus.CONNECTED,
@@ -247,6 +258,9 @@ class ShelfViewModel(application: Application) : AndroidViewModel(application) {
                 savedHosts = prefs.getSavedHosts(),
                 offlineCacheAt = 0L
             )
+        }
+        if (!wasConnected) {
+            showToast("Connected to ${target.name}")
         }
         startSse(target.url)
         processPendingShareIfReady()

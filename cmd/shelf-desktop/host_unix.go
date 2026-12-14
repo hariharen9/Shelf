@@ -49,6 +49,8 @@ func (h *browserHost) PickFolder() string { return "" }
 
 func (h *browserHost) CopyFile(string, string) error { return errUnsupported }
 
+func (h *browserHost) DragFiles(string, []string) error { return errUnsupported }
+
 func (h *browserHost) CopyText(text string) { copyText(text) }
 
 func (h *browserHost) ReadClipboard() (clipboardPayload, error) { return readClipboard() }
