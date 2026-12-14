@@ -21,8 +21,8 @@ android {
         applicationId = "app.shelf.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("shelfVersionCode") as String?)?.toIntOrNull() ?: 10400
-        versionName = (project.findProperty("shelfVersionName") as String?) ?: "1.4.0"
+        versionCode = (project.findProperty("shelfVersionCode") as String?)?.toIntOrNull() ?: 10500
+        versionName = (project.findProperty("shelfVersionName") as String?) ?: "1.5.0"
     }
 
     signingConfigs {
