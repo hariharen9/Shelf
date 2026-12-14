@@ -4,7 +4,7 @@
 
 [Setup]
 AppName=Shelf
-AppVersion=1.0
+AppVersion=1.5.0
 AppPublisher=Hariharen
 AppPublisherURL=https://hariharen.space
 DefaultDirName={localappdata}\Programs\Shelf
